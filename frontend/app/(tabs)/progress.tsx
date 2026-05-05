@@ -75,6 +75,7 @@ export default function ProgressScreen() {
   const [volumeData, setVolumeData] = useState<any[]>([]);
   const [runData, setRunData] = useState<any[]>([]);
   const [measurementData, setMeasurementData] = useState<any[]>([]);
+  const [waterData, setWaterData] = useState<any[]>([]);
   const [period, setPeriod] = useState(7);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -82,16 +83,18 @@ export default function ProgressScreen() {
     try {
       const token = await AsyncStorage.getItem('session_token');
       const headers = { 'Authorization': `Bearer ${token}` };
-      const [nutRes, volRes, runRes, measRes] = await Promise.all([
+      const [nutRes, volRes, runRes, measRes, waterRes] = await Promise.all([
         fetch(`${BACKEND_URL}/api/progress/nutrition?days=${period}`, { headers }),
         fetch(`${BACKEND_URL}/api/progress/volume?days=${period}`, { headers }),
         fetch(`${BACKEND_URL}/api/progress/runs?days=${period}`, { headers }),
         fetch(`${BACKEND_URL}/api/measurements`, { headers }),
+        fetch(`${BACKEND_URL}/api/water/history`, { headers }),
       ]);
       if (nutRes.ok) setNutritionData(await nutRes.json());
       if (volRes.ok) setVolumeData(await volRes.json());
       if (runRes.ok) setRunData(await runRes.json());
       if (measRes.ok) setMeasurementData(await measRes.json());
+      if (waterRes.ok) setWaterData(await waterRes.json());
     } catch (e) { console.log(e); }
   };
 
@@ -114,6 +117,7 @@ export default function ProgressScreen() {
   const weightData: DataPoint[] = measurementData.filter(d => d.weight).map(d => ({ date: d.date, value: d.weight }));
   const fatData: DataPoint[] = measurementData.filter(d => d.body_fat).map(d => ({ date: d.date, value: d.body_fat }));
   const muscleData: DataPoint[] = measurementData.filter(d => d.muscle_mass).map(d => ({ date: d.date, value: d.muscle_mass }));
+  const waterChartData: DataPoint[] = waterData.map(d => ({ date: d.date, value: d.cups || 0 }));
 
   return (
     <SafeScreen>
@@ -138,6 +142,11 @@ export default function ProgressScreen() {
         </View>
         <View style={styles.chartCard}>
           <MiniChart data={muscleData} label="Massa Muscular (kg)" color="#FFFFFF" />
+        </View>
+
+        {/* Water Intake */}
+        <View style={styles.chartCard}>
+          <MiniChart data={waterChartData} label="Água (copos/dia)" color="#3B82F6" />
         </View>
 
         {/* Calories Chart */}

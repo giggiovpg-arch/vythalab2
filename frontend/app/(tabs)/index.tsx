@@ -6,7 +6,6 @@ import { useAuth } from '../../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 
-
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 interface DashboardData {
@@ -22,40 +21,105 @@ interface DashboardData {
   nutrition_goals: { calories: number; protein: number; carbs: number; fat: number };
 }
 
+interface Supplement {
+  supplement_id: string;
+  name: string;
+  quantity: string;
+  unit: string;
+}
+
 export default function DashboardScreen() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [showMeasurement, setShowMeasurement] = useState(false);
+  const [showAddSupplement, setShowAddSupplement] = useState(false);
   const [weight, setWeight] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [muscle, setMuscle] = useState('');
+  // Water
+  const [waterCups, setWaterCups] = useState(0);
+  // Supplements
+  const [supplements, setSupplements] = useState<Supplement[]>([]);
+  const [takenSupplements, setTakenSupplements] = useState<string[]>([]);
+  const [suppName, setSuppName] = useState('');
+  const [suppQty, setSuppQty] = useState('');
+  const [suppUnit, setSuppUnit] = useState('capsules');
+
+  const getToken = async () => await AsyncStorage.getItem('session_token');
 
   const fetchDashboard = async () => {
     try {
-      const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/dashboard`, { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setData(await res.json());
+      const token = await getToken();
+      const h = { 'Authorization': `Bearer ${token}` };
+      const [dashRes, waterRes, suppRes, suppTodayRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/dashboard`, { headers: h }),
+        fetch(`${BACKEND_URL}/api/water`, { headers: h }),
+        fetch(`${BACKEND_URL}/api/supplements`, { headers: h }),
+        fetch(`${BACKEND_URL}/api/supplements/today`, { headers: h }),
+      ]);
+      if (dashRes.ok) setData(await dashRes.json());
+      if (waterRes.ok) { const w = await waterRes.json(); setWaterCups(w.cups || 0); }
+      if (suppRes.ok) setSupplements(await suppRes.json());
+      if (suppTodayRes.ok) { const st = await suppTodayRes.json(); setTakenSupplements(st.taken || []); }
     } catch (e) { console.log(e); }
   };
 
   useEffect(() => { fetchDashboard(); }, []);
   const onRefresh = useCallback(async () => { setRefreshing(true); await fetchDashboard(); setRefreshing(false); }, []);
 
+  const toggleWaterCup = async (index: number) => {
+    const newCups = index + 1 <= waterCups ? index : index + 1;
+    setWaterCups(newCups);
+    const token = await getToken();
+    await fetch(`${BACKEND_URL}/api/water`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ cups: newCups }),
+    });
+  };
+
+  const toggleSupplement = async (suppId: string) => {
+    const newTaken = takenSupplements.includes(suppId)
+      ? takenSupplements.filter(id => id !== suppId)
+      : [...takenSupplements, suppId];
+    setTakenSupplements(newTaken);
+    const token = await getToken();
+    await fetch(`${BACKEND_URL}/api/supplements/today`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ taken: newTaken }),
+    });
+  };
+
+  const addSupplement = async () => {
+    if (!suppName.trim()) { Alert.alert('Erro', 'Adicione o nome'); return; }
+    const token = await getToken();
+    const res = await fetch(`${BACKEND_URL}/api/supplements`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ name: suppName, quantity: suppQty || '1', unit: suppUnit }),
+    });
+    if (res.ok) {
+      setShowAddSupplement(false);
+      setSuppName(''); setSuppQty(''); setSuppUnit('capsules');
+      fetchDashboard();
+    }
+  };
+
+  const deleteSupplement = async (id: string) => {
+    const token = await getToken();
+    await fetch(`${BACKEND_URL}/api/supplements/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${token}` } });
+    fetchDashboard();
+  };
+
   const saveMeasurement = async () => {
     if (!weight && !bodyFat && !muscle) { Alert.alert('Erro', 'Preencha ao menos um campo'); return; }
-    try {
-      const token = await AsyncStorage.getItem('session_token');
-      await fetch(`${BACKEND_URL}/api/measurements`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ weight: parseFloat(weight) || null, body_fat: parseFloat(bodyFat) || null, muscle_mass: parseFloat(muscle) || null }),
-      });
-      setShowMeasurement(false);
-      setWeight(''); setBodyFat(''); setMuscle('');
-      Alert.alert('Salvo!', 'Medidas registradas com sucesso');
-    } catch (e) { Alert.alert('Erro', 'Falha ao salvar'); }
+    const token = await getToken();
+    await fetch(`${BACKEND_URL}/api/measurements`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify({ weight: parseFloat(weight) || null, body_fat: parseFloat(bodyFat) || null, muscle_mass: parseFloat(muscle) || null }),
+    });
+    setShowMeasurement(false); setWeight(''); setBodyFat(''); setMuscle('');
+    Alert.alert('Salvo!', 'Medidas registradas');
   };
 
   const calorieProgress = data ? Math.min(data.today_calories / data.nutrition_goals.calories, 1) : 0;
@@ -82,37 +146,72 @@ export default function DashboardScreen() {
         </View>
 
         {/* Level */}
-        <View style={styles.levelCard}>
+        <View style={styles.card}>
           <View style={styles.levelHeader}>
             <Text style={styles.levelName}>{data?.level_name || 'Novato'}</Text>
             <Text style={styles.levelNumber}>Nível {data?.level || 1}</Text>
           </View>
-          <View style={styles.xpBarBg}><View style={[styles.xpBarFill, { width: `${xpProgress * 100}%` }]} /></View>
+          <View style={styles.barBg}><View style={[styles.barFill, { width: `${xpProgress * 100}%` }]} /></View>
           <Text style={styles.xpText}>{data?.xp || 0} / {data?.xp_to_next_level || 500} XP</Text>
         </View>
 
         {/* Stats */}
         <View style={styles.statsGrid}>
-          <View style={styles.statCard}>
-            <Ionicons name="barbell-outline" size={22} color="#FFF" />
-            <Text style={styles.statValue}>{data?.workouts_this_week || 0}</Text>
-            <Text style={styles.statLabel}>Treinos</Text>
+          <View style={styles.statCard}><Ionicons name="barbell-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.workouts_this_week || 0}</Text><Text style={styles.statLabel}>Treinos</Text></View>
+          <View style={styles.statCard}><Ionicons name="trending-up-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.total_volume_week ? `${Math.round(data.total_volume_week)}` : '0'}kg</Text><Text style={styles.statLabel}>Volume</Text></View>
+        </View>
+
+        {/* Water Intake */}
+        <View style={styles.card}>
+          <View style={styles.waterHeader}>
+            <Text style={styles.sectionTitle}>Água</Text>
+            <Text style={styles.waterCount}>{waterCups}/8 copos</Text>
           </View>
-          <View style={styles.statCard}>
-            <Ionicons name="trending-up-outline" size={22} color="#FFF" />
-            <Text style={styles.statValue}>{data?.total_volume_week ? `${Math.round(data.total_volume_week)}` : '0'}kg</Text>
-            <Text style={styles.statLabel}>Volume</Text>
+          <View style={styles.waterGrid}>
+            {Array.from({ length: 8 }, (_, i) => (
+              <TouchableOpacity key={i} testID={`water-cup-${i}`} onPress={() => toggleWaterCup(i)} style={[styles.waterCup, i < waterCups && styles.waterCupFilled]}>
+                <Ionicons name={i < waterCups ? 'water' : 'water-outline'} size={18} color={i < waterCups ? '#000' : '#71717A'} />
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 
+        {/* Supplements */}
+        <View style={styles.card}>
+          <View style={styles.suppHeader}>
+            <Text style={styles.sectionTitle}>Suplementos</Text>
+            <TouchableOpacity testID="add-supplement-btn" onPress={() => setShowAddSupplement(true)}>
+              <Ionicons name="add-circle-outline" size={22} color="#FFF" />
+            </TouchableOpacity>
+          </View>
+          {supplements.length === 0 ? (
+            <Text style={styles.emptyText}>Nenhum suplemento cadastrado</Text>
+          ) : (
+            <View style={styles.suppGrid}>
+              {supplements.map((supp) => {
+                const taken = takenSupplements.includes(supp.supplement_id);
+                return (
+                  <TouchableOpacity key={supp.supplement_id} testID={`supp-${supp.supplement_id}`} style={[styles.suppPill, taken && styles.suppPillTaken]} onPress={() => toggleSupplement(supp.supplement_id)} onLongPress={() => Alert.alert('Excluir?', `Remover ${supp.name}?`, [{ text: 'Cancelar' }, { text: 'Excluir', style: 'destructive', onPress: () => deleteSupplement(supp.supplement_id) }])}>
+                    <Ionicons name={taken ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={taken ? '#000' : '#71717A'} />
+                    <View>
+                      <Text style={[styles.suppName, taken && styles.suppNameTaken]}>{supp.name}</Text>
+                      <Text style={[styles.suppDose, taken && styles.suppDoseTaken]}>{supp.quantity} {supp.unit}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
         {/* Nutrition */}
-        <View style={styles.nutritionCard}>
+        <View style={styles.card}>
           <Text style={styles.sectionTitle}>Nutrição Hoje</Text>
           <View style={styles.macroRow}>
             <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_calories || 0)}</Text><Text style={styles.macroLabel}>/ {data?.nutrition_goals?.calories || 2000} kcal</Text></View>
             <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_protein || 0)}g</Text><Text style={styles.macroLabel}>Proteína</Text></View>
           </View>
-          <View style={styles.progressBarBg}><View style={[styles.progressBarFill, { width: `${calorieProgress * 100}%` }]} /></View>
+          <View style={styles.barBg}><View style={[styles.barFill, { width: `${calorieProgress * 100}%` }]} /></View>
         </View>
 
         {/* Quick Actions */}
@@ -139,61 +238,111 @@ export default function DashboardScreen() {
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowMeasurement(false)}><Ionicons name="close" size={24} color="#FFF" /></TouchableOpacity>
             <Text style={styles.modalTitle}>Registrar Medidas</Text>
-            <TouchableOpacity testID="save-measurement-btn" onPress={saveMeasurement}><Text style={styles.saveText}>Salvar</Text></TouchableOpacity>
+            <TouchableOpacity testID="save-measurement-btn" onPress={saveMeasurement}><Text style={styles.saveBtn}>Salvar</Text></TouchableOpacity>
           </View>
           <View style={styles.modalBody}>
             <Text style={styles.inputLabel}>Peso (kg)</Text>
-            <TextInput testID="weight-input" style={styles.input} placeholder="Ex: 75.5" placeholderTextColor="#71717A" keyboardType="numeric" value={weight} onChangeText={setWeight} />
+            <TextInput style={styles.input} placeholder="Ex: 75.5" placeholderTextColor="#71717A" keyboardType="numeric" value={weight} onChangeText={setWeight} />
             <Text style={styles.inputLabel}>Gordura Corporal (%)</Text>
-            <TextInput testID="bodyfat-input" style={styles.input} placeholder="Ex: 15" placeholderTextColor="#71717A" keyboardType="numeric" value={bodyFat} onChangeText={setBodyFat} />
+            <TextInput style={styles.input} placeholder="Ex: 15" placeholderTextColor="#71717A" keyboardType="numeric" value={bodyFat} onChangeText={setBodyFat} />
             <Text style={styles.inputLabel}>Massa Muscular (kg)</Text>
-            <TextInput testID="muscle-input" style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
+            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
           </View>
         </SafeScreen>
+      </Modal>
+
+      {/* Add Supplement Modal */}
+      <Modal visible={showAddSupplement} animationType="slide" transparent>
+        <View style={styles.overlayModal}>
+          <View style={styles.overlayCard}>
+            <Text style={styles.overlayTitle}>Novo Suplemento</Text>
+            <TextInput testID="supp-name-input" style={styles.input} placeholder="Nome (ex: Creatina)" placeholderTextColor="#71717A" value={suppName} onChangeText={setSuppName} />
+            <TextInput style={styles.input} placeholder="Quantidade (ex: 5)" placeholderTextColor="#71717A" keyboardType="numeric" value={suppQty} onChangeText={setSuppQty} />
+            <View style={styles.unitRow}>
+              {['capsules', 'grams', 'scoops'].map((u) => (
+                <TouchableOpacity key={u} style={[styles.unitPill, suppUnit === u && styles.unitPillActive]} onPress={() => setSuppUnit(u)}>
+                  <Text style={[styles.unitText, suppUnit === u && styles.unitTextActive]}>{u === 'capsules' ? 'Cápsulas' : u === 'grams' ? 'Gramas' : 'Scoops'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={styles.overlayActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowAddSupplement(false)}><Text style={styles.cancelText}>Cancelar</Text></TouchableOpacity>
+              <TouchableOpacity testID="save-supp-btn" style={styles.confirmBtn} onPress={addSupplement}><Text style={styles.confirmText}>Adicionar</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
     </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
   scroll: { flex: 1 },
-  scrollContent: { padding: 24, paddingBottom: 100 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  greeting: { fontSize: 28, fontWeight: '900', color: '#FFF', letterSpacing: -0.5 },
-  subGreeting: { fontSize: 14, color: '#A1A1AA', marginTop: 4 },
+  scrollContent: { padding: 20, paddingBottom: 100 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  greeting: { fontSize: 26, fontWeight: '900', color: '#FFF', letterSpacing: -0.5 },
+  subGreeting: { fontSize: 13, color: '#A1A1AA', marginTop: 4 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerIcon: { padding: 6 },
-  streakBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121212', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, borderWidth: 1, borderColor: '#27272A' },
-  streakIcon: { fontSize: 16 },
-  streakText: { fontSize: 15, fontWeight: '700', color: '#FFF', marginLeft: 4 },
-  levelCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 20, marginBottom: 24, borderWidth: 1, borderColor: '#27272A' },
-  levelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  levelName: { fontSize: 18, fontWeight: '700', color: '#FFF' },
-  levelNumber: { fontSize: 14, color: '#A1A1AA', fontWeight: '500' },
-  xpBarBg: { height: 6, backgroundColor: '#27272A', borderRadius: 3, overflow: 'hidden' },
-  xpBarFill: { height: 6, backgroundColor: '#FFF', borderRadius: 3 },
-  xpText: { fontSize: 12, color: '#71717A', marginTop: 8, textAlign: 'right' },
-  statsGrid: { flexDirection: 'row', gap: 12, marginBottom: 24 },
-  statCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 6 },
-  statValue: { fontSize: 22, fontWeight: '800', color: '#FFF' },
-  statLabel: { fontSize: 10, color: '#71717A', textTransform: 'uppercase', letterSpacing: 0.5 },
-  nutritionCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 20, marginBottom: 24, borderWidth: 1, borderColor: '#27272A' },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },
-  macroRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 },
+  streakBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121212', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1, borderColor: '#27272A' },
+  streakIcon: { fontSize: 14 },
+  streakText: { fontSize: 14, fontWeight: '700', color: '#FFF', marginLeft: 4 },
+  card: { backgroundColor: '#0A0A0A', borderRadius: 14, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#27272A' },
+  levelHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  levelName: { fontSize: 16, fontWeight: '700', color: '#FFF' },
+  levelNumber: { fontSize: 13, color: '#A1A1AA' },
+  barBg: { height: 6, backgroundColor: '#27272A', borderRadius: 3, overflow: 'hidden' },
+  barFill: { height: 6, backgroundColor: '#FFF', borderRadius: 3 },
+  xpText: { fontSize: 11, color: '#71717A', marginTop: 6, textAlign: 'right' },
+  statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  statCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 4 },
+  statValue: { fontSize: 20, fontWeight: '800', color: '#FFF' },
+  statLabel: { fontSize: 9, color: '#71717A', textTransform: 'uppercase', letterSpacing: 0.5 },
+  // Water
+  waterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  waterCount: { fontSize: 13, color: '#71717A', fontWeight: '600' },
+  waterGrid: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  waterCup: { width: 36, height: 36, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212' },
+  waterCupFilled: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  // Supplements
+  suppHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  suppGrid: { gap: 6 },
+  suppPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#121212', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#27272A' },
+  suppPillTaken: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  suppName: { fontSize: 13, fontWeight: '600', color: '#FFF' },
+  suppNameTaken: { color: '#000' },
+  suppDose: { fontSize: 10, color: '#71717A' },
+  suppDoseTaken: { color: '#555' },
+  emptyText: { fontSize: 12, color: '#71717A', textAlign: 'center', paddingVertical: 8 },
+  // Nutrition
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#FFF', marginBottom: 12 },
+  macroRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   macroItem: { alignItems: 'center' },
-  macroValue: { fontSize: 22, fontWeight: '800', color: '#FFF' },
-  macroLabel: { fontSize: 12, color: '#71717A', marginTop: 2 },
-  progressBarBg: { height: 8, backgroundColor: '#27272A', borderRadius: 4, overflow: 'hidden' },
-  progressBarFill: { height: 8, backgroundColor: '#FFF', borderRadius: 4 },
-  actionsGrid: { flexDirection: 'row', gap: 12 },
-  actionCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 8 },
-  actionText: { fontSize: 11, color: '#A1A1AA', textAlign: 'center', fontWeight: '600' },
-  modalContainer: { flex: 1, backgroundColor: '#000' },
+  macroValue: { fontSize: 20, fontWeight: '800', color: '#FFF' },
+  macroLabel: { fontSize: 11, color: '#71717A', marginTop: 2 },
+  // Actions
+  actionsGrid: { flexDirection: 'row', gap: 10 },
+  actionCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 6 },
+  actionText: { fontSize: 10, color: '#A1A1AA', textAlign: 'center', fontWeight: '600' },
+  // Modals
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#27272A' },
   modalTitle: { fontSize: 16, fontWeight: '700', color: '#FFF' },
-  saveText: { fontSize: 14, fontWeight: '700', color: '#22C55E' },
+  saveBtn: { fontSize: 14, fontWeight: '700', color: '#22C55E' },
   modalBody: { padding: 24 },
-  inputLabel: { fontSize: 13, color: '#A1A1AA', fontWeight: '600', marginBottom: 6, marginTop: 12 },
-  input: { backgroundColor: '#0A0A0A', borderRadius: 12, padding: 14, fontSize: 16, color: '#FFF', borderWidth: 1, borderColor: '#27272A' },
+  inputLabel: { fontSize: 12, color: '#A1A1AA', fontWeight: '600', marginBottom: 4, marginTop: 12 },
+  input: { backgroundColor: '#121212', borderRadius: 10, padding: 12, fontSize: 15, color: '#FFF', borderWidth: 1, borderColor: '#27272A', marginBottom: 8 },
+  // Supplement modal
+  overlayModal: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
+  overlayCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, borderWidth: 1, borderColor: '#27272A' },
+  overlayTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },
+  unitRow: { flexDirection: 'row', gap: 8, marginVertical: 8 },
+  unitPill: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: '#27272A' },
+  unitPillActive: { backgroundColor: '#FFF', borderColor: '#FFF' },
+  unitText: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
+  unitTextActive: { color: '#000' },
+  overlayActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  cancelBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#27272A' },
+  cancelText: { color: '#FFF', fontWeight: '600' },
+  confirmBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#FFF' },
+  confirmText: { color: '#000', fontWeight: '700' },
 });

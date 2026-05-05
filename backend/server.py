@@ -608,6 +608,89 @@ async def get_profile(request: Request):
         "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     }
 
+# ===== WATER INTAKE ROUTES =====
+
+@api_router.get("/water")
+async def get_water_intake(request: Request):
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    record = await db.water_intake.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    return record or {"user_id": user["user_id"], "date": today, "cups": 0}
+
+@api_router.put("/water")
+async def update_water_intake(request: Request):
+    body = await request.json()
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    cups = body.get("cups", 0)
+    await db.water_intake.update_one(
+        {"user_id": user["user_id"], "date": today},
+        {"$set": {"cups": cups, "date": today, "user_id": user["user_id"]}},
+        upsert=True
+    )
+    return {"date": today, "cups": cups}
+
+@api_router.get("/water/history")
+async def get_water_history(request: Request, days: int = 30):
+    user = await get_current_user(request)
+    records = await db.water_intake.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("date", -1).to_list(days)
+    return list(reversed(records))
+
+# ===== SUPPLEMENTS ROUTES =====
+
+class SupplementCreate(BaseModel):
+    name: str
+    quantity: str
+    unit: str  # grams, scoops, capsules
+
+@api_router.get("/supplements")
+async def get_supplements(request: Request):
+    user = await get_current_user(request)
+    supplements = await db.supplements.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
+    return supplements
+
+@api_router.post("/supplements")
+async def create_supplement(data: SupplementCreate, request: Request):
+    user = await get_current_user(request)
+    supp = {
+        "supplement_id": f"sup_{uuid.uuid4().hex[:8]}",
+        "user_id": user["user_id"],
+        "name": data.name,
+        "quantity": data.quantity,
+        "unit": data.unit,
+    }
+    await db.supplements.insert_one(supp)
+    supp.pop("_id", None)
+    return supp
+
+@api_router.delete("/supplements/{supplement_id}")
+async def delete_supplement(supplement_id: str, request: Request):
+    user = await get_current_user(request)
+    await db.supplements.delete_one({"supplement_id": supplement_id, "user_id": user["user_id"]})
+    return {"message": "Deleted"}
+
+@api_router.get("/supplements/today")
+async def get_supplements_today(request: Request):
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    record = await db.supplement_log.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    return record or {"date": today, "taken": []}
+
+@api_router.put("/supplements/today")
+async def update_supplements_today(request: Request):
+    body = await request.json()
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    taken = body.get("taken", [])
+    await db.supplement_log.update_one(
+        {"user_id": user["user_id"], "date": today},
+        {"$set": {"taken": taken, "date": today, "user_id": user["user_id"]}},
+        upsert=True
+    )
+    return {"date": today, "taken": taken}
+
 # ===== BODY MEASUREMENTS ROUTES =====
 
 class BodyMeasurement(BaseModel):
