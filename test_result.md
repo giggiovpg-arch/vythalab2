@@ -215,16 +215,31 @@ backend:
 
 frontend:
   - task: "Paywall UI + feature gates"
-    implemented: false
+    implemented: true
     working: "NA"
     file: "/app/frontend/app/paywall.tsx"
     stuck_count: 0
     priority: "high"
-    needs_retesting: false
+    needs_retesting: true
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "Pending implementation - to be done after backend testing passes."
+          comment: |
+            Implemented:
+            - /app/paywall.tsx — full-screen modal, monthly + yearly plans, benefits list, restore button
+            - /lib/iap.ts — placeholder purchaseSubscription() that simulates Google Play purchase
+            - /lib/proGate.ts — handleProGate() helper that maps 403 AI_LIMIT_REACHED / WORKOUT_LIMIT_REACHED to upgrade prompts
+            - /components/UpgradeBanner.tsx — banner shown on dashboard after 3 days of use (dismissible)
+            - /components/ProBadge.tsx — Pro badge next to greeting
+            - Dashboard: greeting badge + UpgradeBanner + lock UI on muscle measurements
+            - workouts.tsx: gates AI generate + save workout 403 errors with paywall prompt
+            - nutrition.tsx: gates AI recipe 403 with paywall prompt
+            - progress.tsx: chart period selector now [7,30,90] - Free locked on 30/90 with lock icon, taps go to paywall
+            - profile-settings.tsx: Subscription card showing "Faça upgrade para Pro" or "FitPulse Pro Ativo" with expiry date
+            - AuthContext: now exposes refreshUser() and is_pro/pro_expiry_date
+            - _layout.tsx: paywall registered as fullScreenModal route
+            
+            Confirmed paywall renders correctly (screenshot taken at 390x844).
 
 metadata:
   created_by: "main_agent"

@@ -12,6 +12,8 @@ interface User {
   email: string;
   name: string;
   picture?: string;
+  is_pro?: boolean;
+  pro_expiry_date?: string | null;
 }
 
 export default function RootLayout() {
@@ -50,6 +52,20 @@ export default function RootLayout() {
     }
   };
 
+  const refreshUser = async () => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers, credentials: 'include' });
+      if (response.ok) {
+        setUser(await response.json());
+      }
+    } catch (error) {
+      console.log('refreshUser failed:', error);
+    }
+  };
+
   const logout = async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
@@ -69,7 +85,7 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, logout }}>
+    <AuthContext.Provider value={{ user, setUser, loading, logout, refreshUser }}>
       <StatusBar style="light" translucent={false} backgroundColor="#000000" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
           <Stack.Screen name="index" />
@@ -80,6 +96,7 @@ export default function RootLayout() {
           <Stack.Screen name="achievements" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="profile-settings" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
     </AuthContext.Provider>
   );

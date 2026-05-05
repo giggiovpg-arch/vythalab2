@@ -1,5 +1,7 @@
 import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, TextInput, Alert } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
+import UpgradeBanner from '../../components/UpgradeBanner';
+import ProBadge from '../../components/ProBadge';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -142,7 +144,10 @@ export default function DashboardScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>Olá, {user?.name?.split(' ')[0] || 'Atleta'}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.greeting}>Olá, {user?.name?.split(' ')[0] || 'Atleta'}</Text>
+              {user?.is_pro ? <ProBadge size="sm" /> : null}
+            </View>
             <Text style={styles.subGreeting}>Vamos treinar hoje?</Text>
           </View>
           <View style={styles.headerRight}>
@@ -155,6 +160,8 @@ export default function DashboardScreen() {
             </View>
           </View>
         </View>
+
+        <UpgradeBanner />
 
         {/* Level */}
         <View style={styles.card}>
@@ -259,18 +266,28 @@ export default function DashboardScreen() {
             <Text style={styles.inputLabel}>Massa Muscular (kg)</Text>
             <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
             <Text style={[styles.inputLabel, { marginTop: 20, fontSize: 14, color: '#FFF' }]}>Medidas Musculares (cm)</Text>
+            {!user?.is_pro && (
+              <TouchableOpacity onPress={() => { setShowMeasurement(false); router.push('/paywall'); }} style={styles.proLockBox} activeOpacity={0.85}>
+                <Ionicons name="lock-closed" size={16} color="#000" />
+                <Text style={styles.proLockText}>Disponível no Pro</Text>
+                <View style={{ flex: 1 }} />
+                <Text style={styles.proLockCta}>Desbloquear</Text>
+              </TouchableOpacity>
+            )}
+            <View style={!user?.is_pro && { opacity: 0.4 }} pointerEvents={!user?.is_pro ? 'none' : 'auto'}>
             <Text style={styles.inputLabel}>Bíceps</Text>
-            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={biceps} onChangeText={setBiceps} />
+            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={biceps} onChangeText={setBiceps} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Peito</Text>
-            <TextInput style={styles.input} placeholder="Ex: 100" placeholderTextColor="#71717A" keyboardType="numeric" value={chest} onChangeText={setChest} />
+            <TextInput style={styles.input} placeholder="Ex: 100" placeholderTextColor="#71717A" keyboardType="numeric" value={chest} onChangeText={setChest} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Ombros</Text>
-            <TextInput style={styles.input} placeholder="Ex: 115" placeholderTextColor="#71717A" keyboardType="numeric" value={shoulders} onChangeText={setShoulders} />
+            <TextInput style={styles.input} placeholder="Ex: 115" placeholderTextColor="#71717A" keyboardType="numeric" value={shoulders} onChangeText={setShoulders} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Cintura</Text>
-            <TextInput style={styles.input} placeholder="Ex: 80" placeholderTextColor="#71717A" keyboardType="numeric" value={waist} onChangeText={setWaist} />
+            <TextInput style={styles.input} placeholder="Ex: 80" placeholderTextColor="#71717A" keyboardType="numeric" value={waist} onChangeText={setWaist} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Coxas</Text>
-            <TextInput style={styles.input} placeholder="Ex: 60" placeholderTextColor="#71717A" keyboardType="numeric" value={thighs} onChangeText={setThighs} />
+            <TextInput style={styles.input} placeholder="Ex: 60" placeholderTextColor="#71717A" keyboardType="numeric" value={thighs} onChangeText={setThighs} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Panturrilha</Text>
-            <TextInput style={styles.input} placeholder="Ex: 38" placeholderTextColor="#71717A" keyboardType="numeric" value={calves} onChangeText={setCalves} />
+            <TextInput style={styles.input} placeholder="Ex: 38" placeholderTextColor="#71717A" keyboardType="numeric" value={calves} onChangeText={setCalves} editable={!!user?.is_pro} />
+            </View>
             <View style={{ height: 40 }} />
           </ScrollView>
         </SafeScreen>
@@ -356,6 +373,9 @@ const styles = StyleSheet.create({
   modalBody: { padding: 24 },
   inputLabel: { fontSize: 12, color: '#A1A1AA', fontWeight: '600', marginBottom: 4, marginTop: 12 },
   input: { backgroundColor: '#121212', borderRadius: 10, padding: 12, fontSize: 15, color: '#FFF', borderWidth: 1, borderColor: '#27272A', marginBottom: 8 },
+  proLockBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 8 },
+  proLockText: { fontSize: 13, fontWeight: '800', color: '#000000' },
+  proLockCta: { fontSize: 12, fontWeight: '900', color: '#000000', backgroundColor: '#FFD400', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
   // Supplement modal
   overlayModal: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
   overlayCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, borderWidth: 1, borderColor: '#27272A' },

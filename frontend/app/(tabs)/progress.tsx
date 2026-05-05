@@ -1,8 +1,10 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../../context/AuthContext';
 
 import Svg, { Polyline, Rect, Text as SvgText, Line } from 'react-native-svg';
 
@@ -71,6 +73,9 @@ function MiniChart({ data, color = '#FFFFFF', label }: { data: DataPoint[], colo
 }
 
 export default function ProgressScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const isPro = !!user?.is_pro;
   const [nutritionData, setNutritionData] = useState<any[]>([]);
   const [volumeData, setVolumeData] = useState<any[]>([]);
   const [runData, setRunData] = useState<any[]>([]);
@@ -128,11 +133,20 @@ export default function ProgressScreen() {
   return (
     <SafeScreen title="Progresso" headerRight={
       <View style={styles.periodRow}>
-        {[7, 14, 30].map((d) => (
-          <TouchableOpacity key={d} testID={`period-${d}-btn`} style={[styles.periodPill, period === d && styles.periodPillActive]} onPress={() => setPeriod(d)}>
-            <Text style={[styles.periodText, period === d && styles.periodTextActive]}>{d}d</Text>
-          </TouchableOpacity>
-        ))}
+        {[7, 30, 90].map((d) => {
+          const locked = !isPro && d > 7;
+          return (
+            <TouchableOpacity
+              key={d}
+              testID={`period-${d}-btn`}
+              style={[styles.periodPill, period === d && styles.periodPillActive]}
+              onPress={() => locked ? router.push('/paywall') : setPeriod(d)}
+            >
+              <Text style={[styles.periodText, period === d && styles.periodTextActive]}>{d}d</Text>
+              {locked ? <Ionicons name="lock-closed" size={9} color="#71717A" style={{ marginLeft: 2 }} /> : null}
+            </TouchableOpacity>
+          );
+        })}
       </View>
     }>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>

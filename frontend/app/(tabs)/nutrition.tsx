@@ -1,8 +1,10 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { handleProGate } from '../../lib/proGate';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -34,6 +36,7 @@ interface DailyNutrition {
 }
 
 export default function NutritionScreen() {
+  const router = useRouter();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [showAIRecipe, setShowAIRecipe] = useState(false);
@@ -128,6 +131,8 @@ export default function NutritionScreen() {
       });
       if (res.ok) {
         setGeneratedRecipe(await res.json());
+      } else if (await handleProGate(res, router)) {
+        setShowAIRecipe(false);
       } else {
         Alert.alert('Erro', 'Falha ao gerar receita');
       }

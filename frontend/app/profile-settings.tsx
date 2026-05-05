@@ -153,6 +153,29 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Subscription card */}
+        <TouchableOpacity
+          testID="subscription-btn"
+          style={[styles.subCard, user?.is_pro && styles.subCardPro]}
+          onPress={() => router.push('/paywall')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.subIconBox}>
+            <Ionicons name="flash" size={20} color={user?.is_pro ? '#FFFFFF' : '#000000'} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.subTitle, user?.is_pro && { color: '#000000' }]}>
+              {user?.is_pro ? 'FitPulse Pro Ativo' : 'Faça upgrade para Pro'}
+            </Text>
+            <Text style={[styles.subSub, user?.is_pro && { color: '#52525B' }]}>
+              {user?.is_pro
+                ? `Renovação: ${user?.pro_expiry_date ? new Date(user.pro_expiry_date).toLocaleDateString('pt-BR') : '—'}`
+                : 'IA ilimitada, gráficos completos e mais'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={user?.is_pro ? '#000000' : '#FFFFFF'} />
+        </TouchableOpacity>
+
         {/* Logout */}
         <TouchableOpacity testID="logout-btn" style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color="#EF4444" />
@@ -211,6 +234,11 @@ const styles = StyleSheet.create({
   goalValue: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   goalLabel: { fontSize: 10, color: '#71717A', marginTop: 4, textTransform: 'uppercase' },
   logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', marginTop: 12 },
+  subCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginTop: 16, borderWidth: 1, borderColor: '#FFFFFF' },
+  subCardPro: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  subIconBox: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' },
+  subTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  subSub: { color: '#A1A1AA', fontSize: 12, marginTop: 2 },
   logoutText: { fontSize: 14, fontWeight: '600', color: '#EF4444' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, width: '100%', borderWidth: 1, borderColor: '#27272A' },

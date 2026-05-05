@@ -5,6 +5,8 @@ interface User {
   email: string;
   name: string;
   picture?: string;
+  is_pro?: boolean;
+  pro_expiry_date?: string | null;
 }
 
 interface AuthContextType {
@@ -12,6 +14,7 @@ interface AuthContextType {
   setUser: (user: User | null) => void;
   loading: boolean;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextType>({
@@ -19,6 +22,11 @@ export const AuthContext = createContext<AuthContextType>({
   setUser: () => {},
   loading: true,
   logout: async () => {},
+  refreshUser: async () => {},
 });
 
 export const useAuth = () => useContext(AuthContext);
+export const useIsPro = () => {
+  const { user } = useAuth();
+  return !!user?.is_pro;
+};

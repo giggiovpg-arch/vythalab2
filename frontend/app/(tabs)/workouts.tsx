@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { handleProGate } from '../../lib/proGate';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -124,6 +125,8 @@ export default function WorkoutsScreen() {
         setNewWorkout({ name: data.name || 'Treino IA', exercises });
         setShowAI(false);
         setShowCreate(true);
+      } else if (await handleProGate(res, router)) {
+        setShowAI(false);
       } else {
         Alert.alert('Erro', 'Falha ao gerar treino com IA');
       }

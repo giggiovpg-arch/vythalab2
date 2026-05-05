@@ -12,6 +12,15 @@ FitPulse é um aplicativo de fitness completo com IA integrada, gamificação e 
 
 ## Implemented Features (MVP)
 
+### Monetization (Freemium + Google Play Billing)
+- **Free tier limits**: 3 AI generations/day, 3 saved workouts, 7-day charts, basic body measurements (peso/gordura/massa magra), 10 conquistas
+- **Pro tier (R$ 9,90/mês ou R$ 99,90/ano - 2 meses grátis)**: tudo ilimitado + medidas detalhadas + gráficos 30/90/365 dias
+- Paywall full-screen com plano selecionável e botão de restaurar
+- Banner de upgrade no dashboard após 3 dias de uso (dispensável)
+- Validação IAP com placeholder Product IDs `fitpulse_pro_monthly` e `fitpulse_pro_yearly` (substituir após criação no Google Play Console)
+- Endpoints: `/api/subscription/plans`, `/api/subscription/status`, `/api/subscription/validate`, `/api/subscription/restore`, `/api/subscription/cancel` (dev), `/api/ai/usage`
+- ⚠️ MOCKED: validação server-side da Google Play Developer API (androidpublisher) ainda pendente para produção
+
 ### Authentication
 - Google OAuth login via Emergent Auth
 - Session management with 7-day expiry
