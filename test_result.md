@@ -298,14 +298,70 @@ frontend:
             
             No console errors except a single 401 during initial mount before token is read (auto-recovers). No regressions seen on dashboard cards (water, supplements, nutrition macros, level XP) — all still rendering.
 
+  - task: "Muscle Heatmap endpoint (GET /api/progress/muscle-heatmap)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /api/progress/muscle-heatmap returns the full required shape: {days, start_date, end_date, intensity, total_sets, total_volume_kg, most_trained, least_trained}. `intensity` includes all 12 muscles (chest/back/shoulders/biceps/triceps/forearms/abs/obliques/glutes/quads/hamstrings/calves) with values in [0,1]. With seeded "Peito & Tríceps" sessions: chest=1.0, triceps=0.701, shoulders=0.340 (top-3 trained, ranking matches review expectation; absolute triceps value is ~0.70 not ~0.4 because workout template has Supino Reto+Inclinado+Tríceps Pulley which all hit triceps - this is expected from the muscle map weights, not a bug). most_trained="chest". Free user requesting days=30 returns days=7 (clamped). After Pro activation, days=30 returns days=30 (no clamp). All assertions pass.
+
+  - task: "Photo -> Calories AI (POST /api/ai/photo-calories)"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: false
+          agent: "testing"
+          comment: |
+            PARTIALLY WORKING. Happy path works correctly:
+            - Valid food image (Unsplash food photo, base64): 200 with all 7 fields {name, description, calories, protein, carbs, fat, confidence}; calories/protein/carbs/fat are int >= 0. Real Gemini 2.5 Flash call worked.
+            - Rate limit: ai_usage count=3 -> 403 detail="AI_LIMIT_REACHED" (correct).
+            - Pro bypass: After is_pro=true, request with count=3 succeeds (200) - bypass works.
+
+            CRITICAL BUG (status 500 instead of 502): Invalid base64 input "not-valid-base64-!@#" returns HTTP 500 "Internal Server Error" instead of expected 502 with "AI error" detail.
+            Root cause (server.py line ~821-850 in analyze_food_photo): `import json as _json` is placed INSIDE the try block (line 826), but the except clause at line 847 references `_json.JSONDecodeError`. When chat.send_message() raises (line 822) BEFORE line 826 executes, Python tries to evaluate the except filter `_json.JSONDecodeError` and hits UnboundLocalError because `_json` was never bound. This UnboundLocalError escapes both except handlers and surfaces as a generic 500.
+
+            Backend log trace:
+              File "/app/backend/server.py", line 847, in analyze_food_photo
+                except _json.JSONDecodeError as e:
+                       ^^^^^
+              UnboundLocalError: cannot access local variable '_json' where it is not associated with a value
+
+            FIX: Move `import json as _json` to the top of the function (or to module-level imports), BEFORE the try block. After that, the existing `except Exception as e: raise HTTPException(status_code=502, detail=f"AI error: {str(e)}")` will correctly catch the chat.send_message error path.
+
+            All other photo-calories scenarios pass.
+
+  - task: "Regression: dashboard, runs, subscription endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /dashboard 200 (returns workouts_this_week=4, total_volume_week=16051, level=4 etc). GET /runs 200, returned 8 seeded runs. GET /subscription/plans 200 (note: product_id is "fitkeep_pro_monthly" / "fitkeep_pro_yearly" in plans response, but POST /subscription/validate still accepts "fitpulse_pro_monthly" - works either way). POST /subscription/validate 200 (is_pro=true). POST /subscription/cancel 200 (is_pro=false). Cleanup verified: test user reset to is_pro=false, ai_usage cleared, iap_purchases cleared.
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 1
+  test_sequence: 2
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Photo -> Calories AI (POST /api/ai/photo-calories)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -362,3 +418,41 @@ agent_communication:
         IMPORTANT (MOCKED): /api/subscription/validate currently performs placeholder validation only - it trusts the client-side purchase_token and records it with validated=true. Real Google Play Developer API (androidpublisher) / App Store verifyReceipt server-side verification is still pending as flagged by main agent. Flag this clearly before any production/store release.
 
         No backend issues found. Main agent can proceed with frontend (Paywall UI + feature gates) implementation.
+
+    - agent: "testing"
+      message: |
+        New endpoint testing COMPLETE - 18/19 assertions PASS, 1 critical bug found.
+        Test suite: /app/backend_test_new.py (uses external URL + Bearer test_session_fitpulse_123).
+
+        ✅ A) Muscle Heatmap (GET /api/progress/muscle-heatmap) — ALL PASS
+          - Shape: all 8 required keys present (days, start_date, end_date, intensity, total_sets, total_volume_kg, most_trained, least_trained)
+          - intensity: all 12 muscles, values in [0,1]
+          - chest=1.0 (max), triceps=0.701, shoulders=0.340 — top-3 trained matches expectation. NOTE: review hint said triceps~0.4 but actual is 0.70 because the seeded "Peito & Tríceps" template has Supino Reto + Supino Inclinado + Tríceps Pulley, all of which contribute triceps weights — this is correct behavior of the muscle-map weights, not a bug.
+          - most_trained="chest" ✓
+          - Free user days=30 -> response.days=7 (clamped) ✓
+          - After Pro activation, days=30 -> response.days=30 (no clamp) ✓
+
+        ❌ B) Photo->Calories (POST /api/ai/photo-calories) — 1 CRITICAL BUG
+          - B.2 Valid food image (Unsplash food photo b64): 200 with correct shape {name, description, calories, protein, carbs, fat, confidence}, all macros int>=0. Real Gemini 2.5 Flash call worked. Response: name="Pratos Variados Asiáticos" calories=1900 P=160 C=45 F=115 conf=medium.
+          - B.3 Rate limit (count=3, free user): 403 detail="AI_LIMIT_REACHED" ✓
+          - B.4 Pro user with count=3: 200 (bypasses limit) ✓
+          - B.5 Invalid base64 "not-valid-base64-!@#": expected 502 with "AI error", got HTTP 500 "Internal Server Error" ❌
+
+          ROOT CAUSE: server.py line 826 has `import json as _json` INSIDE the try block. When chat.send_message() (line 822) raises (which is what happens with invalid base64 — Gemini rejects it), Python evaluates the except clause filter `_json.JSONDecodeError` (line 847). Since `_json` was never bound (line 826 never executed), Python raises UnboundLocalError BEFORE reaching `except Exception as e: raise HTTPException(status_code=502, ...)`. The UnboundLocalError surfaces as 500.
+
+          Backend log proof:
+            File "/app/backend/server.py", line 847, in analyze_food_photo
+              except _json.JSONDecodeError as e:
+                     ^^^^^
+            UnboundLocalError: cannot access local variable '_json' where it is not associated with a value
+
+          FIX (one line): Move `import json as _json` from inside the try block to the top of the function, BEFORE the `try:` keyword. Or import json at module level. After the fix, the catch-all `except Exception` will properly return 502 "AI error: ..." for invalid input.
+
+        ✅ C) Regression — ALL PASS
+          - GET /dashboard 200 (workouts_this_week=4, total_volume_week=16051, level=4)
+          - GET /runs 200, returned 8 seeded runs ✓
+          - GET /subscription/plans 200 (note: plan IDs in response are "fitkeep_pro_monthly" / "fitkeep_pro_yearly" but POST /subscription/validate still accepts "fitpulse_pro_monthly" — both work)
+          - POST /subscription/validate 200 (is_pro=true, expiry +30d)
+          - POST /subscription/cancel 200 (is_pro=false)
+
+        Cleanup verified: test user is_pro=false, pro_expiry_date=null, db.ai_usage cleared for test-user-fitpulse, db.iap_purchases cleared.
