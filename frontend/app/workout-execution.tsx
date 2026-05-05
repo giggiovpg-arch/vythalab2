@@ -253,6 +253,19 @@ export default function WorkoutExecutionScreen() {
                   keyboardType="numeric"
                   selectTextOnFocus
                 />
+                <TouchableOpacity
+                  testID={`plate-${exIdx}-${setIdx}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/plate-calculator',
+                      params: { weight: String(set.weight) },
+                    })
+                  }
+                  hitSlop={10}
+                  style={styles.plateBtn}
+                >
+                  <Ionicons name="disc-outline" size={20} color="#A1A1AA" />
+                </TouchableOpacity>
                 <TouchableOpacity testID={`check-${exIdx}-${setIdx}`} onPress={() => completeSet(exIdx, setIdx)} style={styles.checkBtn}>
                   <Ionicons name={set.completed ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={set.completed ? '#22C55E' : '#71717A'} />
                 </TouchableOpacity>
@@ -348,6 +361,7 @@ const styles = StyleSheet.create({
   prevText: { fontSize: 11, color: '#71717A', textAlign: 'center' },
   setInput: { width: 56, height: 34, backgroundColor: '#121212', borderRadius: 8, color: '#FFF', fontSize: 14, fontWeight: '600', textAlign: 'center', borderWidth: 1, borderColor: '#27272A' },
   weightInput: { width: 64, marginLeft: 6 },
+  plateBtn: { width: 28, height: 34, justifyContent: 'center', alignItems: 'center', marginLeft: 2 },
   doneInput: { backgroundColor: '#0A1A0A', borderColor: '#22C55E30' },
   doneText: { color: '#22C55E' },
   checkBtn: { width: 32, alignItems: 'center' },
