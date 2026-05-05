@@ -1,8 +1,9 @@
-import { Stack, Redirect, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -20,9 +21,7 @@ export default function RootLayout() {
   const segments = useSegments();
   const router = useRouter();
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
+  useEffect(() => { checkAuth(); }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -38,16 +37,10 @@ export default function RootLayout() {
     try {
       const token = await AsyncStorage.getItem('session_token');
       const headers: Record<string, string> = {};
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-      const response = await fetch(`${BACKEND_URL}/api/auth/me`, {
-        headers,
-        credentials: 'include',
-      });
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers, credentials: 'include' });
       if (response.ok) {
-        const userData = await response.json();
-        setUser(userData);
+        setUser(await response.json());
       } else if (token) {
         await AsyncStorage.removeItem('session_token');
       }
@@ -61,10 +54,7 @@ export default function RootLayout() {
   const logout = async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
-      await fetch(`${BACKEND_URL}/api/auth/logout`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-      });
+      await fetch(`${BACKEND_URL}/api/auth/logout`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}` } });
     } catch (e) {}
     await AsyncStorage.removeItem('session_token');
     setUser(null);
@@ -72,35 +62,34 @@ export default function RootLayout() {
 
   if (loading) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#FFFFFF" />
-        <StatusBar style="light" />
-      </View>
+      <SafeAreaProvider>
+        <View style={styles.loading}>
+          <ActivityIndicator size="large" color="#FFFFFF" />
+          <StatusBar style="light" />
+        </View>
+      </SafeAreaProvider>
     );
   }
 
   return (
-    <AuthContext.Provider value={{ user, setUser, loading, logout }}>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
-        <Stack.Screen name="workout-execution" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="exercise-history" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="achievements" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="profile-settings" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="notifications" options={{ headerShown: false, presentation: 'modal' }} />
-      </Stack>
-    </AuthContext.Provider>
+    <SafeAreaProvider>
+      <AuthContext.Provider value={{ user, setUser, loading, logout }}>
+        <StatusBar style="light" />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="auth-callback" />
+          <Stack.Screen name="workout-execution" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="exercise-history" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="achievements" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="profile-settings" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
+        </Stack>
+      </AuthContext.Provider>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    backgroundColor: '#000000',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  loading: { flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' },
 });
