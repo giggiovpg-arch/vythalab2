@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, SafeAreaView, TouchableOpacity, Alert, Vibration } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, SafeAreaView, TouchableOpacity, TextInput, Alert, Vibration } from 'react-native';
 import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,15 +11,16 @@ interface SetData {
   reps: number;
   weight: number;
   completed: boolean;
+  previous_reps?: number;
+  previous_weight?: number;
 }
 
 interface ExerciseData {
   exercise_name: string;
   sets: SetData[];
-  target_sets: number;
-  target_reps: number;
-  target_weight: number;
   rest_seconds: number;
+  timerActive: boolean;
+  timerSeconds: number;
 }
 
 export default function WorkoutExecutionScreen() {
@@ -28,193 +29,254 @@ export default function WorkoutExecutionScreen() {
   const [exercises, setExercises] = useState<ExerciseData[]>([]);
   const [workoutName, setWorkoutName] = useState('');
   const [workoutId, setWorkoutId] = useState('');
-  const [currentExIndex, setCurrentExIndex] = useState(0);
-  const [timerActive, setTimerActive] = useState(false);
-  const [timerSeconds, setTimerSeconds] = useState(0);
-  const [totalTimerSeconds, setTotalTimerSeconds] = useState(60);
-  const [startTime, setStartTime] = useState<number>(Date.now());
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const [startTime] = useState<number>(Date.now());
+  const timerRefs = useRef<Map<number, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
     loadWorkout();
-    setStartTime(Date.now());
+    return () => {
+      timerRefs.current.forEach(t => clearTimeout(t));
+    };
   }, []);
 
+  // Timer tick effect
   useEffect(() => {
-    if (timerActive && timerSeconds > 0) {
-      timerRef.current = setTimeout(() => {
-        setTimerSeconds(timerSeconds - 1);
-      }, 1000);
-    } else if (timerActive && timerSeconds === 0) {
-      setTimerActive(false);
-      Vibration.vibrate([0, 500, 200, 500]);
-    }
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [timerActive, timerSeconds]);
+    const interval = setInterval(() => {
+      setExercises(prev => {
+        let changed = false;
+        const updated = prev.map((ex, idx) => {
+          if (ex.timerActive && ex.timerSeconds > 0) {
+            changed = true;
+            return { ...ex, timerSeconds: ex.timerSeconds - 1 };
+          } else if (ex.timerActive && ex.timerSeconds <= 0) {
+            changed = true;
+            Vibration.vibrate([0, 400, 200, 400]);
+            return { ...ex, timerActive: false, timerSeconds: 0 };
+          }
+          return ex;
+        });
+        return changed ? updated : prev;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   const loadWorkout = async () => {
     try {
       const workoutData = params.workout ? JSON.parse(params.workout as string) : null;
-      if (workoutData) {
-        setWorkoutName(workoutData.name);
-        setWorkoutId(workoutData.workout_id);
-        const exs: ExerciseData[] = workoutData.exercises.map((ex: any) => ({
+      if (!workoutData) return;
+      setWorkoutName(workoutData.name);
+      setWorkoutId(workoutData.workout_id);
+
+      // Fetch previous session data
+      let previousData: any = {};
+      try {
+        const token = await AsyncStorage.getItem('session_token');
+        const res = await fetch(`${BACKEND_URL}/api/workout-sessions/previous/${workoutData.workout_id}`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (res.ok) previousData = await res.json();
+      } catch (e) {}
+
+      const prevExercises = previousData?.exercises || [];
+
+      const exs: ExerciseData[] = workoutData.exercises.map((ex: any) => {
+        const prevEx = prevExercises.find((pe: any) => pe.exercise_name === ex.name);
+        const prevSets = prevEx?.sets || [];
+        return {
           exercise_name: ex.name,
-          target_sets: ex.sets,
-          target_reps: ex.reps,
-          target_weight: ex.weight,
           rest_seconds: ex.rest_seconds || 60,
+          timerActive: false,
+          timerSeconds: 0,
           sets: Array.from({ length: ex.sets }, (_, i) => ({
             set_number: i + 1,
-            reps: ex.reps,
-            weight: ex.weight,
+            reps: prevSets[i]?.reps || ex.reps,
+            weight: prevSets[i]?.weight || ex.weight,
             completed: false,
+            previous_reps: prevSets[i]?.reps,
+            previous_weight: prevSets[i]?.weight,
           })),
-        }));
-        setExercises(exs);
-      }
+        };
+      });
+      setExercises(exs);
     } catch (e) {
       console.log('Error loading workout:', e);
     }
   };
 
+  const updateSetValue = (exIdx: number, setIdx: number, field: 'reps' | 'weight', value: string) => {
+    const updated = [...exercises];
+    const num = parseFloat(value) || 0;
+    updated[exIdx].sets[setIdx][field] = num;
+    setExercises(updated);
+  };
+
   const completeSet = (exIdx: number, setIdx: number) => {
     const updated = [...exercises];
-    updated[exIdx].sets[setIdx].completed = !updated[exIdx].sets[setIdx].completed;
+    const wasCompleted = updated[exIdx].sets[setIdx].completed;
+    updated[exIdx].sets[setIdx].completed = !wasCompleted;
+    if (!wasCompleted) {
+      // Start timer for this exercise
+      updated[exIdx].timerActive = true;
+      updated[exIdx].timerSeconds = updated[exIdx].rest_seconds;
+    }
     setExercises(updated);
-    if (updated[exIdx].sets[setIdx].completed) {
-      startRestTimer(updated[exIdx].rest_seconds);
+  };
+
+  const addSet = (exIdx: number) => {
+    const updated = [...exercises];
+    const lastSet = updated[exIdx].sets[updated[exIdx].sets.length - 1];
+    updated[exIdx].sets.push({
+      set_number: updated[exIdx].sets.length + 1,
+      reps: lastSet?.reps || 12,
+      weight: lastSet?.weight || 0,
+      completed: false,
+    });
+    setExercises(updated);
+  };
+
+  const removeSet = (exIdx: number) => {
+    const updated = [...exercises];
+    if (updated[exIdx].sets.length > 1) {
+      updated[exIdx].sets.pop();
+      setExercises(updated);
     }
   };
 
-  const startRestTimer = (seconds: number) => {
-    setTotalTimerSeconds(seconds);
-    setTimerSeconds(seconds);
-    setTimerActive(true);
+  const adjustTimer = (exIdx: number, delta: number) => {
+    const updated = [...exercises];
+    updated[exIdx].timerSeconds = Math.max(0, updated[exIdx].timerSeconds + delta);
+    setExercises(updated);
   };
 
-  const skipTimer = () => {
-    setTimerActive(false);
-    setTimerSeconds(0);
+  const skipTimer = (exIdx: number) => {
+    const updated = [...exercises];
+    updated[exIdx].timerActive = false;
+    updated[exIdx].timerSeconds = 0;
+    setExercises(updated);
   };
 
-  const totalVolume = exercises.reduce((sum, ex) => {
-    return sum + ex.sets.filter(s => s.completed).reduce((setSum, s) => setSum + s.weight * s.reps, 0);
-  }, 0);
-
+  const totalVolume = exercises.reduce((sum, ex) =>
+    sum + ex.sets.filter(s => s.completed).reduce((ss, s) => ss + s.weight * s.reps, 0), 0);
   const completedSets = exercises.reduce((sum, ex) => sum + ex.sets.filter(s => s.completed).length, 0);
-  const totalSets = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
+  const totalSetsCount = exercises.reduce((sum, ex) => sum + ex.sets.length, 0);
 
   const finishWorkout = async () => {
     const durationMinutes = Math.round((Date.now() - startTime) / 60000);
-    const sessionData = {
-      workout_id: workoutId,
-      workout_name: workoutName,
-      exercises: exercises.map(ex => ({
-        exercise_name: ex.exercise_name,
-        sets: ex.sets,
-      })),
-      total_volume: totalVolume,
-      duration_minutes: durationMinutes,
-    };
     try {
       const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/workout-sessions`, {
+      await fetch(`${BACKEND_URL}/api/workout-sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify(sessionData),
+        body: JSON.stringify({
+          workout_id: workoutId,
+          workout_name: workoutName,
+          exercises: exercises.map(ex => ({ exercise_name: ex.exercise_name, sets: ex.sets })),
+          total_volume: totalVolume,
+          duration_minutes: durationMinutes,
+        }),
       });
-      if (res.ok) {
-        Alert.alert(
-          'Treino Concluído! 💪',
-          `Volume: ${Math.round(totalVolume)}kg\nDuração: ${durationMinutes} min\nSéries: ${completedSets}/${totalSets}`,
-          [{ text: 'OK', onPress: () => router.back() }]
-        );
-      }
-    } catch (e) {
-      Alert.alert('Erro', 'Falha ao salvar treino');
-    }
+      Alert.alert('Treino Concluído! 💪', `Volume: ${Math.round(totalVolume)}kg • ${durationMinutes}min • ${completedSets}/${totalSetsCount} séries`, [
+        { text: 'OK', onPress: () => router.back() }
+      ]);
+    } catch (e) { Alert.alert('Erro', 'Falha ao salvar'); }
   };
 
-  const confirmFinish = () => {
-    Alert.alert('Finalizar Treino?', 'Deseja salvar e finalizar este treino?', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Finalizar', onPress: finishWorkout },
-    ]);
-  };
-
-  const timerProgress = totalTimerSeconds > 0 ? (totalTimerSeconds - timerSeconds) / totalTimerSeconds : 0;
+  const formatTimer = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Timer Overlay */}
-      {timerActive && (
-        <View style={styles.timerOverlay}>
-          <View style={styles.timerCard}>
-            <Text style={styles.timerLabel}>DESCANSO</Text>
-            <Text style={styles.timerValue}>{Math.floor(timerSeconds / 60)}:{(timerSeconds % 60).toString().padStart(2, '0')}</Text>
-            <View style={styles.timerBarBg}>
-              <View style={[styles.timerBarFill, { width: `${timerProgress * 100}%` }]} />
-            </View>
-            <TouchableOpacity testID="skip-timer-btn" style={styles.skipBtn} onPress={skipTimer}>
-              <Text style={styles.skipBtnText}>Pular</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      )}
-
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity testID="back-btn" onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+          <Ionicons name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{workoutName}</Text>
-        <TouchableOpacity testID="finish-workout-btn" onPress={confirmFinish}>
-          <Text style={styles.finishText}>Finalizar</Text>
+        <TouchableOpacity testID="finish-workout-btn" onPress={() => Alert.alert('Finalizar?', 'Salvar treino?', [{ text: 'Cancelar' }, { text: 'Salvar', onPress: finishWorkout }])}>
+          <Text style={styles.finishText}>Salvar</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Stats Bar */}
+      {/* Stats */}
       <View style={styles.statsBar}>
-        <View style={styles.statItem}>
-          <Text style={styles.statVal}>{Math.round(totalVolume)}kg</Text>
-          <Text style={styles.statLbl}>Volume</Text>
-        </View>
-        <View style={styles.statItem}>
-          <Text style={styles.statVal}>{completedSets}/{totalSets}</Text>
-          <Text style={styles.statLbl}>Séries</Text>
-        </View>
-        <View style={styles.statItem}>
-          <Text style={styles.statVal}>{Math.round((Date.now() - startTime) / 60000)}min</Text>
-          <Text style={styles.statLbl}>Tempo</Text>
-        </View>
+        <View style={styles.statItem}><Text style={styles.statVal}>{Math.round(totalVolume)}kg</Text><Text style={styles.statLbl}>Volume</Text></View>
+        <View style={styles.statItem}><Text style={styles.statVal}>{completedSets}/{totalSetsCount}</Text><Text style={styles.statLbl}>Séries</Text></View>
+        <View style={styles.statItem}><Text style={styles.statVal}>{Math.round((Date.now() - startTime) / 60000)}m</Text><Text style={styles.statLbl}>Tempo</Text></View>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         {exercises.map((ex, exIdx) => (
           <View key={exIdx} style={styles.exerciseCard}>
             <Text style={styles.exerciseName}>{ex.exercise_name}</Text>
-            <View style={styles.setHeaderRow}>
-              <Text style={styles.setHeaderText}>SÉRIE</Text>
-              <Text style={styles.setHeaderText}>REPS</Text>
-              <Text style={styles.setHeaderText}>PESO</Text>
-              <Text style={styles.setHeaderText}></Text>
+
+            {/* Column Headers */}
+            <View style={styles.colHeaders}>
+              <Text style={[styles.colH, { width: 32 }]}>Série</Text>
+              <Text style={[styles.colH, { flex: 1 }]}>Anterior</Text>
+              <Text style={[styles.colH, { width: 56 }]}>Reps</Text>
+              <Text style={[styles.colH, { width: 64 }]}>Peso(kg)</Text>
+              <Text style={[styles.colH, { width: 32 }]}></Text>
             </View>
+
+            {/* Sets */}
             {ex.sets.map((set, setIdx) => (
-              <TouchableOpacity
-                key={setIdx}
-                testID={`set-${exIdx}-${setIdx}`}
-                style={[styles.setRow, set.completed && styles.setRowCompleted]}
-                onPress={() => completeSet(exIdx, setIdx)}
-              >
-                <Text style={[styles.setNum, set.completed && styles.setTextCompleted]}>{set.set_number}</Text>
-                <Text style={[styles.setReps, set.completed && styles.setTextCompleted]}>{set.reps}</Text>
-                <Text style={[styles.setWeight, set.completed && styles.setTextCompleted]}>{set.weight}kg</Text>
-                <Ionicons name={set.completed ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={set.completed ? '#22C55E' : '#71717A'} />
-              </TouchableOpacity>
+              <View key={setIdx} style={[styles.setRow, set.completed && styles.setRowDone]}>
+                <Text style={[styles.setNum, set.completed && styles.doneText]}>{set.set_number}</Text>
+                <Text style={[styles.prevText, { flex: 1 }]}>
+                  {set.previous_reps != null ? `${set.previous_reps}x${set.previous_weight}kg` : '—'}
+                </Text>
+                <TextInput
+                  testID={`reps-${exIdx}-${setIdx}`}
+                  style={[styles.setInput, set.completed && styles.doneInput]}
+                  value={String(set.reps)}
+                  onChangeText={(v) => updateSetValue(exIdx, setIdx, 'reps', v)}
+                  keyboardType="numeric"
+                  selectTextOnFocus
+                />
+                <TextInput
+                  testID={`weight-${exIdx}-${setIdx}`}
+                  style={[styles.setInput, styles.weightInput, set.completed && styles.doneInput]}
+                  value={String(set.weight)}
+                  onChangeText={(v) => updateSetValue(exIdx, setIdx, 'weight', v)}
+                  keyboardType="numeric"
+                  selectTextOnFocus
+                />
+                <TouchableOpacity testID={`check-${exIdx}-${setIdx}`} onPress={() => completeSet(exIdx, setIdx)} style={styles.checkBtn}>
+                  <Ionicons name={set.completed ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={set.completed ? '#22C55E' : '#71717A'} />
+                </TouchableOpacity>
+              </View>
             ))}
+
+            {/* Timer Row (inline below sets) */}
+            {ex.timerActive && (
+              <View style={styles.timerRow}>
+                <TouchableOpacity testID={`timer-minus-${exIdx}`} onPress={() => adjustTimer(exIdx, -10)} style={styles.timerBtn}>
+                  <Text style={styles.timerBtnText}>-10s</Text>
+                </TouchableOpacity>
+                <View style={styles.timerCenter}>
+                  <Ionicons name="timer-outline" size={16} color="#A1A1AA" />
+                  <Text style={styles.timerValue}>{formatTimer(ex.timerSeconds)}</Text>
+                </View>
+                <TouchableOpacity testID={`timer-plus-${exIdx}`} onPress={() => adjustTimer(exIdx, 10)} style={styles.timerBtn}>
+                  <Text style={styles.timerBtnText}>+10s</Text>
+                </TouchableOpacity>
+                <TouchableOpacity testID={`timer-skip-${exIdx}`} onPress={() => skipTimer(exIdx)} style={styles.timerSkipBtn}>
+                  <Ionicons name="play-skip-forward" size={14} color="#FFF" />
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Add/Remove Set buttons */}
+            <View style={styles.setActions}>
+              <TouchableOpacity testID={`remove-set-${exIdx}`} onPress={() => removeSet(exIdx)} style={styles.setActionBtn}>
+                <Ionicons name="remove" size={16} color="#71717A" />
+                <Text style={styles.setActionText}>Série</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID={`add-set-${exIdx}`} onPress={() => addSet(exIdx)} style={styles.setActionBtn}>
+                <Ionicons name="add" size={16} color="#FFF" />
+                <Text style={styles.setActionTextW}>Série</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         ))}
       </ScrollView>
@@ -223,32 +285,37 @@ export default function WorkoutExecutionScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#27272A' },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', flex: 1, textAlign: 'center', marginHorizontal: 12 },
+  container: { flex: 1, backgroundColor: '#000' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#27272A' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#FFF', flex: 1, textAlign: 'center', marginHorizontal: 8 },
   finishText: { fontSize: 14, fontWeight: '700', color: '#22C55E' },
-  statsBar: { flexDirection: 'row', paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#27272A', gap: 12 },
+  statsBar: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#27272A' },
   statItem: { flex: 1, alignItems: 'center' },
-  statVal: { fontSize: 18, fontWeight: '800', color: '#FFFFFF' },
-  statLbl: { fontSize: 10, color: '#71717A', textTransform: 'uppercase', marginTop: 2 },
+  statVal: { fontSize: 16, fontWeight: '800', color: '#FFF' },
+  statLbl: { fontSize: 9, color: '#71717A', textTransform: 'uppercase', marginTop: 2 },
   scroll: { flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 100 },
-  exerciseCard: { marginBottom: 24 },
-  exerciseName: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginBottom: 12 },
-  setHeaderRow: { flexDirection: 'row', paddingHorizontal: 12, marginBottom: 6 },
-  setHeaderText: { flex: 1, fontSize: 10, color: '#71717A', textTransform: 'uppercase', fontWeight: '600' },
-  setRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0A0A0A', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 14, marginBottom: 4, borderWidth: 1, borderColor: '#27272A' },
-  setRowCompleted: { backgroundColor: '#0A1A0A', borderColor: '#22C55E30' },
-  setNum: { flex: 1, fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
-  setReps: { flex: 1, fontSize: 14, color: '#A1A1AA' },
-  setWeight: { flex: 1, fontSize: 14, color: '#A1A1AA' },
-  setTextCompleted: { color: '#22C55E' },
-  timerOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.9)', zIndex: 100, justifyContent: 'center', alignItems: 'center' },
-  timerCard: { backgroundColor: '#0A0A0A', borderRadius: 24, padding: 40, alignItems: 'center', borderWidth: 1, borderColor: '#27272A', width: '80%' },
-  timerLabel: { fontSize: 12, color: '#71717A', letterSpacing: 2, marginBottom: 12 },
-  timerValue: { fontSize: 48, fontWeight: '900', color: '#FFFFFF', marginBottom: 20 },
-  timerBarBg: { width: '100%', height: 6, backgroundColor: '#27272A', borderRadius: 3, overflow: 'hidden', marginBottom: 20 },
-  timerBarFill: { height: 6, backgroundColor: '#FFFFFF', borderRadius: 3 },
-  skipBtn: { paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: '#27272A' },
-  skipBtnText: { fontSize: 14, color: '#A1A1AA', fontWeight: '600' },
+  scrollContent: { padding: 16, paddingBottom: 100 },
+  exerciseCard: { marginBottom: 20, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#27272A' },
+  exerciseName: { fontSize: 15, fontWeight: '700', color: '#FFF', marginBottom: 10 },
+  colHeaders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, marginBottom: 4 },
+  colH: { fontSize: 9, color: '#71717A', textTransform: 'uppercase', fontWeight: '600', textAlign: 'center' },
+  setRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4, borderRadius: 8, marginBottom: 2 },
+  setRowDone: { backgroundColor: '#0A1A0A' },
+  setNum: { width: 32, fontSize: 13, fontWeight: '600', color: '#A1A1AA', textAlign: 'center' },
+  prevText: { fontSize: 11, color: '#71717A', textAlign: 'center' },
+  setInput: { width: 56, height: 34, backgroundColor: '#121212', borderRadius: 8, color: '#FFF', fontSize: 14, fontWeight: '600', textAlign: 'center', borderWidth: 1, borderColor: '#27272A' },
+  weightInput: { width: 64, marginLeft: 6 },
+  doneInput: { backgroundColor: '#0A1A0A', borderColor: '#22C55E30' },
+  doneText: { color: '#22C55E' },
+  checkBtn: { width: 32, alignItems: 'center' },
+  timerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212', borderRadius: 10, paddingVertical: 8, paddingHorizontal: 12, marginTop: 8, gap: 8 },
+  timerBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: '#27272A' },
+  timerBtnText: { fontSize: 11, color: '#A1A1AA', fontWeight: '600' },
+  timerCenter: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, justifyContent: 'center' },
+  timerValue: { fontSize: 18, fontWeight: '800', color: '#FFF', fontVariant: ['tabular-nums'] },
+  timerSkipBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: '#EF4444' },
+  setActions: { flexDirection: 'row', justifyContent: 'center', gap: 12, marginTop: 8 },
+  setActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#27272A' },
+  setActionText: { fontSize: 11, color: '#71717A', fontWeight: '600' },
+  setActionTextW: { fontSize: 11, color: '#FFF', fontWeight: '600' },
 });

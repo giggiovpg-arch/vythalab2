@@ -6,6 +6,18 @@ import { Ionicons } from '@expo/vector-icons';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+const MUSCLE_GROUPS = [
+  { id: 'chest', name: 'Peito', emoji: '💪', exercises: ['Supino Reto', 'Supino Inclinado', 'Crucifixo', 'Supino Declinado', 'Crossover', 'Flexão'] },
+  { id: 'back', name: 'Costas', emoji: '🔙', exercises: ['Puxada Frontal', 'Remada Curvada', 'Remada Baixa', 'Pulldown', 'Barra Fixa', 'Remada Unilateral'] },
+  { id: 'shoulders', name: 'Ombros', emoji: '🏔', exercises: ['Desenvolvimento', 'Elevação Lateral', 'Elevação Frontal', 'Face Pull', 'Arnold Press', 'Encolhimento'] },
+  { id: 'biceps', name: 'Bíceps', emoji: '💪', exercises: ['Rosca Direta', 'Rosca Alternada', 'Rosca Martelo', 'Rosca Scott', 'Rosca Concentrada', 'Rosca 21'] },
+  { id: 'triceps', name: 'Tríceps', emoji: '🦾', exercises: ['Tríceps Pulley', 'Tríceps Testa', 'Tríceps Francês', 'Mergulho', 'Kickback', 'Tríceps Corda'] },
+  { id: 'legs', name: 'Pernas', emoji: '🦵', exercises: ['Agachamento', 'Leg Press', 'Extensora', 'Flexora', 'Stiff', 'Búlgaro', 'Cadeira Abdutora'] },
+  { id: 'glutes', name: 'Glúteos', emoji: '🍑', exercises: ['Hip Thrust', 'Elevação Pélvica', 'Agachamento Sumô', 'Abdução', 'Glúteo no Cabo', 'Passada'] },
+  { id: 'abs', name: 'Abdômen', emoji: '🎯', exercises: ['Abdominal Crunch', 'Prancha', 'Elevação de Pernas', 'Russian Twist', 'Abdominal Infra', 'Bicicleta'] },
+  { id: 'calves', name: 'Panturrilha', emoji: '🦶', exercises: ['Panturrilha em Pé', 'Panturrilha Sentado', 'Panturrilha no Leg Press', 'Panturrilha Unilateral'] },
+];
+
 interface Exercise {
   exercise_id: string;
   name: string;
@@ -30,6 +42,7 @@ export default function WorkoutsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [newWorkout, setNewWorkout] = useState({ name: '', exercises: [] as Exercise[] });
   const [exerciseInput, setExerciseInput] = useState({ name: '', sets: '3', reps: '12', weight: '0', rest: '60' });
+  const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
   // AI generation state
   const [aiGoal, setAiGoal] = useState('hypertrophy');
   const [aiEquipment, setAiEquipment] = useState<string[]>(['dumbbells']);
@@ -129,6 +142,18 @@ export default function WorkoutsScreen() {
     } catch (e) { console.log(e); }
   };
 
+  const quickAddExercise = (name: string) => {
+    const ex: Exercise = {
+      exercise_id: Math.random().toString(36).substring(7),
+      name,
+      sets: 3,
+      reps: 12,
+      weight: 0,
+      rest_seconds: 60,
+    };
+    setNewWorkout({ ...newWorkout, exercises: [...newWorkout.exercises, ex] });
+  };
+
   const equipmentOptions = ['dumbbells', 'barbell', 'machines', 'bodyweight', 'cables', 'kettlebell'];
 
   return (
@@ -188,7 +213,7 @@ export default function WorkoutsScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => setShowCreate(false)}>
+              <TouchableOpacity onPress={() => { setShowCreate(false); setSelectedMuscle(null); }}>
                 <Ionicons name="close" size={24} color="#FFFFFF" />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>Novo Treino</Text>
@@ -206,15 +231,55 @@ export default function WorkoutsScreen() {
               onChangeText={(t) => setNewWorkout({ ...newWorkout, name: t })}
             />
 
-            <Text style={styles.sectionLabel}>Exercícios ({newWorkout.exercises.length})</Text>
-            {newWorkout.exercises.map((ex, i) => (
-              <View key={i} style={styles.exerciseItem}>
-                <Text style={styles.exerciseItemName}>{ex.name}</Text>
-                <Text style={styles.exerciseItemDetail}>{ex.sets}x{ex.reps} • {ex.weight}kg</Text>
-              </View>
-            ))}
+            {/* Added exercises list */}
+            {newWorkout.exercises.length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>Exercícios ({newWorkout.exercises.length})</Text>
+                {newWorkout.exercises.map((ex, i) => (
+                  <View key={i} style={styles.exerciseItem}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.exerciseItemName}>{ex.name}</Text>
+                      <Text style={styles.exerciseItemDetail}>{ex.sets}x{ex.reps} • {ex.weight}kg</Text>
+                    </View>
+                    <TouchableOpacity onPress={() => {
+                      setNewWorkout({ ...newWorkout, exercises: newWorkout.exercises.filter((_, idx) => idx !== i) });
+                    }}>
+                      <Ionicons name="close-circle" size={20} color="#71717A" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </>
+            )}
 
+            {/* Muscle Group Selector */}
+            <Text style={styles.sectionLabel}>Adicionar por Músculo</Text>
+            {!selectedMuscle ? (
+              <View style={styles.muscleGrid}>
+                {MUSCLE_GROUPS.map((mg) => (
+                  <TouchableOpacity key={mg.id} testID={`muscle-${mg.id}`} style={styles.musclePill} onPress={() => setSelectedMuscle(mg.id)}>
+                    <Text style={styles.muscleEmoji}>{mg.emoji}</Text>
+                    <Text style={styles.muscleName}>{mg.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            ) : (
+              <View>
+                <TouchableOpacity style={styles.backMuscleBtn} onPress={() => setSelectedMuscle(null)}>
+                  <Ionicons name="chevron-back" size={16} color="#A1A1AA" />
+                  <Text style={styles.backMuscleText}>{MUSCLE_GROUPS.find(m => m.id === selectedMuscle)?.name}</Text>
+                </TouchableOpacity>
+                {MUSCLE_GROUPS.find(m => m.id === selectedMuscle)?.exercises.map((exName, i) => (
+                  <TouchableOpacity key={i} testID={`quick-add-${i}`} style={styles.quickAddRow} onPress={() => quickAddExercise(exName)}>
+                    <Text style={styles.quickAddName}>{exName}</Text>
+                    <Ionicons name="add-circle-outline" size={20} color="#FFF" />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
+            {/* Manual Add Section */}
             <View style={styles.addExerciseSection}>
+              <Text style={styles.sectionLabel}>Adicionar Manual</Text>
               <TextInput
                 testID="exercise-name-input"
                 style={styles.input}
@@ -230,7 +295,7 @@ export default function WorkoutsScreen() {
               </View>
               <TouchableOpacity testID="add-exercise-btn" style={styles.addExerciseBtn} onPress={addExercise}>
                 <Ionicons name="add" size={18} color="#000" />
-                <Text style={styles.addExerciseBtnText}>Adicionar Exercício</Text>
+                <Text style={styles.addExerciseBtnText}>Adicionar</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -326,4 +391,12 @@ const styles = StyleSheet.create({
   optionTextActive: { color: '#000000', fontWeight: '700' },
   generateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 50, paddingVertical: 16 },
   generateBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
+  muscleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  musclePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#121212', borderWidth: 1, borderColor: '#27272A' },
+  muscleEmoji: { fontSize: 16 },
+  muscleName: { fontSize: 13, color: '#FFFFFF', fontWeight: '500' },
+  backMuscleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
+  backMuscleText: { fontSize: 14, color: '#A1A1AA', fontWeight: '600' },
+  quickAddRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#121212', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 6, borderWidth: 1, borderColor: '#27272A' },
+  quickAddName: { fontSize: 14, color: '#FFFFFF', fontWeight: '500' },
 });

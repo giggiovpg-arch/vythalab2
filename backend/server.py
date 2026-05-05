@@ -267,6 +267,16 @@ async def get_workout_sessions(request: Request, limit: int = 20):
     ).sort("created_at", -1).to_list(limit)
     return sessions
 
+@api_router.get("/workout-sessions/previous/{workout_id}")
+async def get_previous_session(workout_id: str, request: Request):
+    user = await get_current_user(request)
+    session = await db.workout_sessions.find_one(
+        {"user_id": user["user_id"], "workout_id": workout_id},
+        {"_id": 0},
+        sort=[("created_at", -1)]
+    )
+    return session or {}
+
 @api_router.get("/personal-records")
 async def get_personal_records(request: Request):
     user = await get_current_user(request)
