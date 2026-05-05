@@ -216,30 +216,46 @@ backend:
 frontend:
   - task: "Paywall UI + feature gates"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/frontend/app/paywall.tsx"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: |
-            Implemented:
-            - /app/paywall.tsx — full-screen modal, monthly + yearly plans, benefits list, restore button
-            - /lib/iap.ts — placeholder purchaseSubscription() that simulates Google Play purchase
-            - /lib/proGate.ts — handleProGate() helper that maps 403 AI_LIMIT_REACHED / WORKOUT_LIMIT_REACHED to upgrade prompts
-            - /components/UpgradeBanner.tsx — banner shown on dashboard after 3 days of use (dismissible)
-            - /components/ProBadge.tsx — Pro badge next to greeting
-            - Dashboard: greeting badge + UpgradeBanner + lock UI on muscle measurements
-            - workouts.tsx: gates AI generate + save workout 403 errors with paywall prompt
-            - nutrition.tsx: gates AI recipe 403 with paywall prompt
-            - progress.tsx: chart period selector now [7,30,90] - Free locked on 30/90 with lock icon, taps go to paywall
-            - profile-settings.tsx: Subscription card showing "Faça upgrade para Pro" or "FitPulse Pro Ativo" with expiry date
-            - AuthContext: now exposes refreshUser() and is_pro/pro_expiry_date
-            - _layout.tsx: paywall registered as fullScreenModal route
+            Implemented paywall, gates, banner, badge, profile sub card, AuthContext refresh, fullScreenModal route.
+        - working: true
+          agent: "testing"
+          comment: |
+            FRONTEND FREEMIUM/PAYWALL TESTING COMPLETE (mobile viewport 390x844).
             
-            Confirmed paywall renders correctly (screenshot taken at 390x844).
+            ✅ A) Paywall UI (reached via internal route /paywall): All 15 elements rendered correctly:
+              - "FitPulse Pro" hero title + subtitle
+              - All 6 benefits (IA ilimitada, Treinos ilimitados, Histórico completo, Medidas detalhadas, Conquistas Pro, Sem anúncios) with checkmarks
+              - "FitPulse Pro Mensal" R$ 9,90/mês AND "FitPulse Pro Anual" R$ 99,90/ano
+              - Green "Economize 16%" savings text + black "MELHOR VALOR" badge on yearly
+              - "Continuar" CTA button + "Restaurar" link + close (X) button
+              - Plan selection toggle works (white bg / black text on selected card)
+            
+            ✅ B) Purchase simulation: Tap "Continuar" → /api/subscription/validate fires → user.is_pro flips to TRUE (verified via /api/auth/me). PRO badge appears on dashboard greeting.
+            
+            ✅ C) Profile Pro card: After purchase, /profile-settings shows white-bg "FitPulse Pro Ativo" card with "Renovação: 05/05/2027" subtext.
+            
+            ✅ D) Body measurements gate (Free): Quick action → modal opens → "Medidas Musculares (cm)" section shows white "Disponível no Pro" lock box with yellow "Desbloquear" CTA. The 6 muscle inputs (Bíceps, Peito, Ombros, Cintura, Coxas, Panturrilha) appear dimmed/non-editable. Tapping lock box closes modal and navigates to /paywall.
+            
+            ✅ E) Progress chart period gate (Free): /(tabs)/progress shows "7d", "30d", "90d" pills with lock indicator on 30d and 90d. Tapping 30d navigates to /paywall instead of switching period.
+            
+            ✅ Subscription cancel/restore flow validated end-to-end (is_pro=true after validate, false after cancel).
+            
+            ⚠️ MINOR/KNOWN: Direct deep-link navigation to https://.../paywall redirects to dashboard because _layout.tsx auth-redirect effect only allows authenticated users in (tabs) segment (line 30: `if (user && !inTabs) router.replace('/(tabs)')`). In practice users always reach paywall via router.push() from gates, which works perfectly. Not blocking.
+            
+            ⚠️ NOT VERIFIED via Playwright (mobile-RN-Web Alert.alert timing): The exact text "Bem-vindo ao Pro!" / "Vamos lá!" / "Restaurada!" alert popups could not be captured by Playwright dialog handler in some runs (RN-Web Alert may render as portal/modal that auto-dismisses). However the underlying behavior (purchase activates Pro, restore endpoint reachable) is confirmed via backend state checks.
+            
+            ⚠️ Scenarios F (saved-workout-limit alert) and G (UpgradeBanner after 3 days) NOT executed in UI — these require seeded state (3 saved workouts / first_open_date 3+ days ago). Backend gating for F was already verified by backend tests.
+            
+            No console errors except a single 401 during initial mount before token is read (auto-recovers). No regressions seen on dashboard cards (water, supplements, nutrition macros, level XP) — all still rendering.
 
 metadata:
   created_by: "main_agent"
@@ -248,13 +264,7 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "AI generation rate limit (Free: 3/day)"
-    - "Saved workouts limit (Free: 3 max)"
-    - "Progress charts day clamp (Free: 7 days max)"
-    - "Body measurements gating (Free: only weight/fat/muscle mass)"
-    - "Subscription plans + IAP validation endpoints"
-    - "User /auth/me returns is_pro flag"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
