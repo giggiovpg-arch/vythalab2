@@ -608,6 +608,37 @@ async def get_profile(request: Request):
         "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     }
 
+# ===== BODY MEASUREMENTS ROUTES =====
+
+class BodyMeasurement(BaseModel):
+    weight: Optional[float] = None
+    body_fat: Optional[float] = None
+    muscle_mass: Optional[float] = None
+
+@api_router.post("/measurements")
+async def create_measurement(data: BodyMeasurement, request: Request):
+    user = await get_current_user(request)
+    measurement = {
+        "measurement_id": f"ms_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "weight": data.weight,
+        "body_fat": data.body_fat,
+        "muscle_mass": data.muscle_mass,
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.body_measurements.insert_one(measurement)
+    measurement.pop("_id", None)
+    return measurement
+
+@api_router.get("/measurements")
+async def get_measurements(request: Request, limit: int = 60):
+    user = await get_current_user(request)
+    measurements = await db.body_measurements.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("date", -1).to_list(limit)
+    return list(reversed(measurements))
+
 # ===== RUNNING ROUTES =====
 
 class RunSessionCreate(BaseModel):

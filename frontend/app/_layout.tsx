@@ -88,8 +88,8 @@ export default function RootLayout() {
         <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
         <Stack.Screen name="workout-execution" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="exercise-history" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="progress" options={{ headerShown: false, presentation: 'modal' }} />
-        <Stack.Screen name="run-tracker" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="achievements" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="profile-settings" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="notifications" options={{ headerShown: false, presentation: 'modal' }} />
       </Stack>
     </AuthContext.Provider>

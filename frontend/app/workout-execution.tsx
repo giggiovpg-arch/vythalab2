@@ -192,7 +192,7 @@ export default function WorkoutExecutionScreen() {
           <Ionicons name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{workoutName}</Text>
-        <TouchableOpacity testID="finish-workout-btn" onPress={() => Alert.alert('Finalizar?', 'Salvar treino?', [{ text: 'Cancelar' }, { text: 'Salvar', onPress: finishWorkout }])}>
+        <TouchableOpacity testID="finish-workout-btn" onPress={finishWorkout}>
           <Text style={styles.finishText}>Salvar</Text>
         </TouchableOpacity>
       </View>

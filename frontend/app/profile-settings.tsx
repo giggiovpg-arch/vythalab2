@@ -1,0 +1,219 @@
+import { View, Text, StyleSheet, ScrollView, SafeAreaView, TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'expo-router';
+import { useAuth } from '../context/AuthContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+interface Profile {
+  user_id: string;
+  email: string;
+  name: string;
+  picture: string;
+  streak: number;
+  level: number;
+  xp: number;
+  total_workouts: number;
+  total_prs: number;
+  achievements_count: number;
+  nutrition_goals: { calories: number; protein: number; carbs: number; fat: number };
+}
+
+export default function ProfileScreen() {
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showGoals, setShowGoals] = useState(false);
+  const [goalCal, setGoalCal] = useState('');
+  const [goalProt, setGoalProt] = useState('');
+  const [goalCarbs, setGoalCarbs] = useState('');
+  const [goalFat, setGoalFat] = useState('');
+
+  const fetchProfile = async () => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const res = await fetch(`${BACKEND_URL}/api/profile`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) setProfile(await res.json());
+    } catch (e) { console.log(e); }
+  };
+
+  useEffect(() => { fetchProfile(); }, []);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchProfile();
+    setRefreshing(false);
+  }, []);
+
+  const handleLogout = () => {
+    Alert.alert('Sair', 'Deseja realmente sair?', [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Sair', style: 'destructive', onPress: logout },
+    ]);
+  };
+
+  const openGoalsEditor = () => {
+    setGoalCal(String(profile?.nutrition_goals?.calories || 2000));
+    setGoalProt(String(profile?.nutrition_goals?.protein || 150));
+    setGoalCarbs(String(profile?.nutrition_goals?.carbs || 250));
+    setGoalFat(String(profile?.nutrition_goals?.fat || 70));
+    setShowGoals(true);
+  };
+
+  const saveGoals = async () => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      await fetch(`${BACKEND_URL}/api/nutrition/goals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ calories: parseFloat(goalCal) || 2000, protein: parseFloat(goalProt) || 150, carbs: parseFloat(goalCarbs) || 250, fat: parseFloat(goalFat) || 70 }),
+      });
+      setShowGoals(false);
+      fetchProfile();
+      Alert.alert('Salvo!', 'Metas nutricionais atualizadas');
+    } catch (e) { Alert.alert('Erro', 'Falha ao salvar'); }
+  };
+
+  const levelNames = ['Novato', 'Iniciante', 'Regular', 'Intermediário', 'Avançado', 'Elite', 'Mestre', 'Lendário', 'Imortal', 'Divino'];
+  const levelName = levelNames[Math.min((profile?.level || 1) - 1, levelNames.length - 1)];
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
+        <Text style={styles.title}>Perfil</Text>
+
+        {/* User Info */}
+        <View style={styles.userCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{user?.name?.charAt(0) || 'U'}</Text>
+          </View>
+          <Text style={styles.userName}>{user?.name || 'Atleta'}</Text>
+          <Text style={styles.userEmail}>{user?.email || ''}</Text>
+          <View style={styles.levelBadge}>
+            <Text style={styles.levelText}>{levelName} • Nível {profile?.level || 1}</Text>
+          </View>
+        </View>
+
+        {/* Stats */}
+        <View style={styles.statsGrid}>
+          <View style={styles.statItem}>
+            <Ionicons name="flame" size={20} color="#FFFFFF" />
+            <Text style={styles.statValue}>{profile?.streak || 0}</Text>
+            <Text style={styles.statLabel}>Streak</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Ionicons name="barbell" size={20} color="#FFFFFF" />
+            <Text style={styles.statValue}>{profile?.total_workouts || 0}</Text>
+            <Text style={styles.statLabel}>Treinos</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Ionicons name="trophy" size={20} color="#FFFFFF" />
+            <Text style={styles.statValue}>{profile?.total_prs || 0}</Text>
+            <Text style={styles.statLabel}>PRs</Text>
+          </View>
+          <View style={styles.statItem}>
+            <Ionicons name="medal" size={20} color="#FFFFFF" />
+            <Text style={styles.statValue}>{profile?.achievements_count || 0}</Text>
+            <Text style={styles.statLabel}>Conquistas</Text>
+          </View>
+        </View>
+
+        {/* Nutrition Goals */}
+        <View style={styles.section}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.sectionTitle}>Metas Nutricionais</Text>
+            <TouchableOpacity testID="edit-goals-btn" onPress={openGoalsEditor}>
+              <Ionicons name="pencil-outline" size={18} color="#A1A1AA" />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.goalsGrid}>
+            <View style={styles.goalItem}>
+              <Text style={styles.goalValue}>{profile?.nutrition_goals?.calories || 2000}</Text>
+              <Text style={styles.goalLabel}>Calorias</Text>
+            </View>
+            <View style={styles.goalItem}>
+              <Text style={styles.goalValue}>{profile?.nutrition_goals?.protein || 150}g</Text>
+              <Text style={styles.goalLabel}>Proteína</Text>
+            </View>
+            <View style={styles.goalItem}>
+              <Text style={styles.goalValue}>{profile?.nutrition_goals?.carbs || 250}g</Text>
+              <Text style={styles.goalLabel}>Carbos</Text>
+            </View>
+            <View style={styles.goalItem}>
+              <Text style={styles.goalValue}>{profile?.nutrition_goals?.fat || 70}g</Text>
+              <Text style={styles.goalLabel}>Gordura</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Logout */}
+        <TouchableOpacity testID="logout-btn" style={styles.logoutBtn} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={20} color="#EF4444" />
+          <Text style={styles.logoutText}>Sair da Conta</Text>
+        </TouchableOpacity>
+      </ScrollView>
+
+      {/* Edit Goals Modal */}
+      <Modal visible={showGoals} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalCardTitle}>Editar Metas</Text>
+            <Text style={styles.fieldLabel}>Calorias (kcal)</Text>
+            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalCal} onChangeText={setGoalCal} />
+            <Text style={styles.fieldLabel}>Proteína (g)</Text>
+            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalProt} onChangeText={setGoalProt} />
+            <Text style={styles.fieldLabel}>Carboidratos (g)</Text>
+            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalCarbs} onChangeText={setGoalCarbs} />
+            <Text style={styles.fieldLabel}>Gordura (g)</Text>
+            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalFat} onChangeText={setGoalFat} />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#27272A' }]} onPress={() => setShowGoals(false)}>
+                <Text style={{ color: '#FFF', fontWeight: '600' }}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="save-goals-btn" style={[styles.modalBtn, { backgroundColor: '#FFF' }]} onPress={saveGoals}>
+                <Text style={{ color: '#000', fontWeight: '700' }}>Salvar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000000' },
+  scroll: { flex: 1 },
+  scrollContent: { padding: 24, paddingBottom: 100 },
+  title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5, marginBottom: 24 },
+  userCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, marginBottom: 24, borderWidth: 1, borderColor: '#27272A', alignItems: 'center' },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  avatarText: { fontSize: 24, fontWeight: '900', color: '#000000' },
+  userName: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
+  userEmail: { fontSize: 14, color: '#71717A', marginTop: 4 },
+  levelBadge: { marginTop: 12, backgroundColor: '#121212', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#27272A' },
+  levelText: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
+  statsGrid: { flexDirection: 'row', gap: 8, marginBottom: 24 },
+  statItem: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 4 },
+  statValue: { fontSize: 20, fontWeight: '800', color: '#FFFFFF' },
+  statLabel: { fontSize: 10, color: '#71717A', textTransform: 'uppercase', letterSpacing: 0.5 },
+  section: { marginBottom: 24 },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginBottom: 12 },
+  goalsGrid: { flexDirection: 'row', gap: 8 },
+  goalItem: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#27272A', alignItems: 'center' },
+  goalValue: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
+  goalLabel: { fontSize: 10, color: '#71717A', marginTop: 4, textTransform: 'uppercase' },
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', marginTop: 12 },
+  logoutText: { fontSize: 14, fontWeight: '600', color: '#EF4444' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, width: '100%', borderWidth: 1, borderColor: '#27272A' },
+  modalCardTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },
+  fieldLabel: { fontSize: 12, color: '#71717A', marginTop: 10, marginBottom: 4 },
+  fieldInput: { backgroundColor: '#121212', borderRadius: 8, padding: 12, color: '#FFF', fontSize: 16, borderWidth: 1, borderColor: '#27272A' },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+});

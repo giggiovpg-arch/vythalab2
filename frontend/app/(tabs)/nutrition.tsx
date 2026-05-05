@@ -97,6 +97,17 @@ export default function NutritionScreen() {
     } catch (e) { console.log(e); }
   };
 
+  const deleteMeal = async (mealId: string) => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      await fetch(`${BACKEND_URL}/api/meals/${mealId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      fetchDaily();
+    } catch (e) { console.log(e); }
+  };
+
   const generateRecipe = async () => {
     if (!ingredients.trim()) {
       Alert.alert('Erro', 'Adicione ingredientes');
@@ -192,7 +203,12 @@ export default function NutritionScreen() {
             <View key={meal.meal_id} style={styles.mealCard}>
               <View style={styles.mealHeader}>
                 <Text style={styles.mealType}>{meal.meal_type === 'breakfast' ? 'Café' : meal.meal_type === 'lunch' ? 'Almoço' : meal.meal_type === 'dinner' ? 'Jantar' : 'Lanche'}</Text>
-                <Text style={styles.mealCal}>{Math.round(meal.total_calories)} kcal</Text>
+                <View style={styles.mealHeaderRight}>
+                  <Text style={styles.mealCal}>{Math.round(meal.total_calories)} kcal</Text>
+                  <TouchableOpacity testID={`delete-meal-${meal.meal_id}`} onPress={() => deleteMeal(meal.meal_id)}>
+                    <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
               </View>
               {meal.items.map((item, i) => (
                 <Text key={i} style={styles.mealItemText}>• {item.name}</Text>
@@ -327,6 +343,7 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: 14, color: '#71717A' },
   mealCard: { backgroundColor: '#0A0A0A', borderRadius: 12, padding: 14, marginBottom: 8, borderWidth: 1, borderColor: '#27272A' },
   mealHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  mealHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   mealType: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
   mealCal: { fontSize: 12, color: '#A1A1AA' },
   mealItemText: { fontSize: 13, color: '#71717A', paddingVertical: 1 },

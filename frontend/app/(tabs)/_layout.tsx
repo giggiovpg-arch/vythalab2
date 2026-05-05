@@ -18,45 +18,35 @@ export default function TabLayout() {
         name="index"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="grid-outline" size={22} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="grid-outline" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
         name="workouts"
         options={{
           title: 'Treinos',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="barbell-outline" size={22} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="barbell-outline" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
         name="nutrition"
         options={{
           title: 'Nutrição',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="nutrition-outline" size={22} color={color} />
-          ),
+          tabBarIcon: ({ color }) => <Ionicons name="nutrition-outline" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="achievements"
+        name="progress"
         options={{
-          title: 'Conquistas',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="trophy-outline" size={22} color={color} />
-          ),
+          title: 'Progresso',
+          tabBarIcon: ({ color }) => <Ionicons name="analytics-outline" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="running"
         options={{
-          title: 'Perfil',
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="person-outline" size={22} color={color} />
-          ),
+          title: 'Corrida',
+          tabBarIcon: ({ color }) => <Ionicons name="footsteps-outline" size={22} color={color} />,
         }}
       />
     </Tabs>
