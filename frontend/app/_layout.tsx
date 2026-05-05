@@ -27,7 +27,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
-    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator'].includes(segments[0] || '');
+    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode'].includes(segments[0] || '');
     if (user && !inTabs && !isModal) {
       router.replace('/(tabs)');
     } else if (!user && inTabs) {
@@ -99,6 +99,7 @@ export default function RootLayout() {
           <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="plate-calculator" options={{ presentation: 'fullScreenModal' }} />
+          <Stack.Screen name="scan-barcode" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
     </AuthContext.Provider>
   );

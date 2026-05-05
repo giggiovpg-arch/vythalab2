@@ -1,7 +1,7 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl, ActivityIndicator } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -38,6 +38,7 @@ interface DailyNutrition {
 
 export default function NutritionScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [showAIRecipe, setShowAIRecipe] = useState(false);
@@ -50,6 +51,28 @@ export default function NutritionScreen() {
   const [targetProtein, setTargetProtein] = useState('30');
   const [aiLoading, setAiLoading] = useState(false);
   const [generatedRecipe, setGeneratedRecipe] = useState<any>(null);
+
+  // Handle scanned barcode item
+  useEffect(() => {
+    if (params.scannedItem) {
+      try {
+        const item = JSON.parse(params.scannedItem);
+        const labelName = item.brand ? `${item.name} (${item.brand})` : item.name;
+        setItemInput({
+          name: `${labelName} — ${item.portion}g`,
+          calories: String(item.calories || ''),
+          protein: String(item.protein || ''),
+          carbs: String(item.carbs || ''),
+          fat: String(item.fat || ''),
+        });
+        setShowAddMeal(true);
+        // Clear param so re-render doesn't re-trigger
+        router.setParams({ scannedItem: undefined });
+      } catch (e) {
+        console.log('parse scannedItem err', e);
+      }
+    }
+  }, [params.scannedItem]);
 
   const fetchDaily = async () => {
     try {
@@ -255,6 +278,9 @@ export default function NutritionScreen() {
   return (
     <SafeScreen title="Nutrição" headerRight={
       <View style={styles.headerActions}>
+        <TouchableOpacity testID="scan-barcode-btn" style={styles.headerIconBtn} onPress={() => router.push('/scan-barcode')}>
+          <Ionicons name="barcode-outline" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
         <TouchableOpacity testID="ai-recipe-btn" style={styles.aiBtn} onPress={() => setShowAIRecipe(true)}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
@@ -448,6 +474,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5 },
   headerActions: { flexDirection: 'row', gap: 8 },
   aiBtn: { backgroundColor: '#FFFFFF', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  headerIconBtn: { backgroundColor: '#1F1F22', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#27272A' },
   addBtn: { backgroundColor: '#FFFFFF', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   macroCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 20, marginBottom: 24, borderWidth: 1, borderColor: '#27272A' },
   calorieHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginBottom: 12 },

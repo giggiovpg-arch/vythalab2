@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
+import RunHistory from '../../components/RunHistory';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -16,6 +17,7 @@ interface RoutePoint {
 
 export default function RunTrackerScreen() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'start' | 'history'>('start');
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -197,8 +199,30 @@ export default function RunTrackerScreen() {
 
   return (
     <SafeScreen title="Corrida">
-      {/* Main Stats */}
-      <View style={styles.mainStats}>
+      {/* Tab toggle */}
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          testID="run-tab-start"
+          style={[styles.tab, activeTab === 'start' && styles.tabActive]}
+          onPress={() => setActiveTab('start')}
+        >
+          <Text style={[styles.tabText, activeTab === 'start' && styles.tabTextActive]}>Iniciar</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="run-tab-history"
+          style={[styles.tab, activeTab === 'history' && styles.tabActive]}
+          onPress={() => setActiveTab('history')}
+        >
+          <Text style={[styles.tabText, activeTab === 'history' && styles.tabTextActive]}>Histórico</Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeTab === 'history' ? (
+        <RunHistory />
+      ) : (
+        <>
+          {/* Main Stats */}
+          <View style={styles.mainStats}>
         <View style={styles.primaryStat}>
           <Text style={styles.bigValue}>{distKm}</Text>
           <Text style={styles.bigLabel}>km</Text>
@@ -253,6 +277,8 @@ export default function RunTrackerScreen() {
           <Text style={styles.permissionText}>Permissão de localização necessária</Text>
         </View>
       )}
+        </>
+      )}
     </SafeScreen>
   );
 }
@@ -279,4 +305,9 @@ const styles = StyleSheet.create({
   stopBtn: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#EF4444', alignItems: 'center', justifyContent: 'center' },
   permissionNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingBottom: 20 },
   permissionText: { fontSize: 12, color: '#71717A' },
+  tabRow: { flexDirection: 'row', backgroundColor: '#0A0A0A', borderRadius: 10, padding: 4, marginHorizontal: 16, marginTop: 8, marginBottom: 8, borderWidth: 1, borderColor: '#1F1F22' },
+  tab: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 7 },
+  tabActive: { backgroundColor: '#FFFFFF' },
+  tabText: { color: '#A1A1AA', fontSize: 13, fontWeight: '700' },
+  tabTextActive: { color: '#000000' },
 });
