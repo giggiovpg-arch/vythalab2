@@ -37,6 +37,8 @@ class UserOut(BaseModel):
     name: str
     picture: Optional[str] = None
     created_at: Optional[str] = None
+    is_pro: Optional[bool] = False
+    pro_expiry_date: Optional[str] = None
 
 class WorkoutExercise(BaseModel):
     exercise_id: str = Field(default_factory=lambda: str(uuid.uuid4())[:8])
@@ -206,6 +208,11 @@ async def get_workouts(request: Request):
 @api_router.post("/workouts")
 async def create_workout(data: WorkoutCreate, request: Request):
     user = await get_current_user(request)
+    # Free users limited to 3 saved workouts
+    if not user.get("is_pro", False):
+        existing_count = await db.workouts.count_documents({"user_id": user["user_id"]})
+        if existing_count >= 3:
+            raise HTTPException(status_code=403, detail="WORKOUT_LIMIT_REACHED")
     workout = {
         "workout_id": f"wk_{uuid.uuid4().hex[:10]}",
         "user_id": user["user_id"],
@@ -505,6 +512,8 @@ async def update_streak_and_xp(user_id: str):
 @api_router.post("/ai/generate-workout")
 async def generate_workout(data: AIWorkoutRequest, request: Request):
     user = await get_current_user(request)
+    if not await check_ai_limit(user):
+        raise HTTPException(status_code=403, detail="AI_LIMIT_REACHED")
     from emergentintegrations.llm.chat import LlmChat, UserMessage
     api_key = os.environ.get("EMERGENT_LLM_KEY")
     if not api_key:
@@ -530,6 +539,7 @@ Respond with ONLY valid JSON in this exact format:
         if clean.startswith("```"):
             clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
         workout_data = json.loads(clean)
+        await increment_ai_usage(user["user_id"])
         # Add achievement
         achievements = user.get("achievements", [])
         if "ai_workout" not in achievements:
@@ -546,6 +556,8 @@ Respond with ONLY valid JSON in this exact format:
 @api_router.post("/ai/generate-recipe")
 async def generate_recipe(data: AIRecipeRequest, request: Request):
     user = await get_current_user(request)
+    if not await check_ai_limit(user):
+        raise HTTPException(status_code=403, detail="AI_LIMIT_REACHED")
     from emergentintegrations.llm.chat import LlmChat, UserMessage
     api_key = os.environ.get("EMERGENT_LLM_KEY")
     if not api_key:
@@ -574,6 +586,7 @@ Respond with ONLY valid JSON in this exact format:
         if clean.startswith("```"):
             clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
         recipe_data = json.loads(clean)
+        await increment_ai_usage(user["user_id"])
         # Add achievement
         achievements = user.get("achievements", [])
         if "ai_recipe" not in achievements:
@@ -607,6 +620,163 @@ async def get_profile(request: Request):
         "achievements_count": len(user.get("achievements", [])),
         "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     }
+
+# ===== SUBSCRIPTION & FEATURE GATING =====
+
+@api_router.get("/subscription/status")
+async def get_subscription_status(request: Request):
+    user = await get_current_user(request)
+    is_pro = user.get("is_pro", False)
+    pro_expiry = user.get("pro_expiry_date")
+    if pro_expiry and isinstance(pro_expiry, str):
+        from datetime import datetime as dt
+        pro_expiry_dt = dt.fromisoformat(pro_expiry)
+        if pro_expiry_dt < datetime.now(timezone.utc):
+            is_pro = False
+            await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"is_pro": False}})
+    return {"is_pro": is_pro, "pro_expiry_date": pro_expiry}
+
+@api_router.get("/ai/usage")
+async def get_ai_usage(request: Request):
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    usage = await db.ai_usage.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    count = usage.get("count", 0) if usage else 0
+    is_pro = user.get("is_pro", False)
+    return {"count": count, "limit": 999 if is_pro else 3, "is_pro": is_pro}
+
+async def check_ai_limit(user: dict):
+    """Check if user has reached AI generation limit. Returns True if allowed."""
+    if user.get("is_pro", False):
+        return True
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    usage = await db.ai_usage.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    count = usage.get("count", 0) if usage else 0
+    return count < 3
+
+async def increment_ai_usage(user_id: str):
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    await db.ai_usage.update_one(
+        {"user_id": user_id, "date": today},
+        {"$inc": {"count": 1}, "$set": {"date": today, "user_id": user_id}},
+        upsert=True
+    )
+
+# ===== GOOGLE PLAY BILLING / IAP =====
+
+class IAPValidate(BaseModel):
+    purchase_token: str
+    product_id: str  # e.g. fitpulse_pro_monthly / fitpulse_pro_yearly
+    transaction_id: Optional[str] = None
+    platform: str = "android"  # android | ios
+
+@api_router.get("/subscription/plans")
+async def get_subscription_plans():
+    """Returns available subscription plans. Product IDs are placeholders -
+    update with real Google Play Console / App Store Connect SKUs after creation."""
+    return {
+        "plans": [
+            {
+                "product_id": "fitpulse_pro_monthly",
+                "title": "FitPulse Pro Mensal",
+                "price_text": "R$ 9,90",
+                "period": "month",
+                "billing_period_days": 30,
+                "description": "Cobrado mensalmente. Cancele quando quiser."
+            },
+            {
+                "product_id": "fitpulse_pro_yearly",
+                "title": "FitPulse Pro Anual",
+                "price_text": "R$ 99,90",
+                "period": "year",
+                "billing_period_days": 365,
+                "description": "2 meses grátis! Cobrado anualmente.",
+                "savings_text": "Economize 16%",
+                "badge": "MELHOR VALOR"
+            }
+        ]
+    }
+
+@api_router.post("/subscription/validate")
+async def validate_iap_purchase(data: IAPValidate, request: Request):
+    """Validate an IAP purchase. PLACEHOLDER - in production, validate purchase_token
+    via Google Play Developer API (androidpublisher) or App Store StoreKit verifyReceipt.
+    For now we trust the client-side purchase since the Google Play SDK has already
+    verified it on-device, and we record it with the proper expiry."""
+    user = await get_current_user(request)
+    # Determine expiry based on product
+    days = 30
+    if data.product_id == "fitpulse_pro_yearly":
+        days = 365
+    elif data.product_id == "fitpulse_pro_monthly":
+        days = 30
+    new_expiry = datetime.now(timezone.utc) + timedelta(days=days)
+    # Persist purchase record
+    await db.iap_purchases.insert_one({
+        "purchase_id": f"iap_{uuid.uuid4().hex[:12]}",
+        "user_id": user["user_id"],
+        "purchase_token": data.purchase_token,
+        "product_id": data.product_id,
+        "transaction_id": data.transaction_id,
+        "platform": data.platform,
+        "validated": True,  # MOCKED: real validation pending Google Play API setup
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "expires_at": new_expiry.isoformat()
+    })
+    # Activate Pro
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {
+            "is_pro": True,
+            "pro_expiry_date": new_expiry.isoformat(),
+            "pro_product_id": data.product_id
+        }}
+    )
+    return {
+        "is_pro": True,
+        "pro_expiry_date": new_expiry.isoformat(),
+        "product_id": data.product_id,
+        "message": "Assinatura Pro ativada!"
+    }
+
+@api_router.post("/subscription/restore")
+async def restore_subscription(request: Request):
+    """Look up the latest valid IAP record for this user and reactivate Pro if not expired."""
+    user = await get_current_user(request)
+    purchase = await db.iap_purchases.find_one(
+        {"user_id": user["user_id"]},
+        {"_id": 0},
+        sort=[("created_at", -1)]
+    )
+    if not purchase:
+        return {"is_pro": False, "message": "Nenhuma assinatura encontrada"}
+    expires_at = purchase.get("expires_at", "")
+    if expires_at:
+        exp_dt = datetime.fromisoformat(expires_at)
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if exp_dt > datetime.now(timezone.utc):
+            await db.users.update_one(
+                {"user_id": user["user_id"]},
+                {"$set": {
+                    "is_pro": True,
+                    "pro_expiry_date": expires_at,
+                    "pro_product_id": purchase.get("product_id")
+                }}
+            )
+            return {"is_pro": True, "pro_expiry_date": expires_at, "message": "Assinatura restaurada!"}
+    return {"is_pro": False, "message": "Sua assinatura expirou"}
+
+@api_router.post("/subscription/cancel")
+async def cancel_subscription_dev(request: Request):
+    """DEV-ONLY: Cancel Pro status. In production, cancellation happens via Google Play.
+    This endpoint helps testing the free flow."""
+    user = await get_current_user(request)
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"is_pro": False, "pro_expiry_date": None}}
+    )
+    return {"is_pro": False, "message": "Pro desativado (modo dev)"}
 
 # ===== WATER INTAKE ROUTES =====
 
@@ -707,18 +877,20 @@ class BodyMeasurement(BaseModel):
 @api_router.post("/measurements")
 async def create_measurement(data: BodyMeasurement, request: Request):
     user = await get_current_user(request)
+    is_pro = user.get("is_pro", False)
     measurement = {
         "measurement_id": f"ms_{uuid.uuid4().hex[:10]}",
         "user_id": user["user_id"],
         "weight": data.weight,
         "body_fat": data.body_fat,
         "muscle_mass": data.muscle_mass,
-        "biceps": data.biceps,
-        "chest": data.chest,
-        "waist": data.waist,
-        "thighs": data.thighs,
-        "shoulders": data.shoulders,
-        "calves": data.calves,
+        # Detailed body part measurements are PRO-only
+        "biceps": data.biceps if is_pro else None,
+        "chest": data.chest if is_pro else None,
+        "waist": data.waist if is_pro else None,
+        "thighs": data.thighs if is_pro else None,
+        "shoulders": data.shoulders if is_pro else None,
+        "calves": data.calves if is_pro else None,
         "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "created_at": datetime.now(timezone.utc).isoformat()
     }
@@ -781,6 +953,8 @@ async def get_run_sessions(request: Request, limit: int = 20):
 @api_router.get("/progress/nutrition")
 async def get_nutrition_progress(request: Request, days: int = 7):
     user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        days = min(days, 7)
     user_id = user["user_id"]
     result = []
     for i in range(days):
@@ -796,6 +970,8 @@ async def get_nutrition_progress(request: Request, days: int = 7):
 @api_router.get("/progress/volume")
 async def get_volume_progress(request: Request, days: int = 30):
     user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        days = min(days, 7)
     user_id = user["user_id"]
     result = []
     for i in range(days):

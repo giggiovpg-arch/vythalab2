@@ -101,3 +101,198 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: |
+  Implement Freemium model + Paywall + Google Play Billing for FitPulse.
+  - Free: 3 AI generations/day, 3 saved workouts, 7-day charts, basic body measurements (weight/fat/muscle mass), 10 achievements
+  - Pro (R$9.90/mo or R$99.90/year): unlimited AI, unlimited workouts, 30/60/90/365 charts, all body measurements, 110+ achievements
+  - Pricing: monthly R$9.90, yearly R$99.90 (2 months free)
+  - No free trial
+  - Google Play Billing integration with placeholder Product IDs (fitpulse_pro_monthly, fitpulse_pro_yearly)
+
+backend:
+  - task: "AI generation rate limit (Free: 3/day)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added check_ai_limit() guard at start of /api/ai/generate-workout and /api/ai/generate-recipe. Calls increment_ai_usage() after successful generation. Pro users bypass. Free users get 403 with detail='AI_LIMIT_REACHED' after 3 generations/day."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. Seeded ai_usage count=3 for today and called POST /api/ai/generate-workout (goal=hypertrophy, bodyweight) and POST /api/ai/generate-recipe (chicken, rice) -> both returned 403 with detail='AI_LIMIT_REACHED'. Guard fires before OpenAI call as designed. GET /api/ai/usage returned {count:0, limit:3, is_pro:false} for fresh user."
+
+  - task: "Saved workouts limit (Free: 3 max)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "POST /api/workouts now counts existing workouts and rejects with 403 detail='WORKOUT_LIMIT_REACHED' if free user has >=3 saved workouts."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. Inserted 3 fake workouts for free test user, then POST /api/workouts -> 403 WORKOUT_LIMIT_REACHED. After activating Pro via IAP validate, POST /api/workouts with 3 existing succeeded (unlimited for Pro)."
+
+  - task: "Progress charts day clamp (Free: 7 days max)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "GET /api/progress/nutrition and /api/progress/volume now clamp days param to min(days,7) for non-Pro users."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. Free user GET /api/progress/volume?days=30 => array length 7. GET /api/progress/nutrition?days=30 => array length 7. After Pro activation, /api/progress/volume?days=30 returned 30 entries (no clamp)."
+
+  - task: "Body measurements gating (Free: only weight/fat/muscle mass)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "POST /api/measurements now strips biceps/chest/waist/thighs/shoulders/calves to None for non-Pro users."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. Free user POST /api/measurements with all fields populated -> weight/body_fat/muscle_mass persisted, but biceps/chest/waist/thighs/shoulders/calves all returned null. After Pro activation, same payload returned all body part fields populated correctly."
+
+  - task: "Subscription plans + IAP validation endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added GET /api/subscription/plans (returns monthly+yearly with R$9,90 and R$99,90), POST /api/subscription/validate (placeholder validation - records purchase + activates is_pro with proper expiry), POST /api/subscription/restore (lookup latest valid IAP), POST /api/subscription/cancel (dev-only). MOCKED: Real Google Play Developer API server-side validation pending."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. GET /api/subscription/plans (no auth) returned both plans with correct price_text (R$ 9,90 / R$ 99,90) and billing_period_days (30 / 365). POST /api/subscription/validate with monthly product -> is_pro=true, pro_expiry_date ~30 days out, product_id echoed. POST /api/subscription/cancel set is_pro=false; POST /api/subscription/restore then reactivated Pro using latest IAP record (still within 30-day window). NOTE: Real Google Play Developer API validation remains MOCKED/placeholder as called out by main agent."
+
+  - task: "User /auth/me returns is_pro flag"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added is_pro and pro_expiry_date fields to UserOut model so frontend can read Pro status from /auth/me."
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. /api/auth/me includes is_pro and pro_expiry_date. Free user -> is_pro=false, pro_expiry_date=null. After /subscription/validate -> is_pro=true with ISO expiry string. After /subscription/cancel -> is_pro=false. After /subscription/restore -> is_pro=true."
+
+  - task: "Non-regression: existing endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "VERIFIED. /api/dashboard, /api/water (GET+PUT), /api/supplements, /api/runs, /api/exercise-history/{name}, /api/achievements all return 200 with expected shapes under Bearer auth. No regressions from Freemium gating."
+
+frontend:
+  - task: "Paywall UI + feature gates"
+    implemented: false
+    working: "NA"
+    file: "/app/frontend/app/paywall.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Pending implementation - to be done after backend testing passes."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 1
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "AI generation rate limit (Free: 3/day)"
+    - "Saved workouts limit (Free: 3 max)"
+    - "Progress charts day clamp (Free: 7 days max)"
+    - "Body measurements gating (Free: only weight/fat/muscle mass)"
+    - "Subscription plans + IAP validation endpoints"
+    - "User /auth/me returns is_pro flag"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: |
+        Backend Freemium gating fully implemented. Please test the new endpoints and gate behavior:
+        1. GET /api/subscription/plans (no auth) -> should return both monthly + yearly plans.
+        2. GET /api/subscription/status (auth) -> should return {is_pro:false, pro_expiry_date:null} for new free user.
+        3. GET /api/ai/usage (auth) -> should return {count:0, limit:3, is_pro:false} initially.
+        4. POST /api/ai/generate-workout (auth, free user) -> should succeed first 3 times, then 403 AI_LIMIT_REACHED on 4th.
+           NOTE: This calls real OpenAI via Emergent LLM Key. To avoid costs, you can test the limit by directly inserting 3 ai_usage records, or skip the actual AI call and just verify the guard.
+        5. POST /api/workouts (auth, free user with 3 existing workouts) -> should return 403 WORKOUT_LIMIT_REACHED.
+        6. GET /api/progress/volume?days=30 (auth, free user) -> should silently return only 7 days.
+        7. GET /api/progress/nutrition?days=30 (auth, free user) -> should silently return only 7 days.
+        8. POST /api/measurements with biceps/chest/etc (free user) -> response should have those detailed fields as null.
+        9. POST /api/subscription/validate {purchase_token:"test_token", product_id:"fitpulse_pro_monthly"} (auth) -> should set is_pro=true, expiry +30 days.
+        10. After validate, POST /api/measurements with biceps/chest (now Pro) -> response should include those fields.
+        11. POST /api/subscription/cancel (auth) -> resets is_pro=false (dev-only endpoint).
+        12. POST /api/subscription/restore (auth, after cancel but with valid IAP record still in db.iap_purchases) -> should reactivate Pro.
+        13. /auth/me should now include is_pro and pro_expiry_date in the response.
+
+        Test credentials are in /app/memory/test_credentials.md.
+        Use Authorization: Bearer test_session_fitpulse_123 header. If session doesn't exist yet,
+        seed the test user/session by inserting into db.users and db.user_sessions, or use the existing flow.
+
+    - agent: "testing"
+      message: |
+        Backend Freemium gating testing COMPLETE - ALL 25 assertions PASS (0 failures).
+        Test suite: /app/backend_test.py (uses external URL https://fitness-dashboard-78.preview.emergentagent.com/api with Bearer test_session_fitpulse_123).
+
+        Verified in order (PASS each):
+        1. GET /api/subscription/plans (no auth) -> both plans present: fitpulse_pro_monthly (R$ 9,90 / 30 days), fitpulse_pro_yearly (R$ 99,90 / 365 days).
+        2. GET /api/auth/me -> includes is_pro=false and pro_expiry_date=null for free user (and flips to true/ISO date post-Pro).
+        3. GET /api/subscription/status -> {is_pro:false, pro_expiry_date:null}.
+        4. GET /api/ai/usage -> {count:0, limit:3, is_pro:false}.
+        5. AI limit guard: after seeding db.ai_usage count=3 for today, POST /api/ai/generate-workout and POST /api/ai/generate-recipe both returned 403 detail="AI_LIMIT_REACHED" (fires BEFORE OpenAI call; no LLM quota consumed).
+        6. Workouts limit: 3 fake workouts seeded, POST /api/workouts -> 403 detail="WORKOUT_LIMIT_REACHED".
+        7. Progress day clamp: GET /api/progress/volume?days=30 and /api/progress/nutrition?days=30 (free) returned arrays of length 7 (not 30).
+        8. Measurements gating (free): POST /api/measurements persisted weight/body_fat/muscle_mass and returned null for biceps/chest/waist/thighs/shoulders/calves.
+        9. IAP validate: POST /api/subscription/validate with fitpulse_pro_monthly returned is_pro=true, pro_expiry_date ~30 days from now, product_id echoed.
+        10. Pro gates pass:
+            - /auth/me -> is_pro=true.
+            - /api/progress/volume?days=30 -> 30 entries (no clamp).
+            - /api/measurements with biceps/chest/... -> all body parts populated in response.
+            - POST /api/workouts with 3 already saved -> success (unlimited for Pro).
+        11. /api/subscription/cancel -> is_pro=false; /api/subscription/restore then looked up the latest IAP (still in 30-day window) and reactivated Pro.
+
+        Non-regression checks (all 200 OK): /api/dashboard, /api/water GET+PUT, /api/supplements, /api/runs, /api/exercise-history/{name}, /api/achievements.
+
+        Cleanup performed after tests: user reset to is_pro=false/pro_expiry_date=null, and db.ai_usage / db.workouts / db.body_measurements / db.iap_purchases cleared for test-user-fitpulse (test_result is reproducible).
+
+        IMPORTANT (MOCKED): /api/subscription/validate currently performs placeholder validation only - it trusts the client-side purchase_token and records it with validated=true. Real Google Play Developer API (androidpublisher) / App Store verifyReceipt server-side verification is still pending as flagged by main agent. Flag this clearly before any production/store release.
+
+        No backend issues found. Main agent can proceed with frontend (Paywall UI + feature gates) implementation.
