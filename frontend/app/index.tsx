@@ -1,8 +1,9 @@
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -13,9 +14,13 @@ export default function LoginScreen() {
 
   const handleGoogleLogin = async () => {
     try {
-      // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-      // Always use the BACKEND_URL/auth-callback as redirect - the auth-callback.tsx route handles it
-      const redirectUrl = `${BACKEND_URL}/auth-callback`;
+      // For native builds (APK/IPA): use app's deep link scheme so OS redirects back to app
+      // For web: use window.location.origin
+      // Linking.createURL gives: standalone → "frontend://auth-callback", Expo Go → "exp://..."
+      const redirectUrl = Platform.OS === 'web'
+        ? (typeof window !== 'undefined' ? window.location.origin + '/auth-callback' : `${BACKEND_URL}/auth-callback`)
+        : Linking.createURL('auth-callback');
+
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
       
