@@ -27,7 +27,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
-    if (user && !inTabs) {
+    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback'].includes(segments[0] || '');
+    if (user && !inTabs && !isModal) {
       router.replace('/(tabs)');
     } else if (!user && inTabs) {
       router.replace('/');
