@@ -360,11 +360,76 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Photo -> Calories AI (POST /api/ai/photo-calories)"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+frontend_features_v2:
+  - task: "Muscle Heatmap on Progress tab (UI)"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/MuscleHeatmap.tsx + /app/frontend/app/(tabs)/progress.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED (mobile 390x844). Card "Mapa de Calor Muscular" with subtitle "Últimos 7 dias" renders at top of Progresso tab. Frente|Costas toggle present (testIDs heatmap-front-btn / heatmap-back-btn). Frente view shows body silhouette with Peito BRIGHT RED (highest), Ombros YELLOW, Tríceps in arms ORANGE/YELLOW, rest gray. Legend "Intensidade: ⬜🟨🟧🟥 baixa → alta" present. Stats row shows top muscles: "Peito 39 séries", "Tríceps 27 séries", "Ombros 13 séries". Tapping Costas successfully switches to back view (rear deltoids/triceps colored). Screenshots captured.
+
+  - task: "Photo → Calories AI button in Nutrition modal"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/nutrition.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Nutrition tab header has 3 buttons via testIDs: scan-barcode-btn (dark/leftmost), ai-recipe-btn (white sparkles), add-meal-btn (white +). Tapping add-meal-btn opens "Nova Refeição" modal. Modal contains the YELLOW "Foto com IA" button with camera icon and small black "AI" badge, positioned ABOVE the manual "Nome do alimento" input and "Adicionar Item" button. Button is present and tappable. Note: As expected, tapping it on web triggers Alert (Galeria/Câmera) that fails silently in headless browser - acknowledged in review.
+
+  - task: "Barcode Scanner navigation"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/scan-barcode.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. From Nutrição tab, tapping scan-barcode-btn (leftmost dark icon) navigates correctly to /scan-barcode. The screen renders the expected camera-permission UI: "Acesso à câmera necessário" title, descriptive subtitle "Precisamos da câmera para escanear códigos de barras de produtos.", and white "Permitir" CTA button. Close (X) icon visible at top-left in the screen header. Correct behavior since browser has no camera access.
+
+  - task: "Run History on Corrida tab"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/RunHistory.tsx + /app/frontend/app/(tabs)/running.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Corrida tab shows top toggle "Iniciar | Histórico" (testIDs run-tab-start / run-tab-history) - Iniciar selected by default (white bg). Tapping Histórico switches view. Summary card at top reads exactly "8 CORRIDAS • 49.0 KM TOTAIS • 4h 52m TEMPO TOTAL". List of 8 run cards rendered, each with mini-map SVG on left (8 SVGs counted), date label (HOJE, 03 DE MAI., 01 DE MAI., 29 DE ABR., 27 DE ABR., 25 DE ABR., 23 DE ABR., etc.), and stats columns: distance (e.g. 6.83 km), tempo (e.g. 42:54), pace (e.g. 6:16). Tapping Iniciar switches back to run-tracking screen showing "0.00 km", "00:00", "Iniciar Corrida" button and "Permissão de localização necessária" notice (expected on web). Screenshots captured for both views.
+
+  - task: "Regression: Dashboard, Treinos, Nutrition, Plate Calculator, Console errors"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/*"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Dashboard renders greeting "Olá, João", level 4 (1850/2000 XP), 4 TREINOS, 16051kg VOLUME, water 5/8, supplements (Whey Protein), nutrition macros (1320/2400 kcal, 96g Proteína), Ações Rápidas. Treinos tab shows all 3 seeded workouts (Peito & Tríceps, Costas & Bíceps, Pernas) with start-workout-* testIDs and "Iniciar Treino" buttons. Nutrição tab shows today's meals (Aveia, Frango, Whey detected). Plate Calculator regression: tapping start-workout opens workout-execution and the disc icon testID plate-0-0 correctly navigates to /plate-calculator?weight=80 with pre-filled weight. Console errors: only 1 benign 401 during initial mount before token is read (auto-recovers, pre-existing baseline) - no new errors introduced.
 
 agent_communication:
     - agent: "main"
