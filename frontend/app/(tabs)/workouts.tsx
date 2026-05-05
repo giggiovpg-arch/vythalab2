@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, SafeAreaView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -22,6 +23,7 @@ interface Workout {
 }
 
 export default function WorkoutsScreen() {
+  const router = useRouter();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [showAI, setShowAI] = useState(false);
@@ -168,6 +170,14 @@ export default function WorkoutsScreen() {
                 <Text key={i} style={styles.exercisePreview}>• {ex.name} — {ex.sets}x{ex.reps}</Text>
               ))}
               {w.exercises.length > 3 && <Text style={styles.moreText}>+{w.exercises.length - 3} mais</Text>}
+              <TouchableOpacity
+                testID={`start-workout-${w.workout_id}`}
+                style={styles.startWorkoutBtn}
+                onPress={() => router.push({ pathname: '/workout-execution', params: { workout: JSON.stringify(w) } })}
+              >
+                <Ionicons name="play" size={16} color="#000" />
+                <Text style={styles.startWorkoutText}>Iniciar Treino</Text>
+              </TouchableOpacity>
             </View>
           ))
         )}
@@ -290,6 +300,8 @@ const styles = StyleSheet.create({
   exerciseCount: { fontSize: 12, color: '#71717A', marginTop: 4, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
   exercisePreview: { fontSize: 14, color: '#A1A1AA', paddingVertical: 2 },
   moreText: { fontSize: 12, color: '#71717A', marginTop: 4 },
+  startWorkoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 10, paddingVertical: 10, marginTop: 12 },
+  startWorkoutText: { fontSize: 13, fontWeight: '700', color: '#000000' },
   modalContainer: { flex: 1, backgroundColor: '#000000' },
   modalScroll: { flex: 1 },
   modalContent: { padding: 24 },

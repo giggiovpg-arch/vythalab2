@@ -572,6 +572,125 @@ async def get_profile(request: Request):
         "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     }
 
+# ===== RUNNING ROUTES =====
+
+class RunSessionCreate(BaseModel):
+    distance_km: float
+    duration_seconds: int
+    avg_pace: Optional[str] = None  # min/km
+    calories_burned: float = 0
+    route_points: List[Dict[str, float]] = []  # [{lat, lng}]
+
+@api_router.post("/runs")
+async def create_run_session(data: RunSessionCreate, request: Request):
+    user = await get_current_user(request)
+    pace_str = data.avg_pace
+    if not pace_str and data.duration_seconds > 0 and data.distance_km > 0:
+        pace_sec = data.duration_seconds / data.distance_km
+        pace_min = int(pace_sec // 60)
+        pace_rem = int(pace_sec % 60)
+        pace_str = f"{pace_min}:{pace_rem:02d}"
+    run = {
+        "run_id": f"run_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "distance_km": data.distance_km,
+        "duration_seconds": data.duration_seconds,
+        "avg_pace": pace_str,
+        "calories_burned": data.calories_burned,
+        "route_points": data.route_points[:500],  # limit stored points
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.run_sessions.insert_one(run)
+    run.pop("_id", None)
+    await update_streak_and_xp(user["user_id"])
+    return run
+
+@api_router.get("/runs")
+async def get_run_sessions(request: Request, limit: int = 20):
+    user = await get_current_user(request)
+    runs = await db.run_sessions.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(limit)
+    return runs
+
+# ===== PROGRESS ROUTES =====
+
+@api_router.get("/progress/nutrition")
+async def get_nutrition_progress(request: Request, days: int = 7):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    result = []
+    for i in range(days):
+        date = (datetime.now(timezone.utc) - timedelta(days=i)).strftime("%Y-%m-%d")
+        meals = await db.meals.find({"user_id": user_id, "date": date}, {"_id": 0}).to_list(100)
+        total_cal = sum(m.get("total_calories", 0) for m in meals)
+        total_prot = sum(m.get("total_protein", 0) for m in meals)
+        total_carbs = sum(m.get("total_carbs", 0) for m in meals)
+        total_fat = sum(m.get("total_fat", 0) for m in meals)
+        result.append({"date": date, "calories": total_cal, "protein": total_prot, "carbs": total_carbs, "fat": total_fat})
+    return list(reversed(result))
+
+@api_router.get("/progress/volume")
+async def get_volume_progress(request: Request, days: int = 30):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    result = []
+    for i in range(days):
+        date = (datetime.now(timezone.utc) - timedelta(days=i)).strftime("%Y-%m-%d")
+        sessions = await db.workout_sessions.find({"user_id": user_id, "date": date}, {"_id": 0}).to_list(50)
+        total_vol = sum(s.get("total_volume", 0) for s in sessions)
+        result.append({"date": date, "volume": total_vol})
+    return list(reversed(result))
+
+@api_router.get("/progress/runs")
+async def get_run_progress(request: Request, days: int = 30):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    start_date = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+    runs = await db.run_sessions.find(
+        {"user_id": user_id, "date": {"$gte": start_date}}, {"_id": 0}
+    ).sort("date", 1).to_list(100)
+    return runs
+
+# ===== NOTIFICATION PREFERENCES =====
+
+class NotificationPrefs(BaseModel):
+    workout_reminder: bool = True
+    workout_time: str = "07:00"
+    meal_reminder: bool = True
+    meal_times: List[str] = ["08:00", "12:00", "19:00"]
+    streak_reminder: bool = True
+    streak_time: str = "20:00"
+
+@api_router.get("/notifications/preferences")
+async def get_notification_prefs(request: Request):
+    user = await get_current_user(request)
+    prefs = await db.notification_prefs.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not prefs:
+        return {
+            "user_id": user["user_id"],
+            "workout_reminder": True,
+            "workout_time": "07:00",
+            "meal_reminder": True,
+            "meal_times": ["08:00", "12:00", "19:00"],
+            "streak_reminder": True,
+            "streak_time": "20:00"
+        }
+    return prefs
+
+@api_router.put("/notifications/preferences")
+async def update_notification_prefs(prefs: NotificationPrefs, request: Request):
+    user = await get_current_user(request)
+    prefs_dict = prefs.dict()
+    prefs_dict["user_id"] = user["user_id"]
+    await db.notification_prefs.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": prefs_dict},
+        upsert=True
+    )
+    return prefs_dict
+
 # Include the router
 app.include_router(api_router)
 

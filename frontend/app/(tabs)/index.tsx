@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, SafeAreaView, RefreshControl, TouchableOpacity } from 'react-native';
 import { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,7 @@ interface DashboardData {
 
 export default function DashboardScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -118,17 +120,17 @@ export default function DashboardScreen() {
         {/* Quick Actions */}
         <Text style={styles.sectionTitle}>Ações Rápidas</Text>
         <View style={styles.actionsGrid}>
-          <TouchableOpacity testID="quick-action-workout" style={styles.actionCard}>
-            <Ionicons name="add-circle-outline" size={28} color="#FFFFFF" />
-            <Text style={styles.actionText}>Novo Treino</Text>
+          <TouchableOpacity testID="quick-action-run" style={styles.actionCard} onPress={() => router.push('/run-tracker')}>
+            <Ionicons name="footsteps-outline" size={28} color="#FFFFFF" />
+            <Text style={styles.actionText}>Corrida GPS</Text>
           </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-meal" style={styles.actionCard}>
-            <Ionicons name="restaurant-outline" size={28} color="#FFFFFF" />
-            <Text style={styles.actionText}>Registrar Refeição</Text>
+          <TouchableOpacity testID="quick-action-progress" style={styles.actionCard} onPress={() => router.push('/progress')}>
+            <Ionicons name="analytics-outline" size={28} color="#FFFFFF" />
+            <Text style={styles.actionText}>Progresso</Text>
           </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-ai" style={styles.actionCard}>
-            <Ionicons name="sparkles-outline" size={28} color="#FFFFFF" />
-            <Text style={styles.actionText}>Gerar com IA</Text>
+          <TouchableOpacity testID="quick-action-notifications" style={styles.actionCard} onPress={() => router.push('/notifications')}>
+            <Ionicons name="notifications-outline" size={28} color="#FFFFFF" />
+            <Text style={styles.actionText}>Lembretes</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
