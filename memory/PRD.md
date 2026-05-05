@@ -22,13 +22,19 @@ FitPulse é um aplicativo de fitness completo com IA integrada, gamificação e 
 - Today's calorie/protein intake
 - Streak counter with fire emoji
 - Level system with XP progress bar
-- Quick action buttons
+- Quick action buttons (Running GPS, Progress, Notifications)
 
 ### Workouts
 - Create custom workouts with exercises (name, sets, reps, weight, rest)
 - AI-powered workout generation (goal, equipment, experience level)
 - Delete workouts
-- List all workouts
+- **Workout Execution with Rest Timer**
+  - Start any workout
+  - Mark sets as completed with tap
+  - Automatic rest timer between sets (with skip option)
+  - Real-time volume tracking (kg)
+  - Duration tracking
+  - PR detection on save
 
 ### Nutrition
 - Log meals by type (breakfast, lunch, dinner, snack)
@@ -36,6 +42,28 @@ FitPulse é um aplicativo de fitness completo com IA integrada, gamificação e 
 - Daily nutrition summary with progress bars
 - AI recipe generation from ingredients
 - Goal tracking (daily calorie/macro targets)
+
+### Progress Charts
+- Calorie intake over time (7/14/30 days)
+- Protein intake over time
+- Training volume (kg) over time
+- Running distance over time
+- SVG-based charts with react-native-svg
+
+### Running Tracker (GPS)
+- Start/Pause/Resume/Stop controls
+- Real-time GPS tracking with expo-location
+- Distance, pace, and calorie tracking
+- Route points storage
+- Haversine distance calculation
+- Run history saved to backend
+
+### Push Notifications & Reminders
+- Workout reminder (configurable time)
+- Meal logging reminder (3 configurable times)
+- Streak reminder (configurable time)
+- Toggle each reminder on/off
+- Uses expo-notifications for local scheduling
 
 ### Achievements & Gamification
 - 15 achievements to unlock
@@ -76,11 +104,9 @@ FitPulse é um aplicativo de fitness completo com IA integrada, gamificação e 
 - Border radius: 12-16px cards, 50px buttons
 
 ## Future Enhancements
-- Running tracker with GPS
 - Body measurements tracking
 - Weekly schedule planner
-- Workout execution with rest timer
-- Exercise history and PR detection during workout
-- Caloric intake charts over time
-- Push notifications/reminders
-- Offline support
+- Exercise-specific progress charts
+- Social features (share workouts)
+- Export data to CSV
+- Apple Health / Google Fit integration
