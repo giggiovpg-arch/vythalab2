@@ -85,6 +85,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
         <Stack.Screen name="workout-execution" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="progress" options={{ headerShown: false, presentation: 'modal' }} />
         <Stack.Screen name="run-tracker" options={{ headerShown: false, presentation: 'modal' }} />

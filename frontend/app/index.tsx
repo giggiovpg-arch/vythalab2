@@ -1,9 +1,8 @@
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
-import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -15,15 +14,8 @@ export default function LoginScreen() {
   const handleGoogleLogin = async () => {
     try {
       // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-      // Use Linking.createURL for native builds (generates frontend://auth-callback)
-      // Use window.location.origin for web builds
-      let redirectUrl: string;
-      if (Platform.OS === 'web') {
-        redirectUrl = typeof window !== 'undefined' ? window.location.origin + '/auth-callback' : `${BACKEND_URL}/auth-callback`;
-      } else {
-        redirectUrl = Linking.createURL('auth-callback');
-      }
-      
+      // Always use the BACKEND_URL/auth-callback as redirect - the auth-callback.tsx route handles it
+      const redirectUrl = `${BACKEND_URL}/auth-callback`;
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
       
@@ -41,10 +33,8 @@ export default function LoginScreen() {
             });
             if (response.ok) {
               const data = await response.json();
-              // Store the persistent session_token from the backend
               await AsyncStorage.setItem('session_token', data.session_token);
               setUser(data);
-              // Explicitly navigate to tabs after login
               setTimeout(() => {
                 router.replace('/(tabs)');
               }, 100);
