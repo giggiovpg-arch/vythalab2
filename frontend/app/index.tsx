@@ -32,9 +32,10 @@ export default function LoginScreen() {
             });
             if (response.ok) {
               const data = await response.json();
-              await AsyncStorage.setItem('session_token', data.session_token || sessionId);
+              // Store the persistent session_token from the backend
+              await AsyncStorage.setItem('session_token', data.session_token);
               setUser(data);
-              router.replace('/(tabs)');
+              // Navigation handled by _layout.tsx useEffect
             }
           }
         }

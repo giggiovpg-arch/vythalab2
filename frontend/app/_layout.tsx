@@ -17,10 +17,27 @@ interface User {
 export default function RootLayout() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const segments = useSegments();
 
   useEffect(() => {
     checkAuth();
   }, []);
+
+  // Handle auth-based redirects
+  useEffect(() => {
+    if (loading) return;
+
+    const inAuthGroup = segments[0] === '(tabs)';
+
+    if (user && !inAuthGroup) {
+      // User is logged in but not in tabs, redirect to tabs
+      router.replace('/(tabs)');
+    } else if (!user && inAuthGroup) {
+      // User is not logged in but in tabs, redirect to login
+      router.replace('/');
+    }
+  }, [user, loading, segments]);
 
   const checkAuth = async () => {
     try {
@@ -71,11 +88,12 @@ export default function RootLayout() {
     <AuthContext.Provider value={{ user, setUser, loading, logout }}>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
-        {user ? (
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        ) : (
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-        )}
+        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="workout-execution" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="progress" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="run-tracker" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="notifications" options={{ headerShown: false, presentation: 'modal' }} />
       </Stack>
     </AuthContext.Provider>
   );
