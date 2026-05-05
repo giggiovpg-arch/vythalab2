@@ -145,19 +145,24 @@ function BackBody({ intensity }: BodyProps) {
   );
 }
 
-export default function MuscleHeatmap() {
+interface HeatmapProps {
+  days?: number;
+}
+
+export default function MuscleHeatmap({ days = 7 }: HeatmapProps) {
   const [data, setData] = useState<HeatmapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'front' | 'back'>('front');
 
   useEffect(() => {
     load();
-  }, []);
+  }, [days]);
 
   const load = async () => {
     try {
+      setLoading(true);
       const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/progress/muscle-heatmap?days=7`, {
+      const res = await fetch(`${BACKEND_URL}/api/progress/muscle-heatmap?days=${days}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
@@ -190,7 +195,9 @@ export default function MuscleHeatmap() {
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Mapa de Calor Muscular</Text>
-          <Text style={styles.subtitle}>Últimos 7 dias</Text>
+          <Text style={styles.subtitle}>
+            {days >= 365 ? 'Último ano' : `Últimos ${days} dias`}
+          </Text>
         </View>
         <View style={styles.toggle}>
           <TouchableOpacity

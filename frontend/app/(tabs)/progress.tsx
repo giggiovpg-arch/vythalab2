@@ -134,7 +134,7 @@ export default function ProgressScreen() {
   return (
     <SafeScreen title="Progresso" headerRight={
       <View style={styles.periodRow}>
-        {[7, 30, 90].map((d) => {
+        {[7, 30, 90, 365].map((d) => {
           const locked = !isPro && d > 7;
           return (
             <TouchableOpacity
@@ -143,7 +143,9 @@ export default function ProgressScreen() {
               style={[styles.periodPill, period === d && styles.periodPillActive]}
               onPress={() => locked ? router.push('/paywall') : setPeriod(d)}
             >
-              <Text style={[styles.periodText, period === d && styles.periodTextActive]}>{d}d</Text>
+              <Text style={[styles.periodText, period === d && styles.periodTextActive]}>
+                {d === 365 ? '1A' : `${d}d`}
+              </Text>
               {locked ? <Ionicons name="lock-closed" size={9} color="#71717A" style={{ marginLeft: 2 }} /> : null}
             </TouchableOpacity>
           );
@@ -153,7 +155,7 @@ export default function ProgressScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
 
         {/* Muscle Heatmap (always at top — most engaging visual) */}
-        <MuscleHeatmap />
+        <MuscleHeatmap days={period} />
 
         {/* Body Measurements */}
         <View style={styles.chartCard}>
