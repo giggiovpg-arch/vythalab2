@@ -150,19 +150,17 @@ export default function NutritionScreen() {
   const fatPercent = daily ? Math.min((daily.totals.fat / daily.goals.fat) * 100, 100) : 0;
 
   return (
-    <SafeScreen>
+    <SafeScreen title="Nutrição" headerRight={
+      <View style={styles.headerActions}>
+        <TouchableOpacity testID="ai-recipe-btn" style={styles.aiBtn} onPress={() => setShowAIRecipe(true)}>
+          <Ionicons name="sparkles" size={18} color="#000" />
+        </TouchableOpacity>
+        <TouchableOpacity testID="add-meal-btn" style={styles.addBtn} onPress={() => setShowAddMeal(true)}>
+          <Ionicons name="add" size={22} color="#000" />
+        </TouchableOpacity>
+      </View>
+    }>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Nutrição</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity testID="ai-recipe-btn" style={styles.aiBtn} onPress={() => setShowAIRecipe(true)}>
-              <Ionicons name="sparkles" size={18} color="#000" />
-            </TouchableOpacity>
-            <TouchableOpacity testID="add-meal-btn" style={styles.addBtn} onPress={() => setShowAddMeal(true)}>
-              <Ionicons name="add" size={22} color="#000" />
-            </TouchableOpacity>
-          </View>
-        </View>
 
         {/* Macro Summary */}
         <View style={styles.macroCard}>

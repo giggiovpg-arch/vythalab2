@@ -697,6 +697,12 @@ class BodyMeasurement(BaseModel):
     weight: Optional[float] = None
     body_fat: Optional[float] = None
     muscle_mass: Optional[float] = None
+    biceps: Optional[float] = None
+    chest: Optional[float] = None
+    waist: Optional[float] = None
+    thighs: Optional[float] = None
+    shoulders: Optional[float] = None
+    calves: Optional[float] = None
 
 @api_router.post("/measurements")
 async def create_measurement(data: BodyMeasurement, request: Request):
@@ -707,6 +713,12 @@ async def create_measurement(data: BodyMeasurement, request: Request):
         "weight": data.weight,
         "body_fat": data.body_fat,
         "muscle_mass": data.muscle_mass,
+        "biceps": data.biceps,
+        "chest": data.chest,
+        "waist": data.waist,
+        "thighs": data.thighs,
+        "shoulders": data.shoulders,
+        "calves": data.calves,
         "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "created_at": datetime.now(timezone.utc).isoformat()
     }

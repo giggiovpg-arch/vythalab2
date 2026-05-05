@@ -38,6 +38,12 @@ export default function DashboardScreen() {
   const [weight, setWeight] = useState('');
   const [bodyFat, setBodyFat] = useState('');
   const [muscle, setMuscle] = useState('');
+  const [biceps, setBiceps] = useState('');
+  const [chest, setChest] = useState('');
+  const [waist, setWaist] = useState('');
+  const [thighs, setThighs] = useState('');
+  const [shoulders, setShoulders] = useState('');
+  const [calves, setCalves] = useState('');
   // Water
   const [waterCups, setWaterCups] = useState(0);
   // Supplements
@@ -112,13 +118,18 @@ export default function DashboardScreen() {
   };
 
   const saveMeasurement = async () => {
-    if (!weight && !bodyFat && !muscle) { Alert.alert('Erro', 'Preencha ao menos um campo'); return; }
+    if (!weight && !bodyFat && !muscle && !biceps && !chest && !waist && !thighs && !shoulders && !calves) { Alert.alert('Erro', 'Preencha ao menos um campo'); return; }
     const token = await getToken();
     await fetch(`${BACKEND_URL}/api/measurements`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({ weight: parseFloat(weight) || null, body_fat: parseFloat(bodyFat) || null, muscle_mass: parseFloat(muscle) || null }),
+      body: JSON.stringify({
+        weight: parseFloat(weight) || null, body_fat: parseFloat(bodyFat) || null, muscle_mass: parseFloat(muscle) || null,
+        biceps: parseFloat(biceps) || null, chest: parseFloat(chest) || null, waist: parseFloat(waist) || null,
+        thighs: parseFloat(thighs) || null, shoulders: parseFloat(shoulders) || null, calves: parseFloat(calves) || null,
+      }),
     });
-    setShowMeasurement(false); setWeight(''); setBodyFat(''); setMuscle('');
+    setShowMeasurement(false);
+    setWeight(''); setBodyFat(''); setMuscle(''); setBiceps(''); setChest(''); setWaist(''); setThighs(''); setShoulders(''); setCalves('');
     Alert.alert('Salvo!', 'Medidas registradas');
   };
 
@@ -240,14 +251,28 @@ export default function DashboardScreen() {
             <Text style={styles.modalTitle}>Registrar Medidas</Text>
             <TouchableOpacity testID="save-measurement-btn" onPress={saveMeasurement}><Text style={styles.saveBtn}>Salvar</Text></TouchableOpacity>
           </View>
-          <View style={styles.modalBody}>
+          <ScrollView style={styles.modalBody}>
             <Text style={styles.inputLabel}>Peso (kg)</Text>
             <TextInput style={styles.input} placeholder="Ex: 75.5" placeholderTextColor="#71717A" keyboardType="numeric" value={weight} onChangeText={setWeight} />
             <Text style={styles.inputLabel}>Gordura Corporal (%)</Text>
             <TextInput style={styles.input} placeholder="Ex: 15" placeholderTextColor="#71717A" keyboardType="numeric" value={bodyFat} onChangeText={setBodyFat} />
             <Text style={styles.inputLabel}>Massa Muscular (kg)</Text>
             <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
-          </View>
+            <Text style={[styles.inputLabel, { marginTop: 20, fontSize: 14, color: '#FFF' }]}>Medidas Musculares (cm)</Text>
+            <Text style={styles.inputLabel}>Bíceps</Text>
+            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={biceps} onChangeText={setBiceps} />
+            <Text style={styles.inputLabel}>Peito</Text>
+            <TextInput style={styles.input} placeholder="Ex: 100" placeholderTextColor="#71717A" keyboardType="numeric" value={chest} onChangeText={setChest} />
+            <Text style={styles.inputLabel}>Ombros</Text>
+            <TextInput style={styles.input} placeholder="Ex: 115" placeholderTextColor="#71717A" keyboardType="numeric" value={shoulders} onChangeText={setShoulders} />
+            <Text style={styles.inputLabel}>Cintura</Text>
+            <TextInput style={styles.input} placeholder="Ex: 80" placeholderTextColor="#71717A" keyboardType="numeric" value={waist} onChangeText={setWaist} />
+            <Text style={styles.inputLabel}>Coxas</Text>
+            <TextInput style={styles.input} placeholder="Ex: 60" placeholderTextColor="#71717A" keyboardType="numeric" value={thighs} onChangeText={setThighs} />
+            <Text style={styles.inputLabel}>Panturrilha</Text>
+            <TextInput style={styles.input} placeholder="Ex: 38" placeholderTextColor="#71717A" keyboardType="numeric" value={calves} onChangeText={setCalves} />
+            <View style={{ height: 40 }} />
+          </ScrollView>
         </SafeScreen>
       </Modal>
 

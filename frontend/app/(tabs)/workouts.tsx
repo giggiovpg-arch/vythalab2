@@ -159,23 +159,21 @@ export default function WorkoutsScreen() {
   const equipmentOptions = ['dumbbells', 'barbell', 'machines', 'bodyweight', 'cables', 'kettlebell'];
 
   return (
-    <SafeScreen>
+    <SafeScreen title="Treinos" headerRight={
+      <View style={styles.headerActions}>
+        <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => setShowAI(true)}>
+          <Ionicons name="sparkles" size={18} color="#000" />
+        </TouchableOpacity>
+        <TouchableOpacity testID="create-workout-btn" style={styles.addBtn} onPress={() => setShowCreate(true)}>
+          <Ionicons name="add" size={22} color="#000" />
+        </TouchableOpacity>
+      </View>
+    }>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Treinos</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => setShowAI(true)}>
-              <Ionicons name="sparkles" size={18} color="#000" />
-            </TouchableOpacity>
-            <TouchableOpacity testID="create-workout-btn" style={styles.addBtn} onPress={() => setShowCreate(true)}>
-              <Ionicons name="add" size={22} color="#000" />
-            </TouchableOpacity>
-          </View>
-        </View>
 
         {workouts.length === 0 ? (
           <View style={styles.empty}>

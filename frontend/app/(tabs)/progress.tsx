@@ -118,20 +118,24 @@ export default function ProgressScreen() {
   const fatData: DataPoint[] = measurementData.filter(d => d.body_fat).map(d => ({ date: d.date, value: d.body_fat }));
   const muscleData: DataPoint[] = measurementData.filter(d => d.muscle_mass).map(d => ({ date: d.date, value: d.muscle_mass }));
   const waterChartData: DataPoint[] = waterData.map(d => ({ date: d.date, value: d.cups || 0 }));
+  const bicepsData: DataPoint[] = measurementData.filter(d => d.biceps).map(d => ({ date: d.date, value: d.biceps }));
+  const chestData: DataPoint[] = measurementData.filter(d => d.chest).map(d => ({ date: d.date, value: d.chest }));
+  const waistData: DataPoint[] = measurementData.filter(d => d.waist).map(d => ({ date: d.date, value: d.waist }));
+  const thighsData: DataPoint[] = measurementData.filter(d => d.thighs).map(d => ({ date: d.date, value: d.thighs }));
+  const shouldersData: DataPoint[] = measurementData.filter(d => d.shoulders).map(d => ({ date: d.date, value: d.shoulders }));
+  const calvesData: DataPoint[] = measurementData.filter(d => d.calves).map(d => ({ date: d.date, value: d.calves }));
 
   return (
-    <SafeScreen>
+    <SafeScreen title="Progresso" headerRight={
+      <View style={styles.periodRow}>
+        {[7, 14, 30].map((d) => (
+          <TouchableOpacity key={d} testID={`period-${d}-btn`} style={[styles.periodPill, period === d && styles.periodPillActive]} onPress={() => setPeriod(d)}>
+            <Text style={[styles.periodText, period === d && styles.periodTextActive]}>{d}d</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    }>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
-        <Text style={styles.title}>Progresso</Text>
-
-        {/* Period Selector */}
-        <View style={styles.periodRow}>
-          {[7, 14, 30].map((d) => (
-            <TouchableOpacity key={d} testID={`period-${d}-btn`} style={[styles.periodPill, period === d && styles.periodPillActive]} onPress={() => setPeriod(d)}>
-              <Text style={[styles.periodText, period === d && styles.periodTextActive]}>{d}d</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
 
         {/* Body Measurements */}
         <View style={styles.chartCard}>
@@ -147,6 +151,26 @@ export default function ProgressScreen() {
         {/* Water Intake */}
         <View style={styles.chartCard}>
           <MiniChart data={waterChartData} label="Água (copos/dia)" color="#3B82F6" />
+        </View>
+
+        {/* Muscle Sizes */}
+        <View style={styles.chartCard}>
+          <MiniChart data={bicepsData} label="Bíceps (cm)" color="#FFFFFF" />
+        </View>
+        <View style={styles.chartCard}>
+          <MiniChart data={chestData} label="Peito (cm)" color="#A1A1AA" />
+        </View>
+        <View style={styles.chartCard}>
+          <MiniChart data={shouldersData} label="Ombros (cm)" color="#FFFFFF" />
+        </View>
+        <View style={styles.chartCard}>
+          <MiniChart data={thighsData} label="Coxas (cm)" color="#A1A1AA" />
+        </View>
+        <View style={styles.chartCard}>
+          <MiniChart data={calvesData} label="Panturrilha (cm)" color="#FFFFFF" />
+        </View>
+        <View style={styles.chartCard}>
+          <MiniChart data={waistData} label="Cintura (cm)" color="#A1A1AA" />
         </View>
 
         {/* Calories Chart */}

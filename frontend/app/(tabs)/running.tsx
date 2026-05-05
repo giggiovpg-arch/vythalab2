@@ -196,16 +196,7 @@ export default function RunTrackerScreen() {
     : '--:--';
 
   return (
-    <SafeScreen>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity testID="run-back-btn" onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Corrida</Text>
-        <View style={{ width: 24 }} />
-      </View>
-
+    <SafeScreen title="Corrida">
       {/* Main Stats */}
       <View style={styles.mainStats}>
         <View style={styles.primaryStat}>
