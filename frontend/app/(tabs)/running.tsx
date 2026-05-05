@@ -195,7 +195,7 @@ export default function RunTrackerScreen() {
     : '--:--';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity testID="run-back-btn" onPress={() => router.back()}>

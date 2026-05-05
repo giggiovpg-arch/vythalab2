@@ -158,7 +158,7 @@ export default function WorkoutsScreen() {
   const equipmentOptions = ['dumbbells', 'barbell', 'machines', 'bodyweight', 'cables', 'kettlebell'];
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}

@@ -61,7 +61,7 @@ export default function DashboardScreen() {
   const xpProgress = data ? Math.min(data.xp / data.xp_to_next_level, 1) : 0;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         {/* Header */}
         <View style={styles.header}>

@@ -149,7 +149,7 @@ export default function NutritionScreen() {
   const fatPercent = daily ? Math.min((daily.totals.fat / daily.goals.fat) * 100, 100) : 0;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         <View style={styles.header}>
           <Text style={styles.title}>Nutrição</Text>

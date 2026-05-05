@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, ScrollView, SafeAreaView, TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
@@ -83,7 +84,7 @@ export default function ProfileScreen() {
   const levelName = levelNames[Math.min((profile?.level || 1) - 1, levelNames.length - 1)];
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         <Text style={styles.title}>Perfil</Text>
 
