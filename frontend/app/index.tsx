@@ -18,7 +18,7 @@ export default function LoginScreen() {
       // For web: use window.location.origin
       // Linking.createURL gives: standalone → "frontend://auth-callback", Expo Go → "exp://..."
       const redirectUrl = Platform.OS === 'web'
-        ? (typeof window !== 'undefined' ? window.location.origin + '/auth-callback' : `${BACKEND_URL}/auth-callback`)
+        ? window.location.origin + '/auth-callback'
         : Linking.createURL('auth-callback');
 
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
