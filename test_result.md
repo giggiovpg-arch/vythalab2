@@ -213,6 +213,47 @@ backend:
           agent: "testing"
           comment: "VERIFIED. /api/dashboard, /api/water (GET+PUT), /api/supplements, /api/runs, /api/exercise-history/{name}, /api/achievements all return 200 with expected shapes under Bearer auth. No regressions from Freemium gating."
 
+  - task: "Plate Calculator (Calculadora de Anilhas)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/plate-calculator.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            New feature - greedy plate calc with IPF colors, SVG bar visual, 5 bar types, weight quick-pills, +/- buttons.
+            Inline disc icon next to each set's weight input on workout-execution.tsx that opens calculator pre-filled.
+            100% local, free for all users.
+        - working: true
+          agent: "testing"
+          comment: |
+            PLATE CALCULATOR TESTING COMPLETE (mobile viewport 390x844). All scenarios PASS.
+
+            ✅ A) Direct route /plate-calculator (no params): Header "Calculadora de Anilhas" with X close button, "PESO DESEJADO" label, default weight=60, +/− circular buttons, all 6 quick pills (20/40/60/80/100/120) with 60 highlighted (white bg), all 5 bar options (Olímpica/Feminina/Curta/EZ-W/Sem barra), Olímpica 20kg selected by default (white bg), SVG bar visualization renders correctly with 1×20kg blue plate per side, "POR LADO" = 20 kg, "ANILHAS (CADA LADO)" lists 1×20kg blue chip.
+
+            ✅ B) Quick pills: Tap 80→weight=80 (re-renders with 1×25 red + 1×5 white per side, POR LADO=30kg). Tap 120→weight=120, POR LADO=50kg. Tap 20→weight=20, "Sem anilhas — só a barra." text appears.
+
+            ✅ C) +/− buttons increment by 2.5: 60→62.5, +3 more→70, −1→67.5.
+
+            ✅ D) Bar type selector: Feminina(15kg)@60kg → per side 22.5 (works correctly, just displays as "22.50 kg" — minor cosmetic). Sem barra(halter)@60 → per side 30kg. Olímpica@5kg → YELLOW WARNING "Peso menor que a barra (20kg)" + "Use halteres ou aumente o peso" subtitle.
+
+            ✅ E) Edge case 83kg with Olímpica (per side 31.5): YELLOW warning "Não dá com anilhas padrão. Mais próximo: 82.5 kg" displays correctly.
+
+            ✅ F) URL params: /plate-calculator?weight=100 → input shows 100, plates auto-calc for 40kg/side. /plate-calculator?weight=140&bar=female → weight=140, Feminina pre-selected, per_side=62.5 ("62.50 kg" display).
+
+            ✅ G) Inline disc icon (CRITICAL): Workouts list shows 3 seeded workouts (Peito & Tríceps, Costas & Bíceps, Pernas). Tap "Iniciar Treino" loads workout-execution. Each set row has all 5 elements verified via testIDs: reps-0-0, weight-0-0, plate-0-0 (disc-outline icon right after weight input), check-0-0. Tap plate-0-0 navigates to /plate-calculator?weight=80 with pre-filled weight=80 (matches seeded set weight). SVG renders 1×25kg red + 1×5kg white per side correctly.
+
+            ✅ H) Close button: Tap X icon top-left → returns to workout-execution preserving state (workout JSON in URL).
+
+            ✅ I) Visual quality: Black/white minimalist design, IPF plate colors correct (25=red/EF4444, 20=blue/3B82F6, 5=white, etc.), SVG bar renders properly, no layout breakage, SafeScreen avoids status/nav bar overlap.
+
+            ⚠️ MINOR (cosmetic only, not blocking): perSide.toFixed(2).replace(/\.00$/, '') strips only trailing ".00" → values like 22.5 display as "22.50 kg" and 62.5 as "62.50 kg". Function value is correct, just shows extra trailing zero on .X0 fractions. Easy fix: use a stricter formatter.
+
+            No regressions: dashboard (Olá João, level 4, volume 14245kg, water, supplements, nutrition macros) and workouts list still render perfectly. Only 1 console error: a single 401 during initial mount before token is read (auto-recovers, also seen in pre-existing baseline).
+
 frontend:
   - task: "Paywall UI + feature gates"
     implemented: true
