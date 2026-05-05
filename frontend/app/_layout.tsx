@@ -1,4 +1,4 @@
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, Redirect, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,27 +17,22 @@ interface User {
 export default function RootLayout() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
   const segments = useSegments();
+  const router = useRouter();
 
   useEffect(() => {
     checkAuth();
   }, []);
 
-  // Handle auth-based redirects
   useEffect(() => {
     if (loading) return;
-
-    const inAuthGroup = segments[0] === '(tabs)';
-
-    if (user && !inAuthGroup) {
-      // User is logged in but not in tabs, redirect to tabs
+    const inTabs = segments[0] === '(tabs)';
+    if (user && !inTabs) {
       router.replace('/(tabs)');
-    } else if (!user && inAuthGroup) {
-      // User is not logged in but in tabs, redirect to login
+    } else if (!user && inTabs) {
       router.replace('/');
     }
-  }, [user, loading, segments]);
+  }, [user, loading]);
 
   const checkAuth = async () => {
     try {

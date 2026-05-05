@@ -38,7 +38,10 @@ export default function LoginScreen() {
               // Store the persistent session_token from the backend
               await AsyncStorage.setItem('session_token', data.session_token);
               setUser(data);
-              // Navigation handled by _layout.tsx useEffect
+              // Explicitly navigate to tabs after login
+              setTimeout(() => {
+                router.replace('/(tabs)');
+              }, 100);
             }
           }
         }

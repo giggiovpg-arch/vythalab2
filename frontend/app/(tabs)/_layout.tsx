@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Platform } from 'react-native';
 
 export default function TabLayout() {
   return (
@@ -11,13 +11,14 @@ export default function TabLayout() {
         tabBarActiveTintColor: '#FFFFFF',
         tabBarInactiveTintColor: '#71717A',
         tabBarLabelStyle: styles.tabLabel,
+        tabBarItemStyle: styles.tabItem,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color }) => (
             <Ionicons name="grid-outline" size={22} color={color} />
           ),
         }}
@@ -26,7 +27,7 @@ export default function TabLayout() {
         name="workouts"
         options={{
           title: 'Treinos',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color }) => (
             <Ionicons name="barbell-outline" size={22} color={color} />
           ),
         }}
@@ -35,7 +36,7 @@ export default function TabLayout() {
         name="nutrition"
         options={{
           title: 'Nutrição',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color }) => (
             <Ionicons name="nutrition-outline" size={22} color={color} />
           ),
         }}
@@ -44,7 +45,7 @@ export default function TabLayout() {
         name="achievements"
         options={{
           title: 'Conquistas',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color }) => (
             <Ionicons name="trophy-outline" size={22} color={color} />
           ),
         }}
@@ -53,7 +54,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: 'Perfil',
-          tabBarIcon: ({ color, size }) => (
+          tabBarIcon: ({ color }) => (
             <Ionicons name="person-outline" size={22} color={color} />
           ),
         }}
@@ -67,12 +68,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     borderTopColor: '#27272A',
     borderTopWidth: 1,
-    paddingTop: 8,
-    paddingBottom: 8,
-    height: 70,
+    paddingTop: 4,
+    minHeight: Platform.OS === 'ios' ? 88 : 64,
+    elevation: 0,
   },
   tabLabel: {
     fontSize: 10,
     fontWeight: '600',
+    paddingBottom: Platform.OS === 'ios' ? 0 : 8,
+  },
+  tabItem: {
+    paddingVertical: 4,
   },
 });
