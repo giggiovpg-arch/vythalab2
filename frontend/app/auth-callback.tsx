@@ -1,4 +1,5 @@
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import SafeScreen from '../components/SafeScreen';
 import { useEffect, useRef } from 'react';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useAuth } from '../context/AuthContext';

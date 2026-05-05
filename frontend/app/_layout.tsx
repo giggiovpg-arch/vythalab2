@@ -3,7 +3,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -62,19 +61,16 @@ export default function RootLayout() {
 
   if (loading) {
     return (
-      <SafeAreaProvider>
-        <View style={styles.loading}>
-          <ActivityIndicator size="large" color="#FFFFFF" />
-          <StatusBar style="light" />
-        </View>
-      </SafeAreaProvider>
+      <View style={styles.loading}>
+        <ActivityIndicator size="large" color="#FFFFFF" />
+        <StatusBar style="light" />
+      </View>
     );
   }
 
   return (
-    <SafeAreaProvider>
-      <AuthContext.Provider value={{ user, setUser, loading, logout }}>
-        <StatusBar style="light" />
+    <AuthContext.Provider value={{ user, setUser, loading, logout }}>
+      <StatusBar style="light" translucent={false} backgroundColor="#000000" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(tabs)" />
@@ -85,8 +81,7 @@ export default function RootLayout() {
           <Stack.Screen name="profile-settings" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
-      </AuthContext.Provider>
-    </SafeAreaProvider>
+    </AuthContext.Provider>
   );
 }
 

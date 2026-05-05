@@ -1,10 +1,11 @@
 import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, TextInput, Alert } from 'react-native';
+import SafeScreen from '../../components/SafeScreen';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -61,7 +62,7 @@ export default function DashboardScreen() {
   const xpProgress = data ? Math.min(data.xp / data.xp_to_next_level, 1) : 0;
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <SafeScreen>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         {/* Header */}
         <View style={styles.header}>
@@ -134,7 +135,7 @@ export default function DashboardScreen() {
 
       {/* Measurement Modal */}
       <Modal visible={showMeasurement} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeScreen includeBottom>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowMeasurement(false)}><Ionicons name="close" size={24} color="#FFF" /></TouchableOpacity>
             <Text style={styles.modalTitle}>Registrar Medidas</Text>
@@ -148,9 +149,9 @@ export default function DashboardScreen() {
             <Text style={styles.inputLabel}>Massa Muscular (kg)</Text>
             <TextInput testID="muscle-input" style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
           </View>
-        </SafeAreaView>
+        </SafeScreen>
       </Modal>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 

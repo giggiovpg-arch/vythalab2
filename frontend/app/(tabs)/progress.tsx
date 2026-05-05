@@ -1,8 +1,9 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, Dimensions } from 'react-native';
+import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
 import Svg, { Polyline, Rect, Text as SvgText, Line } from 'react-native-svg';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -115,7 +116,7 @@ export default function ProgressScreen() {
   const muscleData: DataPoint[] = measurementData.filter(d => d.muscle_mass).map(d => ({ date: d.date, value: d.muscle_mass }));
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeScreen>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         <Text style={styles.title}>Progresso</Text>
 
@@ -162,7 +163,7 @@ export default function ProgressScreen() {
           <MiniChart data={paceData} label="Corrida - Pace (min/km)" color="#FFFFFF" />
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 

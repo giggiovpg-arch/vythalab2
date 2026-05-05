@@ -1,9 +1,10 @@
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
+import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
 import * as Location from 'expo-location';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -195,7 +196,7 @@ export default function RunTrackerScreen() {
     : '--:--';
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeScreen>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity testID="run-back-btn" onPress={() => router.back()}>
@@ -261,7 +262,7 @@ export default function RunTrackerScreen() {
           <Text style={styles.permissionText}>Permissão de localização necessária</Text>
         </View>
       )}
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 

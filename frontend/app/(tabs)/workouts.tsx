@@ -1,9 +1,10 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
+import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -158,7 +159,7 @@ export default function WorkoutsScreen() {
   const equipmentOptions = ['dumbbells', 'barbell', 'machines', 'bodyweight', 'cables', 'kettlebell'];
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeScreen>
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
@@ -211,7 +212,7 @@ export default function WorkoutsScreen() {
 
       {/* Create Workout Modal */}
       <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeScreen includeBottom>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => { setShowCreate(false); setSelectedMuscle(null); }}>
@@ -300,12 +301,12 @@ export default function WorkoutsScreen() {
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </SafeScreen>
       </Modal>
 
       {/* AI Generation Modal */}
       <Modal visible={showAI} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeScreen includeBottom>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setShowAI(false)}>
@@ -342,9 +343,9 @@ export default function WorkoutsScreen() {
               <Text style={styles.generateBtnText}>{aiLoading ? 'Gerando...' : 'Gerar Treino'}</Text>
             </TouchableOpacity>
           </ScrollView>
-        </SafeAreaView>
+        </SafeScreen>
       </Modal>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 

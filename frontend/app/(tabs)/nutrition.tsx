@@ -1,8 +1,9 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
+import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -149,7 +150,7 @@ export default function NutritionScreen() {
   const fatPercent = daily ? Math.min((daily.totals.fat / daily.goals.fat) * 100, 100) : 0;
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
+    <SafeScreen>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         <View style={styles.header}>
           <Text style={styles.title}>Nutrição</Text>
@@ -221,7 +222,7 @@ export default function NutritionScreen() {
 
       {/* Add Meal Modal */}
       <Modal visible={showAddMeal} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeScreen includeBottom>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setShowAddMeal(false)}>
@@ -265,12 +266,12 @@ export default function NutritionScreen() {
               </TouchableOpacity>
             </View>
           </ScrollView>
-        </SafeAreaView>
+        </SafeScreen>
       </Modal>
 
       {/* AI Recipe Modal */}
       <Modal visible={showAIRecipe} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={styles.modalContainer}>
+        <SafeScreen includeBottom>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => { setShowAIRecipe(false); setGeneratedRecipe(null); }}>
@@ -312,9 +313,9 @@ export default function NutritionScreen() {
               </View>
             )}
           </ScrollView>
-        </SafeAreaView>
+        </SafeScreen>
       </Modal>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 

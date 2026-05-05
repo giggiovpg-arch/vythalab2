@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, Dimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import SafeScreen from '../components/SafeScreen';
+
 import { useState, useEffect } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -60,7 +61,7 @@ export default function ExerciseHistoryScreen() {
     : '';
 
   return (
-    <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+    <SafeScreen includeBottom>
       <View style={styles.header}>
         <TouchableOpacity testID="history-back-btn" onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={24} color="#FFF" />
@@ -144,7 +145,7 @@ export default function ExerciseHistoryScreen() {
           </View>
         ))}
       </ScrollView>
-    </SafeAreaView>
+    </SafeScreen>
   );
 }
 
