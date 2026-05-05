@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,10 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime
-
+import httpx
+from datetime import datetime, timezone, timedelta
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -19,40 +19,560 @@ mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Create the main app without a prefix
+# Create the main app
 app = FastAPI()
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+# ===== MODELS =====
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class UserOut(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: Optional[str] = None
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class WorkoutExercise(BaseModel):
+    exercise_id: str = Field(default_factory=lambda: str(uuid.uuid4())[:8])
+    name: str
+    sets: int = 3
+    reps: int = 12
+    weight: float = 0
+    rest_seconds: int = 60
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
+class WorkoutCreate(BaseModel):
+    name: str
+    exercises: List[WorkoutExercise]
+    day_of_week: Optional[str] = None
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+class WorkoutOut(BaseModel):
+    workout_id: str
+    user_id: str
+    name: str
+    exercises: List[Dict[str, Any]]
+    day_of_week: Optional[str] = None
+    created_at: str
 
-# Include the router in the main app
+class WorkoutSessionSet(BaseModel):
+    set_number: int
+    reps: int
+    weight: float
+    completed: bool = False
+
+class WorkoutSessionExercise(BaseModel):
+    exercise_name: str
+    sets: List[WorkoutSessionSet]
+
+class WorkoutSessionCreate(BaseModel):
+    workout_id: str
+    workout_name: str
+    exercises: List[WorkoutSessionExercise]
+    total_volume: float = 0
+    duration_minutes: int = 0
+
+class MealItem(BaseModel):
+    name: str
+    calories: float = 0
+    protein: float = 0
+    carbs: float = 0
+    fat: float = 0
+
+class MealCreate(BaseModel):
+    meal_type: str  # breakfast, lunch, dinner, snack
+    items: List[MealItem]
+    date: Optional[str] = None  # YYYY-MM-DD
+
+class NutritionGoals(BaseModel):
+    calories: float = 2000
+    protein: float = 150
+    carbs: float = 250
+    fat: float = 70
+
+class AIWorkoutRequest(BaseModel):
+    goal: str  # hypertrophy, weight_loss, strength
+    equipment: List[str]  # dumbbells, barbell, machines, bodyweight
+    duration_minutes: int = 45
+    experience_level: str = "intermediate"
+
+class AIRecipeRequest(BaseModel):
+    ingredients: List[str]
+    target_calories: Optional[float] = None
+    target_protein: Optional[float] = None
+    dietary_preferences: Optional[str] = None
+
+# ===== AUTH HELPERS =====
+
+async def get_current_user(request: Request) -> dict:
+    session_token = request.cookies.get("session_token")
+    if not session_token:
+        auth_header = request.headers.get("Authorization")
+        if auth_header and auth_header.startswith("Bearer "):
+            session_token = auth_header[7:]
+    if not session_token:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    session = await db.user_sessions.find_one({"session_token": session_token}, {"_id": 0})
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid session")
+    expires_at = session["expires_at"]
+    if isinstance(expires_at, str):
+        expires_at = datetime.fromisoformat(expires_at)
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Session expired")
+    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+# ===== AUTH ROUTES =====
+
+@api_router.post("/auth/session")
+async def exchange_session(request: Request, response: Response):
+    body = await request.json()
+    session_id = body.get("session_id")
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id required")
+    async with httpx.AsyncClient() as http_client:
+        resp = await http_client.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers={"X-Session-ID": session_id}
+        )
+    if resp.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid session_id")
+    data = resp.json()
+    email = data["email"]
+    name = data["name"]
+    picture = data.get("picture", "")
+    session_token = data["session_token"]
+    existing_user = await db.users.find_one({"email": email}, {"_id": 0})
+    if existing_user:
+        user_id = existing_user["user_id"]
+        await db.users.update_one({"email": email}, {"$set": {"name": name, "picture": picture}})
+    else:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        await db.users.insert_one({
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "nutrition_goals": {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70},
+            "streak": 0,
+            "level": 1,
+            "xp": 0,
+            "achievements": []
+        })
+    await db.user_sessions.insert_one({
+        "user_id": user_id,
+        "session_token": session_token,
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+        "created_at": datetime.now(timezone.utc)
+    })
+    response.set_cookie(
+        key="session_token", value=session_token,
+        path="/", httponly=True, secure=True, samesite="none",
+        max_age=7*24*60*60
+    )
+    return {"user_id": user_id, "email": email, "name": name, "picture": picture}
+
+@api_router.get("/auth/me")
+async def get_me(request: Request):
+    user = await get_current_user(request)
+    return UserOut(**user)
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response):
+    session_token = request.cookies.get("session_token")
+    if session_token:
+        await db.user_sessions.delete_one({"session_token": session_token})
+    response.delete_cookie(key="session_token", path="/")
+    return {"message": "Logged out"}
+
+# ===== WORKOUT ROUTES =====
+
+@api_router.get("/workouts")
+async def get_workouts(request: Request):
+    user = await get_current_user(request)
+    workouts = await db.workouts.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    return workouts
+
+@api_router.post("/workouts")
+async def create_workout(data: WorkoutCreate, request: Request):
+    user = await get_current_user(request)
+    workout = {
+        "workout_id": f"wk_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "name": data.name,
+        "exercises": [e.dict() for e in data.exercises],
+        "day_of_week": data.day_of_week,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.workouts.insert_one(workout)
+    workout.pop("_id", None)
+    return workout
+
+@api_router.delete("/workouts/{workout_id}")
+async def delete_workout(workout_id: str, request: Request):
+    user = await get_current_user(request)
+    result = await db.workouts.delete_one({"workout_id": workout_id, "user_id": user["user_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Workout not found")
+    return {"message": "Deleted"}
+
+@api_router.post("/workout-sessions")
+async def create_workout_session(data: WorkoutSessionCreate, request: Request):
+    user = await get_current_user(request)
+    session = {
+        "session_id": f"ws_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "workout_id": data.workout_id,
+        "workout_name": data.workout_name,
+        "exercises": [e.dict() for e in data.exercises],
+        "total_volume": data.total_volume,
+        "duration_minutes": data.duration_minutes,
+        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.workout_sessions.insert_one(session)
+    session.pop("_id", None)
+    # Check for PRs
+    for ex in data.exercises:
+        max_weight = max((s.weight for s in ex.sets if s.completed), default=0)
+        if max_weight > 0:
+            existing_pr = await db.personal_records.find_one(
+                {"user_id": user["user_id"], "exercise_name": ex.exercise_name}, {"_id": 0}
+            )
+            if not existing_pr or max_weight > existing_pr.get("weight", 0):
+                await db.personal_records.update_one(
+                    {"user_id": user["user_id"], "exercise_name": ex.exercise_name},
+                    {"$set": {"weight": max_weight, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}},
+                    upsert=True
+                )
+    # Update streak and XP
+    await update_streak_and_xp(user["user_id"])
+    return session
+
+@api_router.get("/workout-sessions")
+async def get_workout_sessions(request: Request, limit: int = 20):
+    user = await get_current_user(request)
+    sessions = await db.workout_sessions.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", -1).to_list(limit)
+    return sessions
+
+@api_router.get("/personal-records")
+async def get_personal_records(request: Request):
+    user = await get_current_user(request)
+    prs = await db.personal_records.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(100)
+    return prs
+
+# ===== NUTRITION ROUTES =====
+
+@api_router.post("/meals")
+async def create_meal(data: MealCreate, request: Request):
+    user = await get_current_user(request)
+    date = data.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    meal = {
+        "meal_id": f"ml_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "meal_type": data.meal_type,
+        "items": [item.dict() for item in data.items],
+        "date": date,
+        "total_calories": sum(i.calories for i in data.items),
+        "total_protein": sum(i.protein for i in data.items),
+        "total_carbs": sum(i.carbs for i in data.items),
+        "total_fat": sum(i.fat for i in data.items),
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.meals.insert_one(meal)
+    meal.pop("_id", None)
+    return meal
+
+@api_router.get("/meals")
+async def get_meals(request: Request, date: Optional[str] = None):
+    user = await get_current_user(request)
+    query = {"user_id": user["user_id"]}
+    if date:
+        query["date"] = date
+    meals = await db.meals.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return meals
+
+@api_router.delete("/meals/{meal_id}")
+async def delete_meal(meal_id: str, request: Request):
+    user = await get_current_user(request)
+    result = await db.meals.delete_one({"meal_id": meal_id, "user_id": user["user_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Meal not found")
+    return {"message": "Deleted"}
+
+@api_router.get("/nutrition/daily")
+async def get_daily_nutrition(request: Request, date: Optional[str] = None):
+    user = await get_current_user(request)
+    date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    meals = await db.meals.find({"user_id": user["user_id"], "date": date}, {"_id": 0}).to_list(100)
+    totals = {"calories": 0, "protein": 0, "carbs": 0, "fat": 0}
+    for m in meals:
+        totals["calories"] += m.get("total_calories", 0)
+        totals["protein"] += m.get("total_protein", 0)
+        totals["carbs"] += m.get("total_carbs", 0)
+        totals["fat"] += m.get("total_fat", 0)
+    user_goals = user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
+    return {"date": date, "totals": totals, "goals": user_goals, "meals": meals}
+
+@api_router.put("/nutrition/goals")
+async def update_nutrition_goals(goals: NutritionGoals, request: Request):
+    user = await get_current_user(request)
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"nutrition_goals": goals.dict()}}
+    )
+    return goals.dict()
+
+# ===== DASHBOARD ROUTES =====
+
+@api_router.get("/dashboard")
+async def get_dashboard(request: Request):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+    # Weekly workout sessions
+    sessions_this_week = await db.workout_sessions.find(
+        {"user_id": user_id, "date": {"$gte": week_ago}}, {"_id": 0}
+    ).to_list(50)
+    total_volume_week = sum(s.get("total_volume", 0) for s in sessions_this_week)
+    workouts_this_week = len(sessions_this_week)
+    # Today's nutrition
+    today_meals = await db.meals.find({"user_id": user_id, "date": today}, {"_id": 0}).to_list(50)
+    today_calories = sum(m.get("total_calories", 0) for m in today_meals)
+    today_protein = sum(m.get("total_protein", 0) for m in today_meals)
+    # Streak and level
+    streak = user.get("streak", 0)
+    level = user.get("level", 1)
+    xp = user.get("xp", 0)
+    level_names = ["Novato", "Iniciante", "Regular", "Intermediário", "Avançado", "Elite", "Mestre", "Lendário", "Imortal", "Divino"]
+    level_name = level_names[min(level - 1, len(level_names) - 1)]
+    return {
+        "workouts_this_week": workouts_this_week,
+        "total_volume_week": total_volume_week,
+        "today_calories": today_calories,
+        "today_protein": today_protein,
+        "streak": streak,
+        "level": level,
+        "level_name": level_name,
+        "xp": xp,
+        "xp_to_next_level": level * 500,
+        "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
+    }
+
+# ===== ACHIEVEMENTS ROUTES =====
+
+ACHIEVEMENTS_LIST = [
+    {"id": "first_workout", "name": "Primeiro Treino", "description": "Complete seu primeiro treino", "xp": 50},
+    {"id": "streak_3", "name": "3 Dias Seguidos", "description": "Mantenha um streak de 3 dias", "xp": 100},
+    {"id": "streak_7", "name": "Semana Perfeita", "description": "7 dias seguidos treinando", "xp": 200},
+    {"id": "streak_30", "name": "Mês de Ferro", "description": "30 dias seguidos treinando", "xp": 500},
+    {"id": "volume_1000", "name": "Tonelada", "description": "Levante 1000kg em um treino", "xp": 150},
+    {"id": "volume_5000", "name": "5 Toneladas", "description": "Levante 5000kg em um treino", "xp": 300},
+    {"id": "pr_first", "name": "Recorde!", "description": "Quebre seu primeiro PR", "xp": 100},
+    {"id": "pr_10", "name": "Colecionador de PRs", "description": "Tenha 10 recordes pessoais", "xp": 250},
+    {"id": "meals_logged_10", "name": "Disciplina Nutricional", "description": "Registre 10 refeições", "xp": 100},
+    {"id": "meals_logged_50", "name": "Chef Fitness", "description": "Registre 50 refeições", "xp": 250},
+    {"id": "workouts_10", "name": "Consistência", "description": "Complete 10 treinos", "xp": 200},
+    {"id": "workouts_50", "name": "Dedicação Total", "description": "Complete 50 treinos", "xp": 500},
+    {"id": "ai_workout", "name": "Treinador Digital", "description": "Gere um treino com IA", "xp": 50},
+    {"id": "ai_recipe", "name": "Chef Digital", "description": "Gere uma receita com IA", "xp": 50},
+    {"id": "early_bird", "name": "Madrugador", "description": "Treine antes das 7h", "xp": 100},
+]
+
+@api_router.get("/achievements")
+async def get_achievements(request: Request):
+    user = await get_current_user(request)
+    user_achievements = user.get("achievements", [])
+    result = []
+    for ach in ACHIEVEMENTS_LIST:
+        unlocked = ach["id"] in user_achievements
+        result.append({**ach, "unlocked": unlocked})
+    return result
+
+async def update_streak_and_xp(user_id: str):
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        return
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
+    last_activity = user.get("last_activity_date", "")
+    if last_activity == today:
+        return
+    if last_activity == yesterday:
+        new_streak = user.get("streak", 0) + 1
+    else:
+        new_streak = 1
+    xp = user.get("xp", 0) + 25
+    level = max(1, xp // 500 + 1)
+    # Check streak achievements
+    new_achievements = list(user.get("achievements", []))
+    total_sessions = await db.workout_sessions.count_documents({"user_id": user_id})
+    total_meals = await db.meals.count_documents({"user_id": user_id})
+    total_prs = await db.personal_records.count_documents({"user_id": user_id})
+    if total_sessions >= 1 and "first_workout" not in new_achievements:
+        new_achievements.append("first_workout")
+        xp += 50
+    if new_streak >= 3 and "streak_3" not in new_achievements:
+        new_achievements.append("streak_3")
+        xp += 100
+    if new_streak >= 7 and "streak_7" not in new_achievements:
+        new_achievements.append("streak_7")
+        xp += 200
+    if new_streak >= 30 and "streak_30" not in new_achievements:
+        new_achievements.append("streak_30")
+        xp += 500
+    if total_sessions >= 10 and "workouts_10" not in new_achievements:
+        new_achievements.append("workouts_10")
+        xp += 200
+    if total_sessions >= 50 and "workouts_50" not in new_achievements:
+        new_achievements.append("workouts_50")
+        xp += 500
+    if total_meals >= 10 and "meals_logged_10" not in new_achievements:
+        new_achievements.append("meals_logged_10")
+        xp += 100
+    if total_meals >= 50 and "meals_logged_50" not in new_achievements:
+        new_achievements.append("meals_logged_50")
+        xp += 250
+    if total_prs >= 1 and "pr_first" not in new_achievements:
+        new_achievements.append("pr_first")
+        xp += 100
+    if total_prs >= 10 and "pr_10" not in new_achievements:
+        new_achievements.append("pr_10")
+        xp += 250
+    level = max(1, xp // 500 + 1)
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {
+            "streak": new_streak,
+            "xp": xp,
+            "level": level,
+            "achievements": new_achievements,
+            "last_activity_date": today
+        }}
+    )
+
+# ===== AI ROUTES =====
+
+@api_router.post("/ai/generate-workout")
+async def generate_workout(data: AIWorkoutRequest, request: Request):
+    user = await get_current_user(request)
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"workout_gen_{uuid.uuid4().hex[:8]}",
+        system_message="You are a professional fitness trainer. Generate workout plans in JSON format. Always respond with valid JSON only, no markdown."
+    ).with_model("openai", "gpt-5.2")
+    prompt = f"""Generate a workout plan with the following requirements:
+- Goal: {data.goal}
+- Available equipment: {', '.join(data.equipment)}
+- Duration: {data.duration_minutes} minutes
+- Experience level: {data.experience_level}
+
+Respond with ONLY valid JSON in this exact format:
+{{"name": "Workout Name", "exercises": [{{"name": "Exercise Name", "sets": 3, "reps": 12, "weight": 0, "rest_seconds": 60}}]}}"""
+    try:
+        response = await chat.send_message(UserMessage(text=prompt))
+        import json
+        # Try to parse the response
+        clean = response.strip()
+        if clean.startswith("```"):
+            clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
+        workout_data = json.loads(clean)
+        # Add achievement
+        achievements = user.get("achievements", [])
+        if "ai_workout" not in achievements:
+            achievements.append("ai_workout")
+            await db.users.update_one(
+                {"user_id": user["user_id"]},
+                {"$set": {"achievements": achievements}, "$inc": {"xp": 50}}
+            )
+        return workout_data
+    except Exception as e:
+        logger.error(f"AI workout generation error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate workout")
+
+@api_router.post("/ai/generate-recipe")
+async def generate_recipe(data: AIRecipeRequest, request: Request):
+    user = await get_current_user(request)
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"recipe_gen_{uuid.uuid4().hex[:8]}",
+        system_message="You are a professional nutritionist. Generate fitness recipes in JSON format. Always respond with valid JSON only, no markdown."
+    ).with_model("openai", "gpt-5.2")
+    constraints = []
+    if data.target_calories:
+        constraints.append(f"Target calories: ~{data.target_calories}kcal")
+    if data.target_protein:
+        constraints.append(f"Target protein: ~{data.target_protein}g")
+    if data.dietary_preferences:
+        constraints.append(f"Dietary: {data.dietary_preferences}")
+    prompt = f"""Generate a fitness recipe using these ingredients: {', '.join(data.ingredients)}
+{chr(10).join(constraints)}
+
+Respond with ONLY valid JSON in this exact format:
+{{"name": "Recipe Name", "ingredients": [{{"name": "ingredient", "amount": "100g"}}], "instructions": ["Step 1", "Step 2"], "nutrition": {{"calories": 400, "protein": 30, "carbs": 40, "fat": 15}}, "prep_time": "15 min"}}"""
+    try:
+        response = await chat.send_message(UserMessage(text=prompt))
+        import json
+        clean = response.strip()
+        if clean.startswith("```"):
+            clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
+        recipe_data = json.loads(clean)
+        # Add achievement
+        achievements = user.get("achievements", [])
+        if "ai_recipe" not in achievements:
+            achievements.append("ai_recipe")
+            await db.users.update_one(
+                {"user_id": user["user_id"]},
+                {"$set": {"achievements": achievements}, "$inc": {"xp": 50}}
+            )
+        return recipe_data
+    except Exception as e:
+        logger.error(f"AI recipe generation error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to generate recipe")
+
+# ===== USER PROFILE =====
+
+@api_router.get("/profile")
+async def get_profile(request: Request):
+    user = await get_current_user(request)
+    total_sessions = await db.workout_sessions.count_documents({"user_id": user["user_id"]})
+    total_prs = await db.personal_records.count_documents({"user_id": user["user_id"]})
+    return {
+        "user_id": user["user_id"],
+        "email": user.get("email", ""),
+        "name": user.get("name", ""),
+        "picture": user.get("picture", ""),
+        "streak": user.get("streak", 0),
+        "level": user.get("level", 1),
+        "xp": user.get("xp", 0),
+        "total_workouts": total_sessions,
+        "total_prs": total_prs,
+        "achievements_count": len(user.get("achievements", [])),
+        "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
+    }
+
+# Include the router
 app.include_router(api_router)
 
 app.add_middleware(
@@ -62,13 +582,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
