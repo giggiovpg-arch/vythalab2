@@ -165,7 +165,7 @@ export default function ProfileScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.subTitle, user?.is_pro && { color: '#000000' }]}>
-              {user?.is_pro ? 'FitPulse Pro Ativo' : 'Faça upgrade para Pro'}
+              {user?.is_pro ? 'FitKeep Pro Ativo' : 'Faça upgrade para Pro'}
             </Text>
             <Text style={[styles.subSub, user?.is_pro && { color: '#52525B' }]}>
               {user?.is_pro

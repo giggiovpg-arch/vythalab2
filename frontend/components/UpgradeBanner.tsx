@@ -5,8 +5,8 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../context/AuthContext';
 
-const FIRST_OPEN_KEY = 'fitpulse_first_open_date';
-const DISMISSED_KEY = 'fitpulse_upgrade_banner_dismissed';
+const FIRST_OPEN_KEY = 'fitkeep_first_open_date';
+const DISMISSED_KEY = 'fitkeep_upgrade_banner_dismissed';
 
 export default function UpgradeBanner() {
   const router = useRouter();

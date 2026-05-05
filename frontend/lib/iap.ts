@@ -23,8 +23,8 @@ export interface IAPPurchaseResult {
 }
 
 export const PRODUCT_IDS = {
-  monthly: 'fitpulse_pro_monthly',
-  yearly: 'fitpulse_pro_yearly',
+  monthly: 'fitkeep_pro_monthly',
+  yearly: 'fitkeep_pro_yearly',
 } as const;
 
 export async function purchaseSubscription(productId: string): Promise<IAPPurchaseResult> {

@@ -61,7 +61,7 @@ export default function LoginScreen() {
           <View style={styles.logoContainer}>
             <Ionicons name="fitness" size={48} color="#FFFFFF" />
           </View>
-          <Text style={styles.title}>FitPulse</Text>
+          <Text style={styles.title}>FitKeep</Text>
           <Text style={styles.subtitle}>Seu Personal Trainer no Bolso</Text>
         </View>
 

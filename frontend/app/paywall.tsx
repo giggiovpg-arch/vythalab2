@@ -141,7 +141,7 @@ export default function PaywallScreen() {
         <View style={styles.heroIcon}>
           <Ionicons name="flash" size={44} color="#000000" />
         </View>
-        <Text style={styles.title}>FitPulse Pro</Text>
+        <Text style={styles.title}>FitKeep Pro</Text>
         <Text style={styles.subtitle}>Desbloqueie todo o potencial do seu treino</Text>
 
         <View style={styles.benefits}>

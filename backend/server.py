@@ -666,7 +666,7 @@ async def increment_ai_usage(user_id: str):
 
 class IAPValidate(BaseModel):
     purchase_token: str
-    product_id: str  # e.g. fitpulse_pro_monthly / fitpulse_pro_yearly
+    product_id: str  # e.g. fitkeep_pro_monthly / fitkeep_pro_yearly
     transaction_id: Optional[str] = None
     platform: str = "android"  # android | ios
 
@@ -677,16 +677,16 @@ async def get_subscription_plans():
     return {
         "plans": [
             {
-                "product_id": "fitpulse_pro_monthly",
-                "title": "FitPulse Pro Mensal",
+                "product_id": "fitkeep_pro_monthly",
+                "title": "FitKeep Pro Mensal",
                 "price_text": "R$ 9,90",
                 "period": "month",
                 "billing_period_days": 30,
                 "description": "Cobrado mensalmente. Cancele quando quiser."
             },
             {
-                "product_id": "fitpulse_pro_yearly",
-                "title": "FitPulse Pro Anual",
+                "product_id": "fitkeep_pro_yearly",
+                "title": "FitKeep Pro Anual",
                 "price_text": "R$ 99,90",
                 "period": "year",
                 "billing_period_days": 365,
@@ -706,9 +706,9 @@ async def validate_iap_purchase(data: IAPValidate, request: Request):
     user = await get_current_user(request)
     # Determine expiry based on product
     days = 30
-    if data.product_id == "fitpulse_pro_yearly":
+    if data.product_id == "fitkeep_pro_yearly":
         days = 365
-    elif data.product_id == "fitpulse_pro_monthly":
+    elif data.product_id == "fitkeep_pro_monthly":
         days = 30
     new_expiry = datetime.now(timezone.utc) + timedelta(days=days)
     # Persist purchase record
