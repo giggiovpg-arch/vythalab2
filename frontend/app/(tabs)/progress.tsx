@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 
 import Svg, { Polyline, Rect, Text as SvgText, Line } from 'react-native-svg';
+import MuscleHeatmap from '../../components/MuscleHeatmap';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const CHART_WIDTH = Dimensions.get('window').width - 72;
@@ -150,6 +151,9 @@ export default function ProgressScreen() {
       </View>
     }>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
+
+        {/* Muscle Heatmap (always at top — most engaging visual) */}
+        <MuscleHeatmap />
 
         {/* Body Measurements */}
         <View style={styles.chartCard}>

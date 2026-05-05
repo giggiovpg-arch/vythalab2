@@ -778,6 +778,133 @@ async def cancel_subscription_dev(request: Request):
     )
     return {"is_pro": False, "message": "Pro desativado (modo dev)"}
 
+# ===== MUSCLE HEATMAP =====
+
+EXERCISE_MUSCLE_MAP = [
+    # most-specific first
+    (["supino reto"], {"chest": 1.0, "triceps": 0.4, "shoulders": 0.3}),
+    (["supino inclinado"], {"chest": 0.9, "shoulders": 0.5, "triceps": 0.4}),
+    (["supino declinado"], {"chest": 0.9, "triceps": 0.4}),
+    (["supino"], {"chest": 1.0, "triceps": 0.4, "shoulders": 0.3}),
+    (["crucifixo"], {"chest": 1.0, "shoulders": 0.2}),
+    (["peck deck", "voador"], {"chest": 1.0}),
+    (["flexao", "flexão", "push up"], {"chest": 0.9, "triceps": 0.6, "shoulders": 0.4, "abs": 0.3}),
+    (["levantamento terra", "deadlift"], {"back": 0.9, "glutes": 0.9, "hamstrings": 0.8, "quads": 0.4, "forearms": 0.4}),
+    (["puxada frontal", "pulldown"], {"back": 1.0, "biceps": 0.5}),
+    (["puxada"], {"back": 1.0, "biceps": 0.5}),
+    (["remada"], {"back": 1.0, "biceps": 0.5, "forearms": 0.3}),
+    (["barra fixa", "pull up"], {"back": 1.0, "biceps": 0.6}),
+    (["pullover"], {"back": 0.8, "chest": 0.4}),
+    (["desenvolvimento", "shoulder press", "arnold press"], {"shoulders": 1.0, "triceps": 0.5}),
+    (["elevação lateral", "elevacao lateral"], {"shoulders": 1.0}),
+    (["elevação frontal", "elevacao frontal"], {"shoulders": 1.0}),
+    (["elevação posterior", "elevacao posterior", "pec deck reverso"], {"shoulders": 1.0, "back": 0.4}),
+    (["encolhimento", "shrug"], {"shoulders": 0.4, "back": 0.7}),
+    (["rosca direta"], {"biceps": 1.0, "forearms": 0.4}),
+    (["rosca alternada"], {"biceps": 1.0, "forearms": 0.4}),
+    (["rosca martelo", "hammer"], {"biceps": 0.8, "forearms": 0.7}),
+    (["rosca scott"], {"biceps": 1.0}),
+    (["rosca"], {"biceps": 1.0, "forearms": 0.3}),
+    (["triceps testa", "tríceps testa"], {"triceps": 1.0}),
+    (["triceps pulley", "tríceps pulley", "pulley triceps"], {"triceps": 1.0}),
+    (["triceps francês", "triceps frances", "tríceps francês"], {"triceps": 1.0}),
+    (["mergulho", "dip"], {"triceps": 0.9, "chest": 0.5, "shoulders": 0.3}),
+    (["triceps", "tríceps"], {"triceps": 1.0}),
+    (["agachamento"], {"quads": 1.0, "glutes": 0.7, "hamstrings": 0.4, "abs": 0.3}),
+    (["leg press"], {"quads": 1.0, "glutes": 0.6, "hamstrings": 0.3}),
+    (["cadeira extensora", "extensora"], {"quads": 1.0}),
+    (["cadeira flexora", "mesa flexora", "flexora"], {"hamstrings": 1.0}),
+    (["stiff"], {"hamstrings": 1.0, "glutes": 0.6, "back": 0.4}),
+    (["hip thrust"], {"glutes": 1.0, "hamstrings": 0.5}),
+    (["avanço", "lunge", "búlgaro", "bulgaro"], {"quads": 0.9, "glutes": 0.8, "hamstrings": 0.5}),
+    (["glúteo", "gluteo", "kickback"], {"glutes": 1.0}),
+    (["panturrilha", "gemeo", "gêmeo", "calf"], {"calves": 1.0}),
+    (["prancha", "plank"], {"abs": 1.0, "obliques": 0.4}),
+    (["abdominal", "crunch", "abs"], {"abs": 1.0}),
+    (["oblique", "lateral"], {"obliques": 1.0}),
+    (["punho", "antebraço", "antebraco"], {"forearms": 1.0}),
+]
+
+ALL_MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "forearms", "abs", "obliques", "glutes", "quads", "hamstrings", "calves"]
+
+def lookup_muscles(name: str) -> dict:
+    n = (name or "").lower()
+    for keywords, muscles in EXERCISE_MUSCLE_MAP:
+        if any(k in n for k in keywords):
+            return muscles
+    return {}
+
+@api_router.get("/progress/muscle-heatmap")
+async def muscle_heatmap(request: Request, days: int = 7):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    if not user.get("is_pro", False):
+        days = min(days, 7)
+    start_date = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
+    end_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # Aggregate across workout sessions in window
+    sessions = await db.workout_sessions.find(
+        {"user_id": user_id, "date": {"$gte": start_date}}, {"_id": 0}
+    ).to_list(500)
+
+    sets_per_muscle: dict[str, float] = {m: 0.0 for m in ALL_MUSCLES}
+    volume_per_muscle: dict[str, float] = {m: 0.0 for m in ALL_MUSCLES}
+
+    for sess in sessions:
+        # Try to use session.exercises (real data) first, fall back to workout template
+        exercises = sess.get("exercises") or []
+        if not exercises and sess.get("workout_id"):
+            wk = await db.workouts.find_one(
+                {"workout_id": sess["workout_id"]}, {"_id": 0}
+            )
+            if wk:
+                exercises = [
+                    {
+                        "exercise_name": ex.get("name"),
+                        "sets": [{"reps": ex.get("reps", 0), "weight": ex.get("weight", 0), "completed": True}] * ex.get("sets", 0),
+                    }
+                    for ex in wk.get("exercises", [])
+                ]
+        for ex in exercises:
+            ex_name = ex.get("exercise_name") or ex.get("name") or ""
+            muscles = lookup_muscles(ex_name)
+            if not muscles:
+                continue
+            sets_arr = ex.get("sets") or []
+            completed_sets = [s for s in sets_arr if s.get("completed", True)]
+            n_sets = len(completed_sets) if completed_sets else 0
+            vol = sum(
+                (s.get("reps", 0) or 0) * (s.get("weight", 0) or 0)
+                for s in completed_sets
+            )
+            for m, w in muscles.items():
+                if m in sets_per_muscle:
+                    sets_per_muscle[m] += n_sets * w
+                    volume_per_muscle[m] += vol * w
+
+    # Normalize 0..1 by max sets
+    max_sets = max(sets_per_muscle.values()) if sets_per_muscle else 0
+    intensity = {m: (s / max_sets if max_sets > 0 else 0.0) for m, s in sets_per_muscle.items()}
+
+    # Most/least trained
+    items = sorted(sets_per_muscle.items(), key=lambda kv: kv[1], reverse=True)
+    trained = [m for m, v in items if v > 0]
+    most_trained = trained[0] if trained else None
+    least_trained = trained[-1] if len(trained) > 1 else None
+
+    return {
+        "days": days,
+        "start_date": start_date,
+        "end_date": end_date,
+        "intensity": intensity,
+        "total_sets": {m: round(v, 1) for m, v in sets_per_muscle.items()},
+        "total_volume_kg": {m: round(v, 1) for m, v in volume_per_muscle.items()},
+        "most_trained": most_trained,
+        "least_trained": least_trained,
+    }
+
+
 # ===== WATER INTAKE ROUTES =====
 
 @api_router.get("/water")
