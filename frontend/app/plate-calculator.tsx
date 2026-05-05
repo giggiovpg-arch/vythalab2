@@ -133,7 +133,7 @@ export default function PlateCalculatorScreen() {
           <View style={styles.resultCard}>
             <View style={styles.resultRow}>
               <Text style={styles.resultLabel}>Por lado</Text>
-              <Text style={styles.resultValue}>{result.perSide.toFixed(2).replace(/\.00$/, '')} kg</Text>
+              <Text style={styles.resultValue}>{parseFloat(result.perSide.toFixed(2)).toString()} kg</Text>
             </View>
             <View style={styles.resultDivider} />
             <Text style={styles.resultLabel}>Anilhas (cada lado)</Text>
