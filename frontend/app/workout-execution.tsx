@@ -207,7 +207,12 @@ export default function WorkoutExecutionScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         {exercises.map((ex, exIdx) => (
           <View key={exIdx} style={styles.exerciseCard}>
-            <Text style={styles.exerciseName}>{ex.exercise_name}</Text>
+            <TouchableOpacity onPress={() => router.push({ pathname: '/exercise-history', params: { name: ex.exercise_name } })}>
+              <View style={styles.exerciseNameRow}>
+                <Text style={styles.exerciseName}>{ex.exercise_name}</Text>
+                <Ionicons name="stats-chart-outline" size={14} color="#71717A" />
+              </View>
+            </TouchableOpacity>
 
             {/* Column Headers */}
             <View style={styles.colHeaders}>
@@ -296,7 +301,8 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { padding: 16, paddingBottom: 100 },
   exerciseCard: { marginBottom: 20, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#27272A' },
-  exerciseName: { fontSize: 15, fontWeight: '700', color: '#FFF', marginBottom: 10 },
+  exerciseName: { fontSize: 15, fontWeight: '700', color: '#FFF' },
+  exerciseNameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
   colHeaders: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4, marginBottom: 4 },
   colH: { fontSize: 9, color: '#71717A', textTransform: 'uppercase', fontWeight: '600', textAlign: 'center' },
   setRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 4, borderRadius: 8, marginBottom: 2 },

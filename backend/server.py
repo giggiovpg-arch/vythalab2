@@ -277,6 +277,32 @@ async def get_previous_session(workout_id: str, request: Request):
     )
     return session or {}
 
+@api_router.get("/exercise-history/{exercise_name}")
+async def get_exercise_history(exercise_name: str, request: Request, limit: int = 20):
+    user = await get_current_user(request)
+    sessions = await db.workout_sessions.find(
+        {"user_id": user["user_id"], "exercises.exercise_name": exercise_name},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(limit)
+    history = []
+    for s in sessions:
+        for ex in s.get("exercises", []):
+            if ex["exercise_name"] == exercise_name:
+                completed_sets = [st for st in ex.get("sets", []) if st.get("completed")]
+                if completed_sets:
+                    max_weight = max(st.get("weight", 0) for st in completed_sets)
+                    total_volume = sum(st.get("weight", 0) * st.get("reps", 0) for st in completed_sets)
+                    best_set = max(completed_sets, key=lambda st: st.get("weight", 0))
+                    history.append({
+                        "date": s.get("date", ""),
+                        "sets": len(completed_sets),
+                        "max_weight": max_weight,
+                        "total_volume": total_volume,
+                        "best_set": f"{best_set.get('reps', 0)}x{best_set.get('weight', 0)}kg",
+                    })
+                break
+    return history
+
 @api_router.get("/personal-records")
 async def get_personal_records(request: Request):
     user = await get_current_user(request)
