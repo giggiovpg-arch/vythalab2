@@ -15,7 +15,9 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Track your running route with GPS"
+        "NSLocationWhenInUseUsageDescription": "Track your running route with GPS",
+        "NSCameraUsageDescription": "Tirar foto da refeição para análise nutricional",
+        "NSPhotoLibraryUsageDescription": "Selecionar foto da refeição para análise nutricional"
       }
     },
     "android": {
@@ -24,7 +26,7 @@
         "backgroundColor": "#000000"
       },
       "edgeToEdgeEnabled": true,
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"],
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "READ_MEDIA_IMAGES"],
       "intentFilters": [
         {
           "action": "VIEW",
@@ -67,6 +69,13 @@
         {
           "icon": "./assets/images/icon.png",
           "color": "#FFFFFF"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Selecionar foto da refeição para análise nutricional",
+          "cameraPermission": "Tirar foto da refeição para análise nutricional"
         }
       ]
     ],

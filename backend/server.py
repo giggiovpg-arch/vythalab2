@@ -778,6 +778,77 @@ async def cancel_subscription_dev(request: Request):
     )
     return {"is_pro": False, "message": "Pro desativado (modo dev)"}
 
+# ===== AI: PHOTO -> CALORIES (Gemini Vision) =====
+
+class PhotoCaloriesRequest(BaseModel):
+    image_base64: str  # raw base64 (no data: prefix); JPEG/PNG/WEBP
+
+@api_router.post("/ai/photo-calories")
+async def analyze_food_photo(data: PhotoCaloriesRequest, request: Request):
+    user = await get_current_user(request)
+    if not await check_ai_limit(user):
+        raise HTTPException(status_code=403, detail="AI_LIMIT_REACHED")
+
+    from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+
+    img_b64 = data.image_base64
+    if "," in img_b64 and img_b64.startswith("data:"):
+        img_b64 = img_b64.split(",", 1)[1]
+
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"photo-cal-{user['user_id']}-{datetime.now().timestamp()}",
+        system_message=(
+            "Você é um nutricionista AI especializado em estimar valores nutricionais "
+            "de pratos a partir de fotos. Sempre responde em JSON puro sem texto extra."
+        ),
+    ).with_model("gemini", "gemini-2.5-flash")
+
+    prompt = (
+        "Analise esta foto de comida e responda APENAS com um JSON nesta estrutura exata "
+        "(sem markdown):\n"
+        '{"name": "Nome curto do prato em português", '
+        '"description": "1 frase descrevendo o que tem no prato", '
+        '"calories": 600, "protein": 35, "carbs": 70, "fat": 18, '
+        '"confidence": "high|medium|low"}\n\n'
+        "Estime para a porção visível inteira. Use 0 para qualquer macro que não dê pra estimar. "
+        "Se não for comida, responda {\"error\": \"not_food\"}."
+    )
+
+    try:
+        response = await chat.send_message(UserMessage(
+            text=prompt,
+            file_contents=[ImageContent(image_base64=img_b64)],
+        ))
+        import json as _json
+        clean = (response or "").strip()
+        if clean.startswith("```"):
+            clean = clean.split("```", 2)[1]
+            if clean.startswith("json"):
+                clean = clean[4:]
+            clean = clean.strip()
+        result = _json.loads(clean)
+        if result.get("error") == "not_food":
+            raise HTTPException(status_code=400, detail="NOT_FOOD")
+        for k, default in [("name", "Refeição"), ("description", ""), ("confidence", "medium")]:
+            result.setdefault(k, default)
+        for k in ["calories", "protein", "carbs", "fat"]:
+            try:
+                result[k] = max(0, int(round(float(result.get(k, 0) or 0))))
+            except (TypeError, ValueError):
+                result[k] = 0
+        await increment_ai_usage(user["user_id"])
+        return result
+    except HTTPException:
+        raise
+    except _json.JSONDecodeError as e:
+        raise HTTPException(status_code=502, detail=f"AI returned invalid JSON: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"AI error: {str(e)}")
+
 # ===== MUSCLE HEATMAP =====
 
 EXERCISE_MUSCLE_MAP = [

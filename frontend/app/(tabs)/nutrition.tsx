@@ -1,9 +1,10 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl, ActivityIndicator } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { handleProGate } from '../../lib/proGate';
 
 
@@ -80,6 +81,103 @@ export default function NutritionScreen() {
     };
     setMealItems([...mealItems, item]);
     setItemInput({ name: '', calories: '', protein: '', carbs: '', fat: '' });
+  };
+
+  const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
+  const analyzeFoodPhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        const cam = await ImagePicker.requestCameraPermissionsAsync();
+        if (!cam.granted) {
+          Alert.alert('Permissão', 'Precisamos acessar suas fotos ou câmera.');
+          return;
+        }
+      }
+      Alert.alert(
+        'Foto da refeição',
+        'Como você quer adicionar a foto?',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          {
+            text: 'Galeria',
+            onPress: async () => {
+              const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                quality: 0.6,
+                base64: true,
+                allowsEditing: false,
+              });
+              if (!result.canceled && result.assets?.[0]?.base64) {
+                await sendPhotoToAI(result.assets[0].base64);
+              }
+            },
+          },
+          {
+            text: 'Câmera',
+            onPress: async () => {
+              const result = await ImagePicker.launchCameraAsync({
+                quality: 0.6,
+                base64: true,
+                allowsEditing: false,
+              });
+              if (!result.canceled && result.assets?.[0]?.base64) {
+                await sendPhotoToAI(result.assets[0].base64);
+              }
+            },
+          },
+        ],
+      );
+    } catch (e) {
+      console.log('photo err', e);
+      Alert.alert('Erro', 'Falha ao acessar a foto');
+    }
+  };
+
+  const sendPhotoToAI = async (b64: string) => {
+    setAnalyzingPhoto(true);
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const res = await fetch(`${BACKEND_URL}/api/ai/photo-calories`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({ image_base64: b64 }),
+      });
+      if (await handleProGate(res, router)) return;
+      if (res.status === 400) {
+        const data = await res.json().catch(() => ({}));
+        if (data?.detail === 'NOT_FOOD') {
+          Alert.alert('Hmm', 'Não consegui identificar comida nessa foto. Tente outra.');
+          return;
+        }
+      }
+      if (!res.ok) {
+        Alert.alert('Erro', 'Falha ao analisar a foto. Tente novamente.');
+        return;
+      }
+      const data = await res.json();
+      // Pre-fill item input with AI estimate; user can adjust before adding
+      setItemInput({
+        name: data.name || 'Refeição',
+        calories: String(data.calories || ''),
+        protein: String(data.protein || ''),
+        carbs: String(data.carbs || ''),
+        fat: String(data.fat || ''),
+      });
+      Alert.alert(
+        '✨ Análise pronta',
+        `${data.name}\n\nConfiança: ${data.confidence === 'high' ? 'alta' : data.confidence === 'medium' ? 'média' : 'baixa'}\n\nValores foram preenchidos no formulário. Ajuste se necessário antes de adicionar.`,
+      );
+    } catch (e) {
+      console.log('AI photo err', e);
+      Alert.alert('Erro', 'Falha de conexão. Tente novamente.');
+    } finally {
+      setAnalyzingPhoto(false);
+    }
   };
 
   const saveMeal = async () => {
@@ -256,6 +354,26 @@ export default function NutritionScreen() {
             ))}
 
             <View style={styles.addSection}>
+              <TouchableOpacity
+                testID="ai-photo-btn"
+                style={[styles.aiPhotoBtn, analyzingPhoto && { opacity: 0.6 }]}
+                onPress={analyzeFoodPhoto}
+                disabled={analyzingPhoto}
+                activeOpacity={0.85}
+              >
+                {analyzingPhoto ? (
+                  <ActivityIndicator color="#000" />
+                ) : (
+                  <>
+                    <Ionicons name="camera" size={18} color="#000" />
+                    <Text style={styles.aiPhotoText}>Foto com IA</Text>
+                    <View style={styles.aiPhotoBadge}>
+                      <Ionicons name="sparkles" size={9} color="#FFFFFF" />
+                      <Text style={styles.aiPhotoBadgeText}>AI</Text>
+                    </View>
+                  </>
+                )}
+              </TouchableOpacity>
               <TextInput testID="meal-item-name" style={styles.input} placeholder="Nome do alimento" placeholderTextColor="#71717A" value={itemInput.name} onChangeText={(t) => setItemInput({ ...itemInput, name: t })} />
               <View style={styles.row4}>
                 <TextInput style={[styles.input, styles.flex1]} placeholder="Cal" placeholderTextColor="#71717A" keyboardType="numeric" value={itemInput.calories} onChangeText={(t) => setItemInput({ ...itemInput, calories: t })} />
@@ -372,6 +490,10 @@ const styles = StyleSheet.create({
   mealItemCal: { fontSize: 12, color: '#71717A' },
   addSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#27272A' },
   addItemBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 10, paddingVertical: 12, marginTop: 4 },
+  aiPhotoBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFD400', borderRadius: 10, paddingVertical: 12, marginBottom: 10, borderWidth: 1, borderColor: '#FFD400' },
+  aiPhotoText: { color: '#000000', fontSize: 14, fontWeight: '900', letterSpacing: 0.3 },
+  aiPhotoBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000000', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, gap: 2 },
+  aiPhotoBadgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
   addItemBtnText: { fontSize: 14, fontWeight: '700', color: '#000000' },
   generateBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 50, paddingVertical: 16, marginTop: 24 },
   generateBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
