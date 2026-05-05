@@ -1,0 +1,97 @@
+{
+  "theme": "dark",
+  "archetype": "4",
+  "archetype_name": "Swiss & High-Contrast / Performance Pro",
+  "design_philosophy": "Branco e preto, minimalista e moderno. A deeply minimalist, distraction-free environment utilizing pure black and white. Data and actions are the primary focus. No gradients, no unnecessary shadows. Flat, geometric, stark, focusing entirely on fitness metrics and performance.",
+  "colors": {
+    "background": {
+      "default": "#000000",
+      "card": "#0A0A0A",
+      "surface": "#121212"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "muted": "#71717A"
+    },
+    "border": {
+      "default": "#27272A",
+      "focus": "#FFFFFF"
+    },
+    "accent": {
+      "primary": "#FFFFFF",
+      "primary_foreground": "#000000",
+      "secondary": "#E4E4E7",
+      "danger": "#EF4444",
+      "success": "#22C55E"
+    }
+  },
+  "typography": {
+    "font_families": {
+      "heading": "Outfit, Cabinet Grotesk, or System Font (Bold/Black weight)",
+      "body": "System Font (San Francisco on iOS, Roboto on Android)"
+    },
+    "sizes": {
+      "h1": "text-4xl tracking-tighter font-black text-white",
+      "h2": "text-2xl tracking-tight font-bold text-white",
+      "h3": "text-xl tracking-tight font-bold text-white",
+      "h4": "text-lg tracking-tight font-medium text-white",
+      "body": "text-base font-normal leading-relaxed text-zinc-300",
+      "small": "text-sm font-medium text-zinc-400",
+      "micro": "text-xs uppercase tracking-widest text-zinc-500"
+    }
+  },
+  "components": {
+    "button_primary": "bg-white text-black font-bold py-4 rounded-full active:scale-95 transition-transform flex items-center justify-center",
+    "button_secondary": "bg-transparent border border-zinc-800 text-white py-4 rounded-full active:scale-95 transition-transform",
+    "card": "bg-[#0A0A0A] border border-zinc-900 rounded-2xl p-6",
+    "input": "bg-transparent border border-zinc-800 text-white rounded-xl px-4 py-4 focus:border-white transition-colors",
+    "navigation_tab_bar": "bg-black/90 border-t border-zinc-900 pt-4 pb-8",
+    "chart": "Monochrome lines/bars using pure white (#FFFFFF) and dark grays (#27272A).",
+    "pill_badge": "bg-zinc-900 border border-zinc-800 text-white px-3 py-1 rounded-full text-xs font-medium"
+  },
+  "spacing_and_layout": {
+    "screen_padding": "px-6 py-8",
+    "section_gap": "gap-8",
+    "element_gap": "gap-4",
+    "layout_style": "Generous black-space. Content should breathe. Use bento-style grids for dashboard metrics with tight internal padding but wide external margins."
+  },
+  "motion_and_interactions": {
+    "button_press": "Scale down to 0.95 using Reanimated or standard Animated API",
+    "screen_transition": "Native slide or fade transitions",
+    "loading": "Minimalist white spinning circle or sleek skeleton loaders in #121212"
+  },
+  "media_urls": [
+    {
+      "category": "hero_fitness_abstract",
+      "url": "https://static.prod-images.emergentagent.com/jobs/024da6d0-7948-4bb9-8046-162caaa55bd7/images/1af6ebba82269801d9ccd1b5dccb62166a03942e415095565349eb8989153c65.png",
+      "description": "Abstract kettlebell / modern fitness visual for onboarding or AI generation states"
+    },
+    {
+      "category": "gamification_pattern",
+      "url": "https://static.prod-images.emergentagent.com/jobs/024da6d0-7948-4bb9-8046-162caaa55bd7/images/4484d350c6b1be025e4bf26112560e0fb1fb903b823a54156edc84a3628ea812.png",
+      "description": "Gamification pattern background for achievements and levels screens"
+    },
+    {
+      "category": "workout_imagery",
+      "url": "https://images.unsplash.com/photo-1567598508481-65985588e295",
+      "description": "Black and white photo of woman lifting dumbbells for workout categories"
+    },
+    {
+      "category": "equipment_imagery",
+      "url": "https://images.unsplash.com/photo-1612099197070-4db4ab9abcd4",
+      "description": "Silver dumbbells on table for equipment or workout start screen"
+    },
+    {
+      "category": "running_imagery",
+      "url": "https://images.unsplash.com/photo-1761684887056-f76bdb852d89",
+      "description": "Empty running track for GPS run tracker screen"
+    },
+    {
+      "category": "nutrition_imagery",
+      "url": "https://images.unsplash.com/photo-1595810507109-9b864c3086e8",
+      "description": "Grayscale healthy food bowl for nutrition tracking or AI recipe generator"
+    }
+  ],
+  "instructions_to_main_agent": "CRITICAL: This is a React Native Expo app, NOT a web app. Do NOT use Shadcn UI web components. Use NativeWind for Tailwind styling. Use standard React Native components (<View>, <Text>, <TouchableOpacity>, <ScrollView>). Build a custom mobile navigation (e.g. Expo Router or React Navigation). Keep the design strictly black and white. Add 'data-testid' to all interactive elements for testing."
+}
