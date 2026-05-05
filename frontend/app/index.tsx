@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -14,7 +14,10 @@ export default function LoginScreen() {
   const handleGoogleLogin = async () => {
     try {
       // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-      const redirectUrl = `${BACKEND_URL}/auth-callback`;
+      // On web use window.location.origin, on native use BACKEND_URL for WebBrowser redirect detection
+      const redirectUrl = Platform.OS === 'web'
+        ? (typeof window !== 'undefined' ? window.location.origin + '/auth-callback' : `${BACKEND_URL}/auth-callback`)
+        : `${BACKEND_URL}/auth-callback`;
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
       
