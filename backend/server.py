@@ -706,9 +706,9 @@ async def validate_iap_purchase(data: IAPValidate, request: Request):
     user = await get_current_user(request)
     # Determine expiry based on product
     days = 30
-    if data.product_id == "fitkeep_pro_yearly":
+    if data.product_id == "fitkeep_pro_yearly" or data.product_id == "fitpulse_pro_yearly":
         days = 365
-    elif data.product_id == "fitkeep_pro_monthly":
+    elif data.product_id == "fitkeep_pro_monthly" or data.product_id == "fitpulse_pro_monthly":
         days = 30
     new_expiry = datetime.now(timezone.utc) + timedelta(days=days)
     # Persist purchase record
@@ -819,11 +819,11 @@ async def analyze_food_photo(data: PhotoCaloriesRequest, request: Request):
     )
 
     try:
+        import json as _json
         response = await chat.send_message(UserMessage(
             text=prompt,
             file_contents=[ImageContent(image_base64=img_b64)],
         ))
-        import json as _json
         clean = (response or "").strip()
         if clean.startswith("```"):
             clean = clean.split("```", 2)[1]
