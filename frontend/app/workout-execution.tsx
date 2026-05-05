@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Vibration } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Vibration, Modal } from 'react-native';
 import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,6 +31,8 @@ export default function WorkoutExecutionScreen() {
   const [workoutName, setWorkoutName] = useState('');
   const [workoutId, setWorkoutId] = useState('');
   const [startTime] = useState<number>(Date.now());
+  const [showSummary, setShowSummary] = useState(false);
+  const [summaryData, setSummaryData] = useState({ sets: 0, volume: 0, duration: 0 });
   const timerRefs = useRef<Map<number, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
@@ -166,7 +168,7 @@ export default function WorkoutExecutionScreen() {
     const durationMinutes = Math.round((Date.now() - startTime) / 60000);
     try {
       const token = await AsyncStorage.getItem('session_token');
-      await fetch(`${BACKEND_URL}/api/workout-sessions`, {
+      const res = await fetch(`${BACKEND_URL}/api/workout-sessions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
@@ -177,9 +179,12 @@ export default function WorkoutExecutionScreen() {
           duration_minutes: durationMinutes,
         }),
       });
-      Alert.alert('Treino Concluído! 💪', `Volume: ${Math.round(totalVolume)}kg • ${durationMinutes}min • ${completedSets}/${totalSetsCount} séries`, [
-        { text: 'OK', onPress: () => router.back() }
-      ]);
+      if (res.ok) {
+        setSummaryData({ sets: completedSets, volume: Math.round(totalVolume), duration: durationMinutes });
+        setShowSummary(true);
+      } else {
+        Alert.alert('Erro', 'Falha ao salvar treino');
+      }
     } catch (e) { Alert.alert('Erro', 'Falha ao salvar'); }
   };
 
@@ -286,6 +291,36 @@ export default function WorkoutExecutionScreen() {
           </View>
         ))}
       </ScrollView>
+
+      {/* Summary Modal */}
+      <Modal visible={showSummary} animationType="fade" transparent>
+        <View style={styles.summaryOverlay}>
+          <View style={styles.summaryCard}>
+            <Ionicons name="checkmark-circle" size={48} color="#22C55E" />
+            <Text style={styles.summaryTitle}>Treino Concluído! 💪</Text>
+            <Text style={styles.summaryWorkoutName}>{workoutName}</Text>
+
+            <View style={styles.summaryStats}>
+              <View style={styles.summaryStatItem}>
+                <Text style={styles.summaryStatValue}>{summaryData.sets}</Text>
+                <Text style={styles.summaryStatLabel}>Séries</Text>
+              </View>
+              <View style={styles.summaryStatItem}>
+                <Text style={styles.summaryStatValue}>{summaryData.volume}kg</Text>
+                <Text style={styles.summaryStatLabel}>Volume Total</Text>
+              </View>
+              <View style={styles.summaryStatItem}>
+                <Text style={styles.summaryStatValue}>{summaryData.duration}min</Text>
+                <Text style={styles.summaryStatLabel}>Duração</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity testID="close-summary-btn" style={styles.summaryBtn} onPress={() => { setShowSummary(false); router.replace('/(tabs)'); }}>
+              <Text style={styles.summaryBtnText}>Voltar ao Dashboard</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -325,4 +360,14 @@ const styles = StyleSheet.create({
   setActionBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#27272A' },
   setActionText: { fontSize: 11, color: '#71717A', fontWeight: '600' },
   setActionTextW: { fontSize: 11, color: '#FFF', fontWeight: '600' },
+  summaryOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.9)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  summaryCard: { backgroundColor: '#0A0A0A', borderRadius: 20, padding: 32, width: '100%', alignItems: 'center', borderWidth: 1, borderColor: '#27272A' },
+  summaryTitle: { fontSize: 22, fontWeight: '900', color: '#FFF', marginTop: 16 },
+  summaryWorkoutName: { fontSize: 14, color: '#71717A', marginTop: 4 },
+  summaryStats: { flexDirection: 'row', gap: 16, marginVertical: 24, width: '100%' },
+  summaryStatItem: { flex: 1, alignItems: 'center', backgroundColor: '#121212', borderRadius: 12, paddingVertical: 16, borderWidth: 1, borderColor: '#27272A' },
+  summaryStatValue: { fontSize: 20, fontWeight: '800', color: '#FFF' },
+  summaryStatLabel: { fontSize: 10, color: '#71717A', marginTop: 4, textTransform: 'uppercase' },
+  summaryBtn: { backgroundColor: '#FFF', borderRadius: 50, paddingVertical: 14, paddingHorizontal: 32, width: '100%', alignItems: 'center' },
+  summaryBtnText: { fontSize: 15, fontWeight: '700', color: '#000' },
 });

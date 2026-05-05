@@ -15,45 +15,55 @@ interface DataPoint {
 }
 
 function MiniChart({ data, color = '#FFFFFF', label }: { data: DataPoint[], color?: string, label: string }) {
-  if (!data || data.length === 0) {
-    return (
-      <View style={chartStyles.empty}>
-        <Text style={chartStyles.emptyText}>Sem dados</Text>
-      </View>
-    );
-  }
-  const maxVal = Math.max(...data.map(d => d.value), 1);
-  const points = data.map((d, i) => {
-    const x = (i / Math.max(data.length - 1, 1)) * CHART_WIDTH;
-    const y = CHART_HEIGHT - (d.value / maxVal) * (CHART_HEIGHT - 20);
-    return `${x},${y}`;
-  }).join(' ');
+  const hasData = data && data.length > 0 && data.some(d => d.value > 0);
+  const maxVal = hasData ? Math.max(...data.map(d => d.value), 1) : 100;
+  const displayData = data && data.length > 0 ? data : [];
+
+  const points = displayData.length > 1
+    ? displayData.map((d, i) => {
+        const x = (i / Math.max(displayData.length - 1, 1)) * CHART_WIDTH;
+        const y = CHART_HEIGHT - 24 - ((d.value / maxVal) * (CHART_HEIGHT - 44));
+        return `${x},${y}`;
+      }).join(' ')
+    : '';
 
   return (
     <View style={chartStyles.container}>
       <View style={chartStyles.header}>
         <Text style={chartStyles.label}>{label}</Text>
-        <Text style={chartStyles.currentVal}>{Math.round(data[data.length - 1]?.value || 0)}</Text>
+        <Text style={chartStyles.currentVal}>{hasData ? Math.round(displayData[displayData.length - 1]?.value || 0) : '—'}</Text>
       </View>
       <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
+        {/* Y-axis labels */}
+        <SvgText x="0" y="14" fill="#71717A" fontSize="9">{Math.round(maxVal)}</SvgText>
+        <SvgText x="0" y={CHART_HEIGHT / 2} fill="#71717A" fontSize="9">{Math.round(maxVal / 2)}</SvgText>
+        <SvgText x="0" y={CHART_HEIGHT - 24} fill="#71717A" fontSize="9">0</SvgText>
         {/* Grid lines */}
-        <Line x1="0" y1={CHART_HEIGHT * 0.25} x2={CHART_WIDTH} y2={CHART_HEIGHT * 0.25} stroke="#27272A" strokeWidth="0.5" />
-        <Line x1="0" y1={CHART_HEIGHT * 0.5} x2={CHART_WIDTH} y2={CHART_HEIGHT * 0.5} stroke="#27272A" strokeWidth="0.5" />
-        <Line x1="0" y1={CHART_HEIGHT * 0.75} x2={CHART_WIDTH} y2={CHART_HEIGHT * 0.75} stroke="#27272A" strokeWidth="0.5" />
+        <Line x1="24" y1={20} x2={CHART_WIDTH} y2={20} stroke="#27272A" strokeWidth="0.5" />
+        <Line x1="24" y1={CHART_HEIGHT / 2} x2={CHART_WIDTH} y2={CHART_HEIGHT / 2} stroke="#27272A" strokeWidth="0.5" />
+        <Line x1="24" y1={CHART_HEIGHT - 24} x2={CHART_WIDTH} y2={CHART_HEIGHT - 24} stroke="#27272A" strokeWidth="0.5" />
         {/* Data line */}
-        <Polyline points={points} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        {/* Bars */}
-        {data.map((d, i) => {
-          const x = (i / Math.max(data.length - 1, 1)) * CHART_WIDTH;
-          const barH = (d.value / maxVal) * (CHART_HEIGHT - 20);
-          return (
-            <Rect key={i} x={x - 3} y={CHART_HEIGHT - barH} width={6} height={barH} fill={color} opacity={0.1} rx={3} />
-          );
+        {hasData && points && <Polyline points={points} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
+        {/* Data points with value labels */}
+        {hasData && displayData.map((d, i) => {
+          const x = (i / Math.max(displayData.length - 1, 1)) * CHART_WIDTH;
+          const y = CHART_HEIGHT - 24 - ((d.value / maxVal) * (CHART_HEIGHT - 44));
+          return d.value > 0 ? (
+            <SvgText key={`v${i}`} x={x} y={y - 8} fill={color} fontSize="9" textAnchor="middle" fontWeight="bold">{Math.round(d.value)}</SvgText>
+          ) : null;
         })}
+        {!hasData && <SvgText x={CHART_WIDTH / 2} y={CHART_HEIGHT / 2} fill="#71717A" fontSize="12" textAnchor="middle">Sem dados registrados</SvgText>}
       </Svg>
       <View style={chartStyles.dateRow}>
-        <Text style={chartStyles.dateText}>{data[0]?.date?.slice(5)}</Text>
-        <Text style={chartStyles.dateText}>{data[data.length - 1]?.date?.slice(5)}</Text>
+        {displayData.length > 0 ? (
+          <>
+            <Text style={chartStyles.dateText}>{displayData[0]?.date?.slice(5)}</Text>
+            {displayData.length > 2 && <Text style={chartStyles.dateText}>{displayData[Math.floor(displayData.length / 2)]?.date?.slice(5)}</Text>}
+            <Text style={chartStyles.dateText}>{displayData[displayData.length - 1]?.date?.slice(5)}</Text>
+          </>
+        ) : (
+          <Text style={chartStyles.dateText}>Nenhum registro</Text>
+        )}
       </View>
     </View>
   );
