@@ -174,19 +174,8 @@ export default function TrainingPulse() {
     );
   }
 
-  const trainedThisWeek = data.weekly_streak.filter((d) => d.trained).length;
-
   return (
     <>
-      {/* Weekly Streak Card */}
-      <View style={styles.card}>
-        <View style={styles.cardHead}>
-          <Text style={styles.cardTitle}>Sua Semana</Text>
-          <Text style={styles.cardCount}>{trainedThisWeek}/7</Text>
-        </View>
-        <WeeklyStreak days={data.weekly_streak} />
-      </View>
-
       {/* Recovery Status Card */}
       <View style={styles.card}>
         <View style={styles.cardHead}>

@@ -423,10 +423,76 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "AI Workout Generator — Foco selector (focus: upper/lower/full_body)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend_recent_changes:
+  - task: "AI Workout Generator — focus parameter (upper/lower/full_body)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            Added optional `focus` field to AIWorkoutRequest model (defaults to 'full_body').
+            Updated /api/ai/generate-workout prompt to inject focus_label:
+              - upper -> "UPPER BODY ONLY (chest, back, shoulders, arms — NO legs/glutes)"
+              - lower -> "LOWER BODY ONLY (legs, glutes, calves — NO upper body)"
+              - full_body -> "FULL BODY (balanced upper + lower)"
+            Need to verify backend accepts new `focus` param and returns 200 with valid workout JSON for each of the 3 focus options.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 4/4 SCENARIOS PASS. Test suite: /app/backend_test_ai_focus.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123). Pro was activated before the run to
+             bypass the 3/day free AI limit and cancelled at the end.
+
+            ✅ TEST 1 — focus='upper' {goal:hypertrophy, equipment:[dumbbells,barbell],
+                duration:45, experience:intermediate} → HTTP 200. Response shape valid
+                (name:str + exercises[] with name/sets/reps/weight/rest_seconds).
+                Generated "45-Min Upper Body Hypertrophy (DB/BB)" with 8 exercises:
+                Barbell Bench Press, One-Arm DB Row, DB Incline Bench Press, Barbell
+                Bent-Over Row, DB Seated Shoulder Press, DB Lateral Raise, Barbell
+                Curl, DB Skull Crushers. NO lower-body exercises detected ✓
+                (classifier: lower-keyword match first, then upper; 0 lower leaks).
+
+            ✅ TEST 2 — focus='lower' {goal:hypertrophy, equipment:[barbell,machines],
+                duration:45, experience:intermediate} → HTTP 200. Generated "45-Min
+                Lower Body Hypertrophy" with 6 exercises: Barbell Back Squat, Barbell
+                Romanian Deadlift, Leg Press Machine, Seated Leg Curl Machine, Leg
+                Extension Machine, Standing Calf Raise Machine. NO upper-body
+                exercises detected ✓.
+
+            ✅ TEST 3 — focus='full_body' {goal:strength, equipment:[barbell],
+                duration:60, experience:intermediate} → HTTP 200. Generated "Full
+                Body Barbell Strength (60 min)" with balanced mix: Back Squat,
+                Bench Press, Romanian Deadlift, Overhead Press, Bent-Over Row,
+                Hip Thrust → upper=3 / lower=3, balanced as expected ✓.
+
+            ✅ TEST 4 — backward compatibility (no `focus` field)
+                {goal:hypertrophy, equipment:[dumbbells], duration:45,
+                 experience:intermediate} → HTTP 200. Pydantic default of
+                'full_body' kicks in. Generated "Full Body Dumbbell Hypertrophy
+                (45 min)" with 9 exercises mixing upper (DB Bench Press, DB Row,
+                DB Overhead Press, DB Lateral Raise, DB Biceps Curl, DB Triceps
+                Extension) and lower (DB Goblet Squat, DB Romanian Deadlift, DB
+                Walking Lunge) — default behavior preserved ✓.
+
+            All 4 calls completed within the 120s timeout budget (avg ~5-8s each
+            via real GPT-5.2 through Emergent LLM Key). Shape validation
+            (name:str, exercises:[{name,sets,reps,rest_seconds}]) passed for every
+            response. Keyword classifier used: lower-keyword match first (so "Leg
+            Press" / "Leg Curl" are correctly classified as LOWER despite
+            containing the substrings "press"/"curl"), then upper-keyword match.
+            No backend errors. Feature matches review spec exactly.
 
 frontend_visual_polish:
   - task: "Visual Polish — Skeleton, Avatar, ProgressRing, Toast, PulseGlow, PR Confetti"

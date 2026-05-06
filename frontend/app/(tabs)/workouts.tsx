@@ -11,15 +11,154 @@ import { handleProGate } from '../../lib/proGate';
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 const MUSCLE_GROUPS = [
-  { id: 'chest', name: 'Peito', emoji: '💪', exercises: ['Supino Reto', 'Supino Inclinado', 'Crucifixo', 'Supino Declinado', 'Crossover', 'Flexão'] },
-  { id: 'back', name: 'Costas', emoji: '🔙', exercises: ['Puxada Frontal', 'Remada Curvada', 'Remada Baixa', 'Pulldown', 'Barra Fixa', 'Remada Unilateral'] },
-  { id: 'shoulders', name: 'Ombros', emoji: '🏔', exercises: ['Desenvolvimento', 'Elevação Lateral', 'Elevação Frontal', 'Face Pull', 'Arnold Press', 'Encolhimento'] },
-  { id: 'biceps', name: 'Bíceps', emoji: '💪', exercises: ['Rosca Direta', 'Rosca Alternada', 'Rosca Martelo', 'Rosca Scott', 'Rosca Concentrada', 'Rosca 21'] },
-  { id: 'triceps', name: 'Tríceps', emoji: '🦾', exercises: ['Tríceps Pulley', 'Tríceps Testa', 'Tríceps Francês', 'Mergulho', 'Kickback', 'Tríceps Corda'] },
-  { id: 'legs', name: 'Pernas', emoji: '🦵', exercises: ['Agachamento', 'Leg Press', 'Extensora', 'Flexora', 'Stiff', 'Búlgaro', 'Cadeira Abdutora'] },
-  { id: 'glutes', name: 'Glúteos', emoji: '🍑', exercises: ['Hip Thrust', 'Elevação Pélvica', 'Agachamento Sumô', 'Abdução', 'Glúteo no Cabo', 'Passada'] },
-  { id: 'abs', name: 'Abdômen', emoji: '🎯', exercises: ['Abdominal Crunch', 'Prancha', 'Elevação de Pernas', 'Russian Twist', 'Abdominal Infra', 'Bicicleta'] },
-  { id: 'calves', name: 'Panturrilha', emoji: '🦶', exercises: ['Panturrilha em Pé', 'Panturrilha Sentado', 'Panturrilha no Leg Press', 'Panturrilha Unilateral'] },
+  {
+    id: 'chest',
+    name: 'Peito',
+    emoji: '💪',
+    exercises: [
+      'Supino Reto (Barra)', 'Supino Reto (Halter)', 'Supino Inclinado (Barra)', 'Supino Inclinado (Halter)',
+      'Supino Declinado (Barra)', 'Supino Declinado (Halter)', 'Supino na Máquina', 'Supino Smith',
+      'Crucifixo Reto (Halter)', 'Crucifixo Inclinado (Halter)', 'Crucifixo Declinado', 'Peck Deck (Voador)',
+      'Crossover Alto', 'Crossover Médio', 'Crossover Baixo', 'Pullover (Halter)', 'Pullover na Polia',
+      'Flexão de Braço', 'Flexão Inclinada', 'Flexão Declinada', 'Flexão Diamante', 'Flexão Espartana',
+      'Mergulho nas Paralelas (peito)', 'Mergulho no Banco',
+    ],
+  },
+  {
+    id: 'back',
+    name: 'Costas',
+    emoji: '🔙',
+    exercises: [
+      'Puxada Frontal (Pegada Aberta)', 'Puxada Frontal (Pegada Fechada)', 'Puxada Frontal (Pegada Neutra)',
+      'Puxada Atrás', 'Pulldown na Polia', 'Pulldown Unilateral',
+      'Remada Curvada (Barra)', 'Remada Curvada (Halter)', 'Remada Curvada Smith', 'Remada Pendlay',
+      'Remada T-Bar', 'Remada Cavalinho', 'Remada Yates',
+      'Remada Baixa (Cabo)', 'Remada Baixa Triângulo', 'Remada Unilateral (Halter)', 'Remada Serrote',
+      'Barra Fixa (Pronada)', 'Barra Fixa (Supinada)', 'Barra Fixa (Neutra)', 'Barra Australiana',
+      'Levantamento Terra Convencional', 'Levantamento Terra Sumô', 'Levantamento Terra Romeno',
+      'Good Morning', 'Hiperextensão (Banco Romano)', 'Pullover na Máquina', 'Face Pull',
+    ],
+  },
+  {
+    id: 'shoulders',
+    name: 'Ombros',
+    emoji: '🏔️',
+    exercises: [
+      'Desenvolvimento Militar (Barra)', 'Desenvolvimento (Halter)', 'Desenvolvimento na Máquina',
+      'Desenvolvimento Smith', 'Arnold Press', 'Push Press', 'Handstand Push-Up',
+      'Elevação Lateral (Halter)', 'Elevação Lateral na Polia', 'Elevação Lateral na Máquina',
+      'Elevação Frontal (Halter)', 'Elevação Frontal (Barra)', 'Elevação Frontal (Anilha)',
+      'Elevação Posterior (Halter)', 'Elevação Posterior na Polia', 'Crucifixo Inverso', 'Pec Deck Inverso',
+      'Face Pull', 'Remada Alta (Barra)', 'Remada Alta (Halter)', 'Cuban Press',
+    ],
+  },
+  {
+    id: 'traps',
+    name: 'Trapézio',
+    emoji: '⛰️',
+    exercises: [
+      'Encolhimento (Barra)', 'Encolhimento (Halter)', 'Encolhimento Smith', 'Encolhimento na Polia',
+      'Remada Alta', 'Farmer\'s Walk', 'Shrug Inclinado', 'Rack Pull',
+    ],
+  },
+  {
+    id: 'biceps',
+    name: 'Bíceps',
+    emoji: '💪',
+    exercises: [
+      'Rosca Direta (Barra)', 'Rosca Direta (Barra W)', 'Rosca Alternada (Halter)', 'Rosca Simultânea',
+      'Rosca Martelo', 'Rosca Martelo na Corda', 'Rosca Concentrada', 'Rosca Spider',
+      'Rosca Scott (Barra)', 'Rosca Scott (Halter)', 'Rosca Scott na Máquina', 'Rosca 21',
+      'Rosca Inversa', 'Rosca Inclinada (Halter)', 'Rosca na Polia (Reta)', 'Rosca na Polia (Corda)',
+      'Rosca Bayesian', 'Rosca Drag', 'Chin-Up',
+    ],
+  },
+  {
+    id: 'triceps',
+    name: 'Tríceps',
+    emoji: '🦾',
+    exercises: [
+      'Tríceps Pulley (Corda)', 'Tríceps Pulley (Barra)', 'Tríceps Pulley (V)', 'Tríceps Pulley Inverso',
+      'Tríceps Testa (Barra)', 'Tríceps Testa (Halter)', 'Tríceps Testa (EZ)',
+      'Tríceps Francês (Halter)', 'Tríceps Francês na Polia', 'Tríceps Overhead',
+      'Tríceps Coice (Halter)', 'Tríceps Coice na Polia', 'Skull Crusher', 'JM Press',
+      'Supino Fechado', 'Mergulho nas Paralelas', 'Mergulho no Banco', 'Diamond Push-Up',
+      'Tríceps Unilateral na Polia', 'Tríceps Kickback',
+    ],
+  },
+  {
+    id: 'forearms',
+    name: 'Antebraço',
+    emoji: '🤜',
+    exercises: [
+      'Rosca de Punho', 'Rosca de Punho Inversa', 'Reverse Curl', 'Wrist Roller',
+      'Farmer\'s Walk', 'Plate Pinch', 'Behind-the-Back Wrist Curl', 'Rosca Direta Pegada Pronada',
+    ],
+  },
+  {
+    id: 'legs',
+    name: 'Pernas',
+    emoji: '🦵',
+    exercises: [
+      'Agachamento Livre (Barra)', 'Agachamento Front', 'Agachamento Hack', 'Agachamento Smith',
+      'Agachamento Búlgaro', 'Agachamento Sumô', 'Agachamento Goblet', 'Pistol Squat', 'Box Squat',
+      'Leg Press 45º', 'Leg Press Horizontal',
+      'Cadeira Extensora', 'Extensora Unilateral', 'Cadeira Flexora', 'Mesa Flexora', 'Flexora em Pé',
+      'Stiff (Barra)', 'Stiff (Halter)', 'Levantamento Terra Romeno', 'Levantamento Terra Sumô',
+      'Avanço (Halter)', 'Passada (Barra)', 'Passada Reversa', 'Step-Up',
+      'Sissy Squat', 'Cadeira Adutora', 'Cadeira Abdutora', 'Glute Ham Raise', 'Wall Sit',
+    ],
+  },
+  {
+    id: 'glutes',
+    name: 'Glúteos',
+    emoji: '🍑',
+    exercises: [
+      'Hip Thrust (Barra)', 'Hip Thrust na Máquina', 'Hip Thrust Unilateral', 'Elevação Pélvica',
+      'Glute Bridge', 'Glute Bridge Unilateral', 'Agachamento Sumô', 'Agachamento Búlgaro',
+      'Cadeira Abdutora', 'Abdução em Pé na Polia', 'Glúteo na Máquina', 'Coice na Polia',
+      'Kickback (Caneleira)', 'Passada Reversa', 'Step-Up', 'Stiff Unilateral',
+      'Frog Pump', 'Romeno Unilateral', 'Hip Abduction com Banda',
+    ],
+  },
+  {
+    id: 'abs',
+    name: 'Abdômen',
+    emoji: '🎯',
+    exercises: [
+      'Abdominal Crunch', 'Abdominal Reto', 'Abdominal Infra', 'Abdominal Oblíquo', 'Sit-Up Declinado',
+      'Prancha Frontal', 'Prancha Lateral', 'Prancha com Toques no Ombro',
+      'Elevação de Pernas (Suspenso)', 'Elevação de Pernas (Banco)', 'Hanging Knee Raise', 'Toes-to-Bar',
+      'Russian Twist', 'Bicicleta no Ar', 'V-Up', 'Hollow Hold', 'Dead Bug', 'Bird Dog',
+      'Mountain Climber', 'Ab Wheel (Roda Abdominal)', 'Cable Crunch', 'Pallof Press', 'Dragon Flag',
+    ],
+  },
+  {
+    id: 'calves',
+    name: 'Panturrilha',
+    emoji: '🦶',
+    exercises: [
+      'Panturrilha em Pé (Máquina)', 'Panturrilha em Pé (Smith)', 'Panturrilha Sentado',
+      'Panturrilha no Leg Press', 'Panturrilha Unilateral (Halter)', 'Donkey Calf Raise',
+      'Burrinho na Escada', 'Jump Rope (Corda)', 'Calf Raise Caseiro',
+    ],
+  },
+  {
+    id: 'cardio',
+    name: 'Cardio',
+    emoji: '🏃',
+    exercises: [
+      'Esteira (Caminhada)', 'Esteira (Corrida)', 'Bicicleta Ergométrica', 'Elíptico',
+      'Escada (Stair Master)', 'Remo Ergômetro', 'Burpee', 'Polichinelo', 'Pular Corda',
+      'Sprint', 'HIIT (Intervalado)', 'Mountain Climber', 'Battle Rope',
+    ],
+  },
+];
+
+const FOCUS_OPTIONS = [
+  { id: 'upper', label: 'Membros Superiores', emoji: '💪' },
+  { id: 'lower', label: 'Membros Inferiores', emoji: '🦵' },
+  { id: 'full_body', label: 'Corpo Todo', emoji: '🔥' },
 ];
 
 interface Exercise {
@@ -51,6 +190,7 @@ export default function WorkoutsScreen() {
   const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
   // AI generation state
   const [aiGoal, setAiGoal] = useState('hypertrophy');
+  const [aiFocus, setAiFocus] = useState<'upper' | 'lower' | 'full_body'>('full_body');
   const [aiEquipment, setAiEquipment] = useState<string[]>(['dumbbells']);
   const [aiLoading, setAiLoading] = useState(false);
 
@@ -143,7 +283,7 @@ export default function WorkoutsScreen() {
       const res = await fetch(`${BACKEND_URL}/api/ai/generate-workout`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ goal: aiGoal, equipment: aiEquipment, duration_minutes: 45, experience_level: 'intermediate' }),
+        body: JSON.stringify({ goal: aiGoal, focus: aiFocus, equipment: aiEquipment, duration_minutes: 45, experience_level: 'intermediate' }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -408,6 +548,21 @@ export default function WorkoutsScreen() {
               ))}
             </View>
 
+            <Text style={styles.sectionLabel}>Foco</Text>
+            <View style={styles.optionsWrap}>
+              {FOCUS_OPTIONS.map((f) => (
+                <TouchableOpacity
+                  key={f.id}
+                  testID={`focus-${f.id}`}
+                  style={[styles.focusPill, aiFocus === f.id && styles.optionPillActive]}
+                  onPress={() => setAiFocus(f.id as 'upper' | 'lower' | 'full_body')}
+                >
+                  <Text style={styles.focusEmoji}>{f.emoji}</Text>
+                  <Text style={[styles.optionText, aiFocus === f.id && styles.optionTextActive]}>{f.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
             <Text style={styles.sectionLabel}>Equipamentos</Text>
             <View style={styles.optionsWrap}>
               {equipmentOptions.map((eq) => (
@@ -478,6 +633,8 @@ const styles = StyleSheet.create({
   optionsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   optionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 },
   optionPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A' },
+  focusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A' },
+  focusEmoji: { fontSize: 14 },
   optionPillActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   optionText: { fontSize: 13, color: '#A1A1AA', fontWeight: '500' },
   optionTextActive: { color: '#000000', fontWeight: '700' },

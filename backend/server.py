@@ -102,6 +102,7 @@ class AIWorkoutRequest(BaseModel):
     equipment: List[str]  # dumbbells, barbell, machines, bodyweight
     duration_minutes: int = 45
     experience_level: str = "intermediate"
+    focus: Optional[str] = "full_body"  # upper, lower, full_body
 
 class AIRecipeRequest(BaseModel):
     ingredients: List[str]
@@ -631,11 +632,19 @@ async def generate_workout(data: AIWorkoutRequest, request: Request):
         session_id=f"workout_gen_{uuid.uuid4().hex[:8]}",
         system_message="You are a professional fitness trainer. Generate workout plans in JSON format. Always respond with valid JSON only, no markdown."
     ).with_model("openai", "gpt-5.2")
+    focus_label = {
+        "upper": "UPPER BODY ONLY (chest, back, shoulders, arms — NO legs/glutes)",
+        "lower": "LOWER BODY ONLY (legs, glutes, calves — NO upper body)",
+        "full_body": "FULL BODY (balanced upper + lower)",
+    }.get((data.focus or "full_body").lower(), "FULL BODY")
     prompt = f"""Generate a workout plan with the following requirements:
 - Goal: {data.goal}
+- Focus: {focus_label}
 - Available equipment: {', '.join(data.equipment)}
 - Duration: {data.duration_minutes} minutes
 - Experience level: {data.experience_level}
+
+IMPORTANT: Strictly respect the Focus area. If "UPPER BODY ONLY", do not include any leg/glute exercises. If "LOWER BODY ONLY", do not include any upper body exercises.
 
 Respond with ONLY valid JSON in this exact format:
 {{"name": "Workout Name", "exercises": [{{"name": "Exercise Name", "sets": 3, "reps": 12, "weight": 0, "rest_seconds": 60}}]}}"""
