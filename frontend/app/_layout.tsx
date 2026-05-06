@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { AuthContext } from '../context/AuthContext';
+import { ToastProvider } from '../components/Toast';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -87,20 +88,22 @@ export default function RootLayout() {
 
   return (
     <AuthContext.Provider value={{ user, setUser, loading, logout, refreshUser }}>
-      <StatusBar style="light" translucent={false} backgroundColor="#000000" />
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="auth-callback" />
-          <Stack.Screen name="workout-execution" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="exercise-history" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="achievements" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="profile-settings" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="plate-calculator" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="scan-barcode" options={{ presentation: 'fullScreenModal' }} />
-        </Stack>
+      <ToastProvider>
+        <StatusBar style="light" translucent={false} backgroundColor="#000000" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#000000' } }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="auth-callback" />
+            <Stack.Screen name="workout-execution" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="exercise-history" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="achievements" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="profile-settings" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="plate-calculator" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="scan-barcode" options={{ presentation: 'fullScreenModal' }} />
+          </Stack>
+      </ToastProvider>
     </AuthContext.Provider>
   );
 }

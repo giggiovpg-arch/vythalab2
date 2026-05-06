@@ -3,6 +3,8 @@ import SafeScreen from '../components/SafeScreen';
 import RPESelector from '../components/RPESelector';
 import ProgressionSuggestion from '../components/ProgressionSuggestion';
 import PRCelebrationModal from '../components/PRCelebrationModal';
+import { haptic } from '../lib/haptic';
+import { useToast } from '../components/Toast';
 import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -126,10 +128,12 @@ export default function WorkoutExecutionScreen() {
     const wasCompleted = updated[exIdx].sets[setIdx].completed;
     updated[exIdx].sets[setIdx].completed = !wasCompleted;
     if (!wasCompleted) {
+      haptic.medium();
       // Start timer for this exercise
       updated[exIdx].timerActive = true;
       updated[exIdx].timerSeconds = updated[exIdx].rest_seconds;
     } else {
+      haptic.light();
       // Clear RPE if uncompleted
       updated[exIdx].sets[setIdx].rpe = undefined;
     }

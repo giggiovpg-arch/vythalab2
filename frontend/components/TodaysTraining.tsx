@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import PulseGlow from './PulseGlow';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -167,10 +168,12 @@ export default function TodaysTraining({ refreshKey }: Props) {
             {exerciseCount > 0 ? `${exerciseCount} exercícios` : 'Toque para começar'}
           </Text>
         </View>
-        <TouchableOpacity testID="start-workout-today" style={styles.startBtn} onPress={startWorkout}>
-          <Ionicons name="play" size={13} color="#000" />
-          <Text style={styles.startBtnText}>Iniciar</Text>
-        </TouchableOpacity>
+        <PulseGlow color="#FFFFFF">
+          <TouchableOpacity testID="start-workout-today" style={styles.startBtn} onPress={startWorkout}>
+            <Ionicons name="play" size={13} color="#000" />
+            <Text style={styles.startBtnText}>Iniciar</Text>
+          </TouchableOpacity>
+        </PulseGlow>
       </View>
     </View>
   );

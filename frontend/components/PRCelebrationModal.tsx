@@ -1,5 +1,8 @@
 import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect } from 'react';
+import Confetti from './Confetti';
+import { haptic } from '../lib/haptic';
 
 interface PRHit {
   exercise_name: string;
@@ -16,12 +19,17 @@ interface Props {
 }
 
 export default function PRCelebrationModal({ visible, prs, onClose }: Props) {
+  useEffect(() => {
+    if (visible && prs.length > 0) haptic.success();
+  }, [visible, prs.length]);
+
   if (!visible || !prs || prs.length === 0) return null;
   const isPlural = prs.length > 1;
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
+        <Confetti fireKey={visible ? 'show' : 'hide'} count={50} />
         <View style={styles.card}>
           {/* Confetti emoji header */}
           <Text style={styles.emoji}>🏆</Text>

@@ -1,10 +1,15 @@
-import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, TextInput, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, TextInput, Image, Alert } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import UpgradeBanner from '../../components/UpgradeBanner';
 import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
 import TodaysTraining from '../../components/TodaysTraining';
 import PlateauAlert from '../../components/PlateauAlert';
+import AnimatedNumber from '../../components/AnimatedNumber';
+import ProgressRing from '../../components/ProgressRing';
+import { DashboardSkeleton } from '../../components/Skeleton';
+import { useToast } from '../../components/Toast';
+import { haptic } from '../../lib/haptic';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -59,6 +64,8 @@ export default function DashboardScreen() {
   const [suppUnit, setSuppUnit] = useState('capsules');
 
   const getToken = async () => await AsyncStorage.getItem('session_token');
+  const toast = useToast();
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const fetchDashboard = async () => {
     try {
@@ -75,6 +82,7 @@ export default function DashboardScreen() {
       if (suppRes.ok) setSupplements(await suppRes.json());
       if (suppTodayRes.ok) { const st = await suppTodayRes.json(); setTakenSupplements(st.taken || []); }
     } catch (e) { console.log(e); }
+    finally { setInitialLoading(false); }
   };
 
   useEffect(() => { fetchDashboard(); }, []);
@@ -83,6 +91,11 @@ export default function DashboardScreen() {
   const toggleWaterCup = async (index: number) => {
     const newCups = index + 1 <= waterCups ? index : index + 1;
     setWaterCups(newCups);
+    haptic.light();
+    if (newCups === 7) {
+      haptic.success();
+      toast.success('🎉 Meta de água atingida hoje!');
+    }
     const token = await getToken();
     await fetch(`${BACKEND_URL}/api/water`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -136,22 +149,41 @@ export default function DashboardScreen() {
     setShowMeasurement(false);
     setWeight(''); setBodyFat(''); setMuscle(''); setBiceps(''); setChest(''); setWaist(''); setThighs(''); setShoulders(''); setCalves('');
     Alert.alert('Salvo!', 'Medidas registradas');
+    haptic.success();
+    toast.success('Medidas registradas! 📏');
   };
 
   const calorieProgress = data ? Math.min(data.today_calories / data.nutrition_goals.calories, 1) : 0;
   const xpProgress = data ? Math.min(data.xp / data.xp_to_next_level, 1) : 0;
+
+  if (initialLoading) {
+    return (
+      <SafeScreen>
+        <DashboardSkeleton />
+      </SafeScreen>
+    );
+  }
 
   return (
     <SafeScreen>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={styles.greeting}>Olá, {user?.name?.split(' ')[0] || 'Atleta'}</Text>
-              {user?.is_pro ? <ProBadge size="sm" /> : null}
+          <View style={styles.headerLeft}>
+            {user?.picture ? (
+              <Image source={{ uri: user.picture }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                <Text style={styles.avatarLetter}>{(user?.name?.[0] || 'A').toUpperCase()}</Text>
+              </View>
+            )}
+            <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={styles.greeting}>Olá, {user?.name?.split(' ')[0] || 'Atleta'}</Text>
+                {user?.is_pro ? <ProBadge size="sm" /> : null}
+              </View>
+              <Text style={styles.subGreeting}>Vamos treinar hoje?</Text>
             </View>
-            <Text style={styles.subGreeting}>Vamos treinar hoje?</Text>
           </View>
           <View style={styles.headerRight}>
             <TouchableOpacity testID="achievements-btn" onPress={() => router.push('/achievements')} style={styles.headerIcon}>
@@ -190,11 +222,34 @@ export default function DashboardScreen() {
         {/* Nutrition (2nd element on Dashboard) */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Nutrição Hoje</Text>
-          <View style={styles.macroRow}>
-            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_calories || 0)}</Text><Text style={styles.macroLabel}>/ {data?.nutrition_goals?.calories || 2000} kcal</Text></View>
-            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_protein || 0)}g</Text><Text style={styles.macroLabel}>Proteína</Text></View>
+          <View style={styles.nutritionRow}>
+            <ProgressRing
+              size={92}
+              strokeWidth={8}
+              progress={calorieProgress}
+              color={calorieProgress >= 1 ? '#22C55E' : '#FFD400'}
+              centerLabel={String(Math.round(data?.today_calories || 0))}
+              centerSubLabel="KCAL"
+            />
+            <View style={{ flex: 1, marginLeft: 16, justifyContent: 'center', gap: 10 }}>
+              <View>
+                <Text style={styles.nutritionMicroLabel}>META DIÁRIA</Text>
+                <AnimatedNumber
+                  value={data?.nutrition_goals?.calories || 2000}
+                  style={styles.nutritionMicroValue}
+                  suffix=" kcal"
+                />
+              </View>
+              <View>
+                <Text style={styles.nutritionMicroLabel}>PROTEÍNA</Text>
+                <AnimatedNumber
+                  value={data?.today_protein || 0}
+                  style={styles.nutritionMicroValue}
+                  suffix={`g / ${Math.round(data?.nutrition_goals?.protein || 0)}g`}
+                />
+              </View>
+            </View>
           </View>
-          <View style={styles.barBg}><View style={[styles.barFill, { width: `${calorieProgress * 100}%` }]} /></View>
         </View>
 
         {/* Today's Training (fed by Calendário) */}
@@ -338,6 +393,14 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 100 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#27272A' },
+  avatarPlaceholder: { backgroundColor: '#18181B', alignItems: 'center', justifyContent: 'center' },
+  avatarLetter: { color: '#FFF', fontSize: 17, fontWeight: '900' },
+  // Nutrition with ring
+  nutritionRow: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+  nutritionMicroLabel: { color: '#71717A', fontSize: 9, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase' },
+  nutritionMicroValue: { color: '#FFF', fontSize: 14, fontWeight: '800', marginTop: 3 },
   greeting: { fontSize: 26, fontWeight: '900', color: '#FFF', letterSpacing: -0.5 },
   subGreeting: { fontSize: 13, color: '#A1A1AA', marginTop: 4 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
