@@ -115,17 +115,41 @@ export default function ProfileScreen() {
             <Text style={styles.statValue}>{profile?.total_workouts || 0}</Text>
             <Text style={styles.statLabel}>Treinos</Text>
           </View>
-          <View style={styles.statItem}>
-            <Ionicons name="trophy" size={20} color="#FFFFFF" />
+          <TouchableOpacity
+            testID="profile-prs-stat"
+            style={styles.statItem}
+            onPress={() => router.push('/records')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="trophy" size={20} color="#FFD400" />
             <Text style={styles.statValue}>{profile?.total_prs || 0}</Text>
             <Text style={styles.statLabel}>PRs</Text>
-          </View>
+          </TouchableOpacity>
           <View style={styles.statItem}>
             <Ionicons name="medal" size={20} color="#FFFFFF" />
             <Text style={styles.statValue}>{profile?.achievements_count || 0}</Text>
             <Text style={styles.statLabel}>Conquistas</Text>
           </View>
         </View>
+
+        {/* My Records (FREE feature) — quick access to records page */}
+        <TouchableOpacity
+          testID="open-records-btn"
+          style={styles.recordsCard}
+          activeOpacity={0.85}
+          onPress={() => router.push('/records')}
+        >
+          <View style={styles.recordsIconBox}>
+            <Ionicons name="trophy" size={20} color="#000" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.recordsTitle}>Meus Recordes</Text>
+            <Text style={styles.recordsSub}>
+              {profile?.total_prs ? `${profile.total_prs} ${profile.total_prs === 1 ? 'PR registrado' : 'PRs registrados'}` : 'Bata seu primeiro PR'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#000" />
+        </TouchableOpacity>
 
         {/* Macro Calculator (visible to all, Pro-only to use) */}
         <TouchableOpacity
@@ -298,4 +322,9 @@ const styles = StyleSheet.create({
   calcSub: { color: '#71717A', fontSize: 11, marginTop: 2 },
   proPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFD400', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   proPillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  // Records access card
+  recordsCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFD400', borderRadius: 14, padding: 14, marginBottom: 10 },
+  recordsIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
+  recordsTitle: { color: '#000', fontSize: 14, fontWeight: '900' },
+  recordsSub: { color: '#000', fontSize: 11, marginTop: 2, opacity: 0.7, fontWeight: '700' },
 });
