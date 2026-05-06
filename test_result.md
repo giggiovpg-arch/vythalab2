@@ -424,10 +424,118 @@ metadata:
 
 test_plan:
   current_focus:
-    - "AI Meal Nutrient Calculator (POST /api/ai/calculate-meal-nutrients)"
-  stuck_tasks: []
+    - "AI Meal Nutrient Calculator UI (frontend)"
+  stuck_tasks:
+    - "AI Meal Nutrient Calculator UI (frontend) - handleProGate missing PRO_ONLY case"
   test_all: false
   test_priority: "high_first"
+
+frontend_v6_meal_calc_ui:
+  - task: "AI Meal Nutrient Calculator UI (frontend)"
+    implemented: true
+    working: false
+    file: "/app/frontend/app/(tabs)/nutrition.tsx + /app/frontend/lib/proGate.ts"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: false
+          agent: "testing"
+          comment: |
+            UI MOSTLY WORKING but ONE CRITICAL BUG (the exact one flagged in review request).
+            Mobile viewport 390x844, external preview URL, Bearer test_session_fitpulse_123.
+
+            ❌ TEST A — FREE user Pro gate REDIRECT FAILS:
+              Modal opens correctly with title "Calcular Macros (IA)", textarea with placeholder
+              "Ex: 200g de frango grelhado...", hint "💡 Inclua quantidades...", meal type pills
+              (Café/Almoço/Jantar/Lanche), and yellow "Calcular com IA" button. ✓
+              However, after typing "200g de frango, 100g de arroz" and tapping Calcular com IA
+              with FREE user, the URL DID NOT change to /paywall (stayed at /nutrition with
+              modal still open). User instead sees a generic "Erro / Falha ao calcular
+              nutrientes" alert.
+
+              ROOT CAUSE: /app/frontend/lib/proGate.ts handleProGate() only inspects two
+              detail codes: AI_LIMIT_REACHED and WORKOUT_LIMIT_REACHED. It returns false for
+              any other 403 detail. The new endpoint POST /api/ai/calculate-meal-nutrients
+              returns 403 detail="PRO_ONLY" for free users (verified in backend tests).
+              Therefore handleProGate returns false, the else branch fires Alert.alert('Erro',
+              'Falha ao calcular nutrientes'), and the user is never routed to /paywall.
+
+              FIX: add a PRO_ONLY case to handleProGate, e.g.:
+                if (detail === 'PRO_ONLY') {
+                  Alert.alert(
+                    'Recurso Pro',
+                    'Este recurso é exclusivo do FitKeep Pro. Vire Pro para usar a IA.',
+                    [
+                      { text: 'Agora não', style: 'cancel' },
+                      { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+                    ],
+                  );
+                  return true;
+                }
+              Or alternatively router.push('/paywall') directly, matching the pattern used
+              elsewhere. After this fix, calculateMealNutrients in nutrition.tsx (lines
+              253-254) will correctly close the modal via setShowAICalc(false).
+
+            ✅ TEST B — PRO calc PASS (verified by screenshot):
+              After /subscription/validate {fitkeep_pro_monthly}, modal opens, typing
+              "200g de frango grelhado\\n100g de arroz branco cozido", selecting Almoço
+              pill, and tapping Calcular com IA returned the result card with EXACTLY:
+                Title "Frango grelhado com arroz branco"
+                Notes "Valores aproximados baseados em médias USDA/TACO para alimentos
+                       cozidos/preparados; frango grelhado considerado peito sem pele." (italic)
+                Big yellow card "460 kcal"
+                3 colored macro chips: 64.7g PROTEÍNA (blue) / 28.2g CARBO (yellow) /
+                7.5g GORDURA (pink)
+                "Itens detectados" with 2 rows:
+                  - "Frango grelhado 200g" (P 62g · C 0g · G 7.2g) | 330 (yellow)
+                  - "Arroz branco cozido 100g" (P 2.7g · C 28.2g · G 0.3g) | 130 (yellow)
+                Two bottom buttons: "Refazer" (ghost) + "Adicionar ao Diário" (green,
+                testID log-calc-meal-btn). All match review spec ✓.
+
+            ❌ TEST C — Add to diary FAIL (second critical bug):
+              Tapping log-calc-meal-btn fires POST /api/nutrition/meals which returns
+              HTTP 404 Not Found (verified in /var/log/supervisor/backend.out.log:
+              `POST /api/nutrition/meals HTTP/1.1" 404 Not Found`). Meal is never saved
+              to the diary. The alert that DID render is the generic
+              "Erro / Falha ao salvar refeição" from the else branch of logCalcAsMeal
+              (line ~290 in nutrition.tsx), NOT the success "✅ Refeição registrada"
+              alert as expected.
+
+              Also `GET /api/nutrition/today` returns 404; the working endpoint used
+              elsewhere in nutrition.tsx is `GET /api/nutrition/daily?date=YYYY-MM-DD`.
+
+              ROOT CAUSE: logCalcAsMeal uses POST /api/nutrition/meals but the backend
+              router does not expose that path. The existing manual-add-meal flow in
+              the same file calls a different endpoint (likely
+              POST /api/nutrition/meal or POST /api/nutrition/log) — main agent should
+              align logCalcAsMeal with whatever the manual addMeal() function calls.
+
+              FIX: update logCalcAsMeal in /app/frontend/app/(tabs)/nutrition.tsx to
+              call the correct endpoint. Verify by checking the working manual flow's
+              endpoint and matching its payload shape; ensure fetchDaily() refreshes
+              today's totals afterward.
+
+            ⚠️ TEST D (Refazer) and TEST E (Empty validation) — NOT VERIFIED in UI run.
+              After the Alert popup in TEST C the modal portal interfered with subsequent
+              clicks in the headless browser, so the next two scenarios timed out waiting
+              for the textarea selector. Code review of nutrition.tsx confirms:
+                - Refazer button onPress = () => setCalcResult(null) (line ~538), which
+                  re-renders the input view with the empty mealText state — implementation
+                  is correct.
+                - Empty validation in calculateMealNutrients (lines 237-240) does
+                  Alert.alert('Erro', 'Descreva sua refeição (ex: 200g de frango + 100g de
+                  arroz)') BEFORE the fetch — implementation is correct.
+              Both should pass once the user can manually re-verify after the bug fix.
+
+            ✅ TEST F — Cleanup PASS:
+              POST /subscription/cancel → /auth/me returns is_pro=false. Sparkles button
+              still visible on Nutrição header (Pro-gated by backend, not frontend).
+
+            ACTION ITEMS for main agent:
+              1. Add PRO_ONLY handler to /app/frontend/lib/proGate.ts (single-block addition).
+              2. After fix, re-run TEST A to confirm /paywall navigation, plus TEST D/E for
+                 completeness.
 
 backend_v6_meal_calc:
   - task: "AI Meal Nutrient Calculator (replaces generate-recipe)"
