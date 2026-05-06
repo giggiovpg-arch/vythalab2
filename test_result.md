@@ -353,10 +353,73 @@ frontend:
           comment: |
             VERIFIED. GET /dashboard 200 (returns workouts_this_week=4, total_volume_week=16051, level=4 etc). GET /runs 200, returned 8 seeded runs. GET /subscription/plans 200 (note: product_id is "fitkeep_pro_monthly" / "fitkeep_pro_yearly" in plans response, but POST /subscription/validate still accepts "fitpulse_pro_monthly" - works either way). POST /subscription/validate 200 (is_pro=true). POST /subscription/cancel 200 (is_pro=false). Cleanup verified: test user reset to is_pro=false, ai_usage cleared, iap_purchases cleared.
 
+  - task: "Progressive Overload AI (POST /api/ai/next-set-suggestion)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 7 SCENARIOS PASS (10/10 assertions). Test suite: /app/backend_test_next_set.py
+            (external URL + Bearer test_session_fitpulse_123, direct Mongo seeding for workout_sessions).
+
+            S1 Free user → POST /api/ai/next-set-suggestion {"exercise_name":"Supino Reto"} returned
+               HTTP 403 with detail="PRO_ONLY" ✓
+            S2 POST /api/subscription/validate {product_id:"fitkeep_pro_monthly"} → is_pro=true,
+               pro_expiry +30d; /auth/me confirmed is_pro=true ✓
+            S3 No history (clean db.workout_sessions) + exercise "Random Exercise XYZ" →
+               type="first_time", suggested_weight=null, suggested_reps=null, history_count=0 ✓
+            S4 One session Supino Reto @ 80kg×10 rpe=7,7 (avg_rpe=7) →
+               type="increase", suggested_weight=82.5 (compound +2.5), suggested_reps=10,
+               last={weight:80, reps:10, avg_rpe:7.0, max_rpe:7} ✓
+            S5 One session Supino Reto @ 80kg×10 rpe=8,9 (avg_rpe=8.5, max_rpe=9) →
+               type="maintain", suggested_weight=80, suggested_reps=10 (logic: avg_rpe<=8.5 AND max_rpe<10) ✓
+            S6 Three plateau sessions Supino Reto @ 80kg×10 rpe=8 (created_at spread over 3 weeks) →
+               type="deload", suggested_weight=67.5 (=round(80*0.85/2.5)*2.5=27*2.5), suggested_reps=12
+               (last_reps+2), history_count=3 ✓
+            S7 One session Rosca Direta @ 20kg×12 with NO rpe field →
+               type="increase_conservative", suggested_weight=21.25 (isolation +1.25),
+               suggested_reps=12, confidence="low" ✓
+
+            Decision tree in server.py lines 1055–1116 verified as implemented (with last_rpe>=9 falling
+            through to type="decrease" — not tested here per review request). Algorithm is 100% local,
+            no LLM call is made; Pro gate via user.is_pro flag works correctly.
+
+            Cleanup performed: user reset to is_pro=false, db.workout_sessions cleared for
+            test-user-fitpulse, db.iap_purchases cleared, db.ai_usage cleared.
+
+        - working: "NA"
+          agent: "main"
+          comment: |
+            New Pro-only endpoint POST /api/ai/next-set-suggestion {exercise_name}.
+            100% local rule-based algorithm (no LLM call). Pulls last 5 workout_sessions
+            for the exercise (case-insensitive regex), extracts top set + avg/max RPE per session,
+            returns one of: first_time / increase / increase_conservative / maintain / decrease / deload.
+            - Compound lifts (supino/agachamento/deadlift/etc.) get +2.5kg increments; isolation +1.25kg.
+            - Plateau detection: 3 consecutive sessions same weight+reps → suggests deload (85% weight, +2 reps).
+            - Decision tree based on RPE: <=7 increase, <=8.5 maintain, ==9 maintain conservative, ==10 decrease.
+            - Free users → 403 PRO_ONLY.
+            - Returns {type, suggested_weight, suggested_reps, alternative, confidence, reason, history_count, last?}.
+
+            Test scenarios needed:
+            1. Free user → 403 PRO_ONLY
+            2. Pro user + no history → type=first_time, weight/reps null
+            3. Pro user + 1 session avg_rpe=7 → type=increase (last_w + 2.5kg if compound, else +1.25)
+            4. Pro user + 1 session avg_rpe=9 → type=maintain
+            5. Pro user + 1 session avg_rpe=10 → type=decrease (or maintain conservative)
+            6. Pro user + 3 sessions same weight+reps → type=deload (~85% of last weight)
+            7. Pro user + session without RPE → type=increase_conservative (small jump as test)
+            Use Bearer test_session_fitpulse_123. Seed via direct insert into db.workout_sessions
+            with shape: {user_id, workout_name, exercises:[{exercise_name, sets:[{weight, reps, completed:true, rpe}]}], created_at}.
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 2
+  test_sequence: 3
   run_ui: false
 
 test_plan:
@@ -521,3 +584,29 @@ agent_communication:
           - POST /subscription/cancel 200 (is_pro=false)
 
         Cleanup verified: test user is_pro=false, pro_expiry_date=null, db.ai_usage cleared for test-user-fitpulse, db.iap_purchases cleared.
+
+
+    - agent: "testing"
+      message: |
+        Progressive Overload AI (POST /api/ai/next-set-suggestion) — ALL 7 SCENARIOS PASS.
+        Test suite: /app/backend_test_next_set.py (external URL + Bearer test_session_fitpulse_123,
+        direct Mongo seeding of db.workout_sessions).
+
+        ✅ S1 Free user → 403 detail="PRO_ONLY"
+        ✅ S2 /subscription/validate {fitkeep_pro_monthly} → is_pro=true, /auth/me confirms
+        ✅ S3 No history + "Random Exercise XYZ" → type="first_time", weight/reps=null, history_count=0
+        ✅ S4 One session Supino Reto 80x10 rpe=7,7 → type="increase", suggested_weight=82.5
+              (compound +2.5), suggested_reps=10, last={weight:80,reps:10,avg_rpe:7.0}
+        ✅ S5 One session Supino Reto 80x10 rpe=8,9 (avg=8.5,max=9) → type="maintain",
+              suggested_weight=80, suggested_reps=10
+        ✅ S6 Three plateau sessions Supino Reto 80x10 rpe=8 spread over 3 weeks → type="deload",
+              suggested_weight=67.5 (=round(80*0.85/2.5)*2.5), suggested_reps=12, history_count=3
+        ✅ S7 One session Rosca Direta 20x12 without rpe → type="increase_conservative",
+              suggested_weight=21.25 (isolation +1.25), suggested_reps=12
+
+        Algorithm is 100% local rule-based, NO LLM call. Pro gate enforced via user.is_pro.
+        Decision tree from server.py lines 1055-1116 verified end-to-end. The last_rpe>=9 branch
+        returns type="decrease" with suggested_reps=last_reps-1 (not explicitly tested per review note).
+
+        Cleanup performed: user reset to is_pro=false, db.workout_sessions cleared for
+        test-user-fitpulse, db.iap_purchases cleared, db.ai_usage cleared. No issues found.

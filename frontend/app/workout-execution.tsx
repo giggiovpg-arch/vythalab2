@@ -37,6 +37,7 @@ export default function WorkoutExecutionScreen() {
   const [startTime] = useState<number>(Date.now());
   const [showSummary, setShowSummary] = useState(false);
   const [summaryData, setSummaryData] = useState({ sets: 0, volume: 0, duration: 0 });
+  const [rpeTarget, setRpeTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const timerRefs = useRef<Map<number, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
@@ -126,7 +127,31 @@ export default function WorkoutExecutionScreen() {
       // Start timer for this exercise
       updated[exIdx].timerActive = true;
       updated[exIdx].timerSeconds = updated[exIdx].rest_seconds;
+    } else {
+      // Clear RPE if uncompleted
+      updated[exIdx].sets[setIdx].rpe = undefined;
     }
+    setExercises(updated);
+    // Open RPE selector after completing (not on un-complete)
+    if (!wasCompleted) {
+      setRpeTarget({ exIdx, setIdx });
+    }
+  };
+
+  const setRpeForTarget = (rpe: number) => {
+    if (!rpeTarget) return;
+    const updated = [...exercises];
+    updated[rpeTarget.exIdx].sets[rpeTarget.setIdx].rpe = rpe;
+    setExercises(updated);
+  };
+
+  const applySuggestion = (exIdx: number, weight: number, reps: number) => {
+    const updated = [...exercises];
+    // Apply to first incomplete set, otherwise to first set
+    const sets = updated[exIdx].sets;
+    const targetIdx = sets.findIndex(s => !s.completed);
+    const idx = targetIdx >= 0 ? targetIdx : 0;
+    sets[idx] = { ...sets[idx], weight, reps };
     setExercises(updated);
   };
 
@@ -224,6 +249,12 @@ export default function WorkoutExecutionScreen() {
               </View>
             </TouchableOpacity>
 
+            {/* AI Progression Suggestion (Pro feature, locked teaser for free) */}
+            <ProgressionSuggestion
+              exerciseName={ex.exercise_name}
+              onApply={(w, r) => applySuggestion(exIdx, w, r)}
+            />
+
             {/* Column Headers */}
             <View style={styles.colHeaders}>
               <Text style={[styles.colH, { width: 32 }]}>Série</Text>
@@ -235,43 +266,65 @@ export default function WorkoutExecutionScreen() {
 
             {/* Sets */}
             {ex.sets.map((set, setIdx) => (
-              <View key={setIdx} style={[styles.setRow, set.completed && styles.setRowDone]}>
-                <Text style={[styles.setNum, set.completed && styles.doneText]}>{set.set_number}</Text>
-                <Text style={[styles.prevText, { flex: 1 }]}>
-                  {set.previous_reps != null ? `${set.previous_reps}x${set.previous_weight}kg` : '—'}
-                </Text>
-                <TextInput
-                  testID={`reps-${exIdx}-${setIdx}`}
-                  style={[styles.setInput, set.completed && styles.doneInput]}
-                  value={String(set.reps)}
-                  onChangeText={(v) => updateSetValue(exIdx, setIdx, 'reps', v)}
-                  keyboardType="numeric"
-                  selectTextOnFocus
-                />
-                <TextInput
-                  testID={`weight-${exIdx}-${setIdx}`}
-                  style={[styles.setInput, styles.weightInput, set.completed && styles.doneInput]}
-                  value={String(set.weight)}
-                  onChangeText={(v) => updateSetValue(exIdx, setIdx, 'weight', v)}
-                  keyboardType="numeric"
-                  selectTextOnFocus
-                />
-                <TouchableOpacity
-                  testID={`plate-${exIdx}-${setIdx}`}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/plate-calculator',
-                      params: { weight: String(set.weight) },
-                    })
-                  }
-                  hitSlop={10}
-                  style={styles.plateBtn}
-                >
-                  <Ionicons name="disc-outline" size={20} color="#A1A1AA" />
-                </TouchableOpacity>
-                <TouchableOpacity testID={`check-${exIdx}-${setIdx}`} onPress={() => completeSet(exIdx, setIdx)} style={styles.checkBtn}>
-                  <Ionicons name={set.completed ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={set.completed ? '#22C55E' : '#71717A'} />
-                </TouchableOpacity>
+              <View key={setIdx}>
+                <View style={[styles.setRow, set.completed && styles.setRowDone]}>
+                  <Text style={[styles.setNum, set.completed && styles.doneText]}>{set.set_number}</Text>
+                  <Text style={[styles.prevText, { flex: 1 }]}>
+                    {set.previous_reps != null ? `${set.previous_reps}x${set.previous_weight}kg` : '—'}
+                  </Text>
+                  <TextInput
+                    testID={`reps-${exIdx}-${setIdx}`}
+                    style={[styles.setInput, set.completed && styles.doneInput]}
+                    value={String(set.reps)}
+                    onChangeText={(v) => updateSetValue(exIdx, setIdx, 'reps', v)}
+                    keyboardType="numeric"
+                    selectTextOnFocus
+                  />
+                  <TextInput
+                    testID={`weight-${exIdx}-${setIdx}`}
+                    style={[styles.setInput, styles.weightInput, set.completed && styles.doneInput]}
+                    value={String(set.weight)}
+                    onChangeText={(v) => updateSetValue(exIdx, setIdx, 'weight', v)}
+                    keyboardType="numeric"
+                    selectTextOnFocus
+                  />
+                  <TouchableOpacity
+                    testID={`plate-${exIdx}-${setIdx}`}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/plate-calculator',
+                        params: { weight: String(set.weight) },
+                      })
+                    }
+                    hitSlop={10}
+                    style={styles.plateBtn}
+                  >
+                    <Ionicons name="disc-outline" size={20} color="#A1A1AA" />
+                  </TouchableOpacity>
+                  <TouchableOpacity testID={`check-${exIdx}-${setIdx}`} onPress={() => completeSet(exIdx, setIdx)} style={styles.checkBtn}>
+                    <Ionicons name={set.completed ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={set.completed ? '#22C55E' : '#71717A'} />
+                  </TouchableOpacity>
+                </View>
+                {/* RPE badge below row when set is completed */}
+                {set.completed && (
+                  <TouchableOpacity
+                    testID={`rpe-badge-${exIdx}-${setIdx}`}
+                    onPress={() => setRpeTarget({ exIdx, setIdx })}
+                    style={styles.rpeBadgeRow}
+                    activeOpacity={0.7}
+                  >
+                    {set.rpe ? (
+                      <View style={[styles.rpePill, { backgroundColor: rpeColor(set.rpe) + '25', borderColor: rpeColor(set.rpe) + '60' }]}>
+                        <Text style={[styles.rpePillText, { color: rpeColor(set.rpe) }]}>RPE {set.rpe}</Text>
+                      </View>
+                    ) : (
+                      <View style={styles.rpePillEmpty}>
+                        <Ionicons name="add-circle-outline" size={11} color="#71717A" />
+                        <Text style={styles.rpePillEmptyText}>Adicionar RPE</Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                )}
               </View>
             ))}
 
@@ -338,9 +391,23 @@ export default function WorkoutExecutionScreen() {
           </View>
         </View>
       </Modal>
+      {/* RPE Selector */}
+      <RPESelector
+        visible={!!rpeTarget}
+        onClose={() => setRpeTarget(null)}
+        onSelect={(rpe) => setRpeForTarget(rpe)}
+      />
     </SafeScreen>
   );
 }
+
+// Color mapping for RPE pill
+const rpeColor = (rpe: number): string => {
+  if (rpe <= 7) return '#22C55E';
+  if (rpe <= 8) return '#FACC15';
+  if (rpe <= 9) return '#F97316';
+  return '#EF4444';
+};
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
@@ -388,4 +455,10 @@ const styles = StyleSheet.create({
   summaryStatLabel: { fontSize: 10, color: '#71717A', marginTop: 4, textTransform: 'uppercase' },
   summaryBtn: { backgroundColor: '#FFF', borderRadius: 50, paddingVertical: 14, paddingHorizontal: 32, width: '100%', alignItems: 'center' },
   summaryBtnText: { fontSize: 15, fontWeight: '700', color: '#000' },
+  // RPE badge below set rows
+  rpeBadgeRow: { paddingHorizontal: 4, marginBottom: 4 },
+  rpePill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, marginLeft: 32 },
+  rpePillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  rpePillEmpty: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: '#27272A', borderStyle: 'dashed', marginLeft: 32 },
+  rpePillEmptyText: { fontSize: 10, color: '#71717A', fontWeight: '700' },
 });
