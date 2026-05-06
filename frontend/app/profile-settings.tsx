@@ -35,6 +35,9 @@ export default function ProfileScreen() {
   const [goalProt, setGoalProt] = useState('');
   const [goalCarbs, setGoalCarbs] = useState('');
   const [goalFat, setGoalFat] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const fetchProfile = async () => {
     try {
@@ -59,6 +62,41 @@ export default function ProfileScreen() {
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: logout },
     ]);
+  };
+
+  const openDeleteModal = () => {
+    setDeleteConfirmText('');
+    setShowDeleteModal(true);
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR') {
+      Alert.alert('Confirmação inválida', 'Digite EXCLUIR exatamente para confirmar.');
+      return;
+    }
+    setDeleting(true);
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const res = await fetch(`${BACKEND_URL}/api/auth/delete-account`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (res.ok) {
+        await AsyncStorage.removeItem('session_token');
+        setShowDeleteModal(false);
+        Alert.alert(
+          'Conta excluída',
+          'Todos os seus dados foram removidos permanentemente.',
+          [{ text: 'OK', onPress: () => { logout(); router.replace('/'); } }]
+        );
+      } else {
+        const j = await res.json().catch(() => ({}));
+        Alert.alert('Erro', j.detail || 'Falha ao excluir a conta. Tente novamente.');
+      }
+    } catch (e) {
+      Alert.alert('Erro', 'Falha na conexão. Verifique sua internet e tente novamente.');
+    }
+    setDeleting(false);
   };
 
   const openGoalsEditor = () => {
@@ -253,7 +291,71 @@ export default function ProfileScreen() {
           <Ionicons name="log-out-outline" size={20} color="#EF4444" />
           <Text style={styles.logoutText}>Sair da Conta</Text>
         </TouchableOpacity>
+
+        {/* Delete Account */}
+        <TouchableOpacity testID="delete-account-btn" style={styles.deleteAccountBtn} onPress={openDeleteModal}>
+          <Ionicons name="trash-outline" size={18} color="#EF4444" />
+          <Text style={styles.deleteAccountText}>Excluir Conta</Text>
+        </TouchableOpacity>
+        <Text style={styles.deleteAccountHint}>
+          Remove permanentemente seus dados (treinos, refeições, recordes, etc.). Ação irreversível.
+        </Text>
       </ScrollView>
+
+      {/* Delete Account Confirmation Modal */}
+      <Modal visible={showDeleteModal} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.deleteIconBox}>
+              <Ionicons name="warning" size={32} color="#EF4444" />
+            </View>
+            <Text style={styles.deleteModalTitle}>Excluir conta permanentemente?</Text>
+            <Text style={styles.deleteModalBody}>
+              Isso apagará TODOS os seus dados:{'\n'}
+              • Treinos e sessões{'\n'}
+              • Refeições e nutrição{'\n'}
+              • Recordes pessoais (PRs){'\n'}
+              • Medidas corporais{'\n'}
+              • Lembretes e configurações{'\n\n'}
+              Esta ação é IRREVERSÍVEL. Para confirmar, digite "EXCLUIR" abaixo:
+            </Text>
+            <TextInput
+              testID="delete-confirm-input"
+              style={styles.deleteConfirmInput}
+              placeholder="Digite EXCLUIR"
+              placeholderTextColor="#52525B"
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              editable={!deleting}
+            />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: '#27272A' }]}
+                onPress={() => { setShowDeleteModal(false); setDeleteConfirmText(''); }}
+                disabled={deleting}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '600' }}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="confirm-delete-account-btn"
+                style={[
+                  styles.modalBtn,
+                  { backgroundColor: '#EF4444' },
+                  (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR' || deleting) && { opacity: 0.4 },
+                ]}
+                onPress={handleDeleteAccount}
+                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR' || deleting}
+              >
+                <Text style={{ color: '#FFF', fontWeight: '700' }}>
+                  {deleting ? 'Excluindo...' : 'Excluir'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Edit Goals Modal */}
       <Modal visible={showGoals} animationType="slide" transparent>
@@ -321,6 +423,13 @@ const styles = StyleSheet.create({
   logoutText: { fontSize: 14, fontWeight: '600', color: '#EF4444' },
   privacyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', marginTop: 12 },
   privacyRowText: { fontSize: 14, fontWeight: '600', color: '#E4E4E7' },
+  deleteAccountBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#3F1212', backgroundColor: '#1A0808', marginTop: 12 },
+  deleteAccountText: { fontSize: 14, fontWeight: '700', color: '#EF4444' },
+  deleteAccountHint: { fontSize: 11, color: '#71717A', textAlign: 'center', marginTop: 8, paddingHorizontal: 12, lineHeight: 16 },
+  deleteIconBox: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#1A0808', borderWidth: 1, borderColor: '#3F1212', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', marginBottom: 12 },
+  deleteModalTitle: { fontSize: 18, fontWeight: '800', color: '#FFF', textAlign: 'center', marginBottom: 12 },
+  deleteModalBody: { fontSize: 13, color: '#A1A1AA', lineHeight: 20, marginBottom: 16 },
+  deleteConfirmInput: { backgroundColor: '#0A0A0A', borderRadius: 10, padding: 12, color: '#FFF', fontSize: 16, fontWeight: '700', borderWidth: 1, borderColor: '#27272A', textAlign: 'center', letterSpacing: 1 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, width: '100%', borderWidth: 1, borderColor: '#27272A' },
   modalCardTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },

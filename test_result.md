@@ -424,12 +424,87 @@ metadata:
 
 test_plan:
   current_focus:
-    - "AI Workout Generator — Foco selector (focus: upper/lower/full_body)"
+    - "DELETE /api/auth/delete-account — full cascade delete"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 backend_recent_changes:
+  - task: "DELETE /api/auth/delete-account — Account deletion (LGPD/Google Play compliance)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            Added DELETE /api/auth/delete-account endpoint that cascades a delete_many
+            for user_id across 15 collections (workouts, workout_sessions, run_sessions,
+            meals, body_measurements, water_intake, supplements, supplement_log,
+            personal_records, schedules, custom_reminders, notification_prefs, ai_usage,
+            iap_purchases, user_sessions) and finally removes the users document.
+            Returns {"message": "...", "deleted": {<col>: count}}.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 29/29 ASSERTIONS PASS. Test suite: /app/backend_test_delete_account.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api).
+
+            Approach (per review request): created a DISPOSABLE test user
+            (user_id=delete-test-user-<ts>, session_token=disposable_test_token_<ts>) by
+            inserting directly into db.users + db.user_sessions via motor. Original test
+            user test_session_fitpulse_123 was NOT touched.
+
+            ✅ Pre-flight: GET /auth/me with original Bearer test_session_fitpulse_123 → 200.
+            ✅ Disposable user seeded across 6 data collections:
+                - db.workouts: 2 docs
+                - db.workout_sessions: 1 doc
+                - db.meals: 1 doc
+                - db.body_measurements: 1 doc
+                - db.water_intake: 1 doc
+                - db.personal_records: 1 doc
+            ✅ Sanity: GET /auth/me with disposable token → 200 with correct user_id.
+
+            ✅ DELETE /api/auth/delete-account (Bearer disposable token):
+                HTTP 200, body =
+                {
+                  "message": "Account deleted successfully",
+                  "deleted": {
+                    "workouts": 2, "workout_sessions": 1, "run_sessions": 0,
+                    "meals": 1, "body_measurements": 1, "water_intake": 1,
+                    "supplements": 0, "supplement_log": 0, "personal_records": 1,
+                    "schedules": 0, "custom_reminders": 0, "notification_prefs": 0,
+                    "ai_usage": 0, "iap_purchases": 0, "user_sessions": 1,
+                    "users": 1
+                  }
+                }
+                All seeded counts (workouts=2, workout_sessions=1, meals=1,
+                body_measurements=1, water_intake=1, personal_records=1, user_sessions=1,
+                users=1) match exactly.
+
+            ✅ Cascade verified directly in MongoDB:
+                db.users.find_one({"user_id": <disposable>}) → None
+                db.user_sessions.find_one({"user_id": <disposable>}) → None
+                count_documents() = 0 across all 8 seeded collections.
+
+            ✅ Auth fails after deletion: GET /api/auth/me with disposable token →
+                HTTP 401 {"detail":"Invalid session"} (no auto-recreate; get_current_user
+                in server.py L115 raises 401 when user_sessions row is gone).
+
+            ✅ Original test user UNTOUCHED: GET /api/auth/me with Bearer
+                test_session_fitpulse_123 → 200, user_id="test-user-fitpulse" preserved.
+
+            ✅ Final cleanup safeguard: delete_many across all 16 collections for the
+                disposable user_id — no residual rows.
+
+            Endpoint matches spec exactly. Implementation in server.py L202-247 is
+            correct: 15 collection cascade + final users delete + structured
+            deletion_summary response. Ready for production / Google Play
+            data-deletion compliance.
+
   - task: "AI Workout Generator — focus parameter (upper/lower/full_body)"
     implemented: true
     working: true

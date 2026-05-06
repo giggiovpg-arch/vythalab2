@@ -199,6 +199,53 @@ async def logout(request: Request, response: Response):
     response.delete_cookie(key="session_token", path="/")
     return {"message": "Logged out"}
 
+@api_router.delete("/auth/delete-account")
+async def delete_account(request: Request):
+    """
+    Permanently delete the current user account and ALL associated data.
+    Required for LGPD/GDPR compliance and Google Play "Account deletion" requirement.
+    """
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+
+    # Cascade-delete every collection that holds user data
+    collections_to_purge = [
+        db.workouts,
+        db.workout_sessions,
+        db.run_sessions,
+        db.meals,
+        db.body_measurements,
+        db.water_intake,
+        db.supplements,
+        db.supplement_log,
+        db.personal_records,
+        db.schedules,
+        db.custom_reminders,
+        db.notification_prefs,
+        db.ai_usage,
+        db.iap_purchases,
+        db.user_sessions,
+    ]
+    deletion_summary = {}
+    for col in collections_to_purge:
+        try:
+            res = await col.delete_many({"user_id": user_id})
+            deletion_summary[col.name] = res.deleted_count
+        except Exception as e:
+            logger.error(f"Failed to delete from {col.name} for user {user_id}: {e}")
+            deletion_summary[col.name] = -1
+
+    # Finally delete the user document itself
+    try:
+        await db.users.delete_one({"user_id": user_id})
+        deletion_summary["users"] = 1
+    except Exception as e:
+        logger.error(f"Failed to delete user {user_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to delete account")
+
+    logger.info(f"Account deleted for user {user_id}: {deletion_summary}")
+    return {"message": "Account deleted successfully", "deleted": deletion_summary}
+
 # ===== WORKOUT ROUTES =====
 
 @api_router.get("/workouts")
