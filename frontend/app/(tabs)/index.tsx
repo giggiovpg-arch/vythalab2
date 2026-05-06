@@ -164,6 +164,27 @@ export default function DashboardScreen() {
 
         <UpgradeBanner />
 
+        {/* Quick Actions (moved to top) */}
+        <Text style={styles.sectionTitle}>Ações Rápidas</Text>
+        <View style={styles.actionsGridTop}>
+          <TouchableOpacity testID="quick-action-measure" style={styles.actionCard} onPress={() => setShowMeasurement(true)}>
+            <Ionicons name="body-outline" size={24} color="#FFF" />
+            <Text style={styles.actionText}>Medidas</Text>
+          </TouchableOpacity>
+          <TouchableOpacity testID="quick-action-profile" style={styles.actionCard} onPress={() => router.push('/profile-settings')}>
+            <Ionicons name="person-outline" size={24} color="#FFF" />
+            <Text style={styles.actionText}>Perfil</Text>
+          </TouchableOpacity>
+          <TouchableOpacity testID="quick-action-calendar" style={styles.actionCard} onPress={() => router.push('/calendar')}>
+            <Ionicons name="calendar-outline" size={24} color="#FFF" />
+            <Text style={styles.actionText}>Calendário</Text>
+          </TouchableOpacity>
+          <TouchableOpacity testID="quick-action-notifications" style={styles.actionCard} onPress={() => router.push('/notifications')}>
+            <Ionicons name="notifications-outline" size={24} color="#FFF" />
+            <Text style={styles.actionText}>Lembretes</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Training Pulse: Weekly streak + Recovery + Calendar heatmap */}
         <TrainingPulse />
 
@@ -187,12 +208,12 @@ export default function DashboardScreen() {
         <View style={styles.card}>
           <View style={styles.waterHeader}>
             <Text style={styles.sectionTitle}>Água</Text>
-            <Text style={styles.waterCount}>{waterCups}/8 copos</Text>
+            <Text style={styles.waterCount}>{waterCups}/7 copos</Text>
           </View>
           <View style={styles.waterGrid}>
-            {Array.from({ length: 8 }, (_, i) => (
+            {Array.from({ length: 7 }, (_, i) => (
               <TouchableOpacity key={i} testID={`water-cup-${i}`} onPress={() => toggleWaterCup(i)} style={[styles.waterCup, i < waterCups && styles.waterCupFilled]}>
-                <Ionicons name={i < waterCups ? 'water' : 'water-outline'} size={18} color={i < waterCups ? '#000' : '#71717A'} />
+                <Ionicons name={i < waterCups ? 'water' : 'water-outline'} size={18} color={i < waterCups ? '#FFFFFF' : '#71717A'} />
               </TouchableOpacity>
             ))}
           </View>
@@ -234,23 +255,6 @@ export default function DashboardScreen() {
             <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_protein || 0)}g</Text><Text style={styles.macroLabel}>Proteína</Text></View>
           </View>
           <View style={styles.barBg}><View style={[styles.barFill, { width: `${calorieProgress * 100}%` }]} /></View>
-        </View>
-
-        {/* Quick Actions */}
-        <Text style={styles.sectionTitle}>Ações Rápidas</Text>
-        <View style={styles.actionsGrid}>
-          <TouchableOpacity testID="quick-action-measure" style={styles.actionCard} onPress={() => setShowMeasurement(true)}>
-            <Ionicons name="body-outline" size={26} color="#FFF" />
-            <Text style={styles.actionText}>Medidas</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-profile" style={styles.actionCard} onPress={() => router.push('/profile-settings')}>
-            <Ionicons name="person-outline" size={26} color="#FFF" />
-            <Text style={styles.actionText}>Perfil</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-notifications" style={styles.actionCard} onPress={() => router.push('/notifications')}>
-            <Ionicons name="notifications-outline" size={26} color="#FFF" />
-            <Text style={styles.actionText}>Lembretes</Text>
-          </TouchableOpacity>
         </View>
       </ScrollView>
 
@@ -348,8 +352,8 @@ const styles = StyleSheet.create({
   waterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   waterCount: { fontSize: 13, color: '#71717A', fontWeight: '600' },
   waterGrid: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  waterCup: { width: 36, height: 36, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212' },
-  waterCupFilled: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  waterCup: { width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212' },
+  waterCupFilled: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
   // Supplements
   suppHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   suppGrid: { gap: 6 },
@@ -368,7 +372,8 @@ const styles = StyleSheet.create({
   macroLabel: { fontSize: 11, color: '#71717A', marginTop: 2 },
   // Actions
   actionsGrid: { flexDirection: 'row', gap: 10 },
-  actionCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 6 },
+  actionsGridTop: { flexDirection: 'row', gap: 8, marginBottom: 20 },
+  actionCard: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 6 },
   actionText: { fontSize: 10, color: '#A1A1AA', textAlign: 'center', fontWeight: '600' },
   // Modals
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#27272A' },

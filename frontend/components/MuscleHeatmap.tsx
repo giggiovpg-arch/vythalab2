@@ -185,10 +185,11 @@ export default function MuscleHeatmap({ days = 7 }: HeatmapProps) {
 
   const intensity = data?.intensity || ({} as Record<MuscleGroup, number>);
   const totalSets = data?.total_sets || ({} as Record<MuscleGroup, number>);
-  const trainedMuscles = (Object.entries(totalSets) as [MuscleGroup, number][])
-    .filter(([, v]) => v > 0)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4);
+  // Show ALL 12 muscles sorted by sets desc (trained first), then untrained
+  const allMuscles = (Object.keys(LABELS) as MuscleGroup[])
+    .map((m) => [m, totalSets[m] || 0] as [MuscleGroup, number])
+    .sort((a, b) => b[1] - a[1]);
+  const trainedCount = allMuscles.filter(([, v]) => v > 0).length;
 
   return (
     <View style={styles.card}>
@@ -231,24 +232,22 @@ export default function MuscleHeatmap({ days = 7 }: HeatmapProps) {
         <Text style={styles.legendLabel}>baixa → alta</Text>
       </View>
 
-      {trainedMuscles.length > 0 && (
+      {trainedCount > 0 ? (
         <View style={styles.statsRow}>
-          {trainedMuscles.map(([m, sets]) => (
+          {allMuscles.map(([m, sets]) => (
             <View key={m} style={styles.stat}>
               <View style={[styles.statDot, { backgroundColor: colorFor(intensity[m] || 0) }]} />
-              <View>
-                <Text style={styles.statLabel}>{LABELS[m]}</Text>
-                <Text style={styles.statValue}>{Math.round(sets)} séries</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.statLabel} numberOfLines={1}>{LABELS[m]}</Text>
+                <Text style={styles.statValue}>{sets > 0 ? `${Math.round(sets)} séries` : '—'}</Text>
               </View>
             </View>
           ))}
         </View>
-      )}
-
-      {trainedMuscles.length === 0 && (
+      ) : (
         <View style={styles.empty}>
           <Ionicons name="barbell-outline" size={20} color="#71717A" />
-          <Text style={styles.emptyText}>Nenhum treino registrado nos últimos 7 dias</Text>
+          <Text style={styles.emptyText}>Nenhum treino registrado nos últimos {days} dias</Text>
         </View>
       )}
     </View>
