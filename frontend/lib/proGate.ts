@@ -37,5 +37,16 @@ export async function handleProGate(res: Response, router: Router): Promise<bool
     );
     return true;
   }
+  if (detail === 'PRO_ONLY') {
+    Alert.alert(
+      'Recurso exclusivo Pro',
+      'Esta funcionalidade está disponível apenas para assinantes do FitKeep Pro.',
+      [
+        { text: 'Agora não', style: 'cancel' },
+        { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+      ],
+    );
+    return true;
+  }
   return false;
 }

@@ -272,7 +272,7 @@ export default function NutritionScreen() {
         carbs: Math.round(it.carbs || 0),
         fat: Math.round(it.fat || 0),
       }));
-      const res = await fetch(`${BACKEND_URL}/api/nutrition/meals`, {
+      const res = await fetch(`${BACKEND_URL}/api/meals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
