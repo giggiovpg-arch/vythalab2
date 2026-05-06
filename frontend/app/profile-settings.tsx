@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
+import MacroCalculator from '../components/MacroCalculator';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
@@ -29,6 +30,7 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [showGoals, setShowGoals] = useState(false);
+  const [showCalc, setShowCalc] = useState(false);
   const [goalCal, setGoalCal] = useState('');
   const [goalProt, setGoalProt] = useState('');
   const [goalCarbs, setGoalCarbs] = useState('');
@@ -125,6 +127,41 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Macro Calculator (visible to all, Pro-only to use) */}
+        <TouchableOpacity
+          testID="open-calculator-btn"
+          style={styles.calcCard}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (!user?.is_pro) {
+              router.push('/paywall');
+              return;
+            }
+            setShowCalc(true);
+          }}
+        >
+          <View style={styles.calcIconBox}>
+            <Ionicons name="calculator" size={20} color="#FFF" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Calculadora de Macros</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>
+              {user?.is_pro
+                ? 'Calcule calorias e macros (Katch-McArdle)'
+                : 'Disponível no FitKeep Pro'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
         {/* Nutrition Goals */}
         <View style={styles.section}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -207,6 +244,13 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Macro Calculator (Pro feature) */}
+      <MacroCalculator
+        visible={showCalc}
+        onClose={() => setShowCalc(false)}
+        onSaved={fetchProfile}
+      />
     </SafeScreen>
   );
 }
@@ -246,4 +290,12 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 12, color: '#71717A', marginTop: 10, marginBottom: 4 },
   fieldInput: { backgroundColor: '#121212', borderRadius: 8, padding: 12, color: '#FFF', fontSize: 16, borderWidth: 1, borderColor: '#27272A' },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
+  // Macro calculator card
+  calcCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: '#27272A' },
+  calcIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#18181B', alignItems: 'center', justifyContent: 'center' },
+  calcTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  calcTitle: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  calcSub: { color: '#71717A', fontSize: 11, marginTop: 2 },
+  proPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFD400', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  proPillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
 });
