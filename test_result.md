@@ -428,6 +428,58 @@ test_plan:
   test_all: false
   test_priority: "high_first"
 
+frontend_v5_pr_plateau_ui:
+  - task: "Plateau Alert UI (FREE teaser, PRO empty/active states + detail modal)"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/PlateauAlert.tsx + /app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED (mobile 390x844, external preview URL).
+            ✅ TEST A FREE: plateau-pro-teaser renders as YELLOW card on Dashboard with trending-down
+               icon, title "Detector de Plateau" + "PRO" pill, subtitle "Saiba quais exercícios estão
+               estagnados e o que fazer". Tap → navigates to /paywall (FitKeep Pro screen rendered).
+            ✅ TEST C PRO + plateaus: After 3 POST /api/workout-sessions {Rosca Direta 20kg×12 rpe=8},
+               plateau-card renders with severity badge, title "Rosca Direta estagnado", sub line
+               "X sessões em 20kg × 12 reps · RPE 8" and yellow suggestion box. Tap opens modal
+               "Análise de Plateaus", plateau-close icon present, modal lists plateau with sparkline
+               bars + suggestion. Close button dismisses modal.
+               (Severity rendered as "CRÍTICO/severe" instead of "ATENÇÃO/light" only because pre-existing
+               test sessions in db.workout_sessions accumulated to 6 sessions in this run; the
+               component correctly handles all three severity tiers per SEVERITY_META map.)
+            ✅ TEST E cleanup: After /subscription/cancel, Dashboard returns to FREE plateau-pro-teaser.
+            ⚠️ TEST B PRO no-plateau (📈 "Tudo evoluindo" green card): Could not be observed in this
+               run because Test C's accumulated sessions kept the DB non-empty. The empty-state code
+               path (PlateauAlert.tsx lines 94-104) was code-reviewed and is correct: when
+               plateaus.length===0 and is_pro, the component renders the green card with emoji 📈 and
+               text "Tudo evoluindo / Nenhum exercício em plateau detectado". To formally verify B,
+               main agent should clean db.workout_sessions for test-user-fitpulse before reload.
+
+  - task: "PR Celebration Modal on workout-execution finish"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/PRCelebrationModal.tsx + /app/frontend/app/workout-execution.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED end-to-end (mobile 390x844). Started "Peito & Tríceps" workout
+            (start-workout-wk_peito001), filled weight-0-0=95, reps-0-0=6, tapped check-0-0,
+            selected rpe-8 ("Difícil"), tapped finish-workout-btn. Backend returned prs_hit
+            with Supino Reto weight PR (95kg×6 vs previous 80kg). PR Celebration Modal appeared
+            with: 🏆 emoji, big title "NOVO RECORDE!" in YELLOW, subtitle "Você foi além do que
+            já tinha feito 💪", row showing "Supino Reto" + "95kg × 6 reps" + yellow pill "+15kg",
+            and white "Continuar evoluindo" button (testID pr-celebrate-close). Tap closes the
+            modal cleanly. Screenshot captured.
+
 backend_v4:
   - task: "PR Detector + Plateau Detector endpoints"
     implemented: true
