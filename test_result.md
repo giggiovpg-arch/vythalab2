@@ -428,6 +428,32 @@ test_plan:
   test_all: false
   test_priority: "high_first"
 
+frontend_progressive_overload:
+  - task: "Progressive Overload IA UI (workout-execution + RPESelector + ProgressionSuggestion)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/workout-execution.tsx + /app/frontend/components/RPESelector.tsx + /app/frontend/components/ProgressionSuggestion.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 5 SCENARIOS (A–E) PASS (mobile 390x844, external URL + Bearer test_session_fitpulse_123).
+
+            ✅ A) FREE user locked Pro teaser: After /subscription/cancel, starting "Peito & Tríceps" workout shows YELLOW (#FFD400) locked card for EACH of 3 exercises (Supino Reto, Supino Inclinado, Crucifixo) — 4 cards total visible in DOM (one per exercise card on mount). Card shows "Sugestão IA Pro" title + lock icon + "Receba sugestão de peso/reps baseada no seu RPE" subtitle. Tapping the card navigates to paywall (FitPulse Pro content rendered).
+
+            ✅ B) PRO user AI suggestion: After /subscription/validate {fitkeep_pro_monthly}, reloading app and starting workout — yellow locked cards DISAPPEAR (0 count). Since seeded data contains no workout_sessions for these exercise names, all exercises render "Primeira vez" gray cards with text "Primeira vez fazendo <exercise>. Comece confortável e foque na forma." This is the documented valid fallback per review note. No Aplicar button in first_time mode (correct behavior — suggested_weight/reps are null).
+
+            ✅ C) RPE Selector modal: Tapping check-0-0 opens bottom-sheet modal with title "Como foi essa série?", subtitle "RPE — Rate of Perceived Exertion", all 5 options present (rpe-6 Fácil, rpe-7 Tranquilo, rpe-8 Difícil, rpe-9 Pesado, rpe-10 Falha) with correct emojis and color bars. Tapping rpe-8 closes modal and renders colored pill "RPE 8" (testID rpe-badge-0-0, yellow #FACC15). Tapping the badge reopens modal; selecting rpe-6 updates badge to "RPE 6" (green).
+
+            ✅ D) Skip RPE flow: Tapping check-0-1 opens modal; tapping "Pular" closes modal WITHOUT setting RPE; a dashed pill with "Adicionar RPE" appears (testID rpe-badge-0-1). Tapping it reopens the modal successfully.
+
+            ✅ E) Save workout with RPE: Tapping finish-workout-btn sends POST /api/workout-sessions with body containing exercises[0].sets[0] = {"set_number":1,"reps":10,"weight":80,"completed":true,"rpe":6}. Summary modal "Treino Concluído! 💪" appears with stats (2 Séries, 1600kg Volume, duration). Tapping "Voltar ao Dashboard" closes modal.
+
+            Cleanup: /subscription/cancel called successfully → user reset to free. No console errors beyond the known benign 401 on initial mount (auto-recovers).
+
 frontend_features_v2:
   - task: "Muscle Heatmap on Progress tab (UI)"
     implemented: true
