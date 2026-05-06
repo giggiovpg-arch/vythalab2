@@ -237,6 +237,17 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color={user?.is_pro ? '#000000' : '#FFFFFF'} />
         </TouchableOpacity>
 
+        {/* Privacy Policy Link */}
+        <TouchableOpacity
+          testID="privacy-link"
+          style={styles.privacyRow}
+          onPress={() => router.push('/privacy')}
+        >
+          <Ionicons name="shield-checkmark-outline" size={18} color="#A1A1AA" />
+          <Text style={styles.privacyRowText}>Política de Privacidade</Text>
+          <Ionicons name="chevron-forward" size={16} color="#71717A" style={{ marginLeft: 'auto' }} />
+        </TouchableOpacity>
+
         {/* Logout */}
         <TouchableOpacity testID="logout-btn" style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color="#EF4444" />
@@ -308,6 +319,8 @@ const styles = StyleSheet.create({
   subTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   subSub: { color: '#A1A1AA', fontSize: 12, marginTop: 2 },
   logoutText: { fontSize: 14, fontWeight: '600', color: '#EF4444' },
+  privacyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', marginTop: 12 },
+  privacyRowText: { fontSize: 14, fontWeight: '600', color: '#E4E4E7' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, width: '100%', borderWidth: 1, borderColor: '#27272A' },
   modalCardTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },

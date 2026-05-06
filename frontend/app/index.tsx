@@ -97,6 +97,9 @@ export default function LoginScreen() {
           <Text style={styles.disclaimer}>
             Fit. Track. Evolve.
           </Text>
+          <TouchableOpacity onPress={() => router.push('/privacy')} style={styles.privacyLink}>
+            <Text style={styles.privacyText}>Política de Privacidade</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </SafeScreen>
@@ -181,5 +184,15 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     letterSpacing: 2,
     textTransform: 'uppercase',
+  },
+  privacyLink: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  privacyText: {
+    fontSize: 12,
+    color: '#A1A1AA',
+    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
 });
