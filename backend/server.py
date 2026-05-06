@@ -66,6 +66,7 @@ class WorkoutSessionSet(BaseModel):
     reps: int
     weight: float
     completed: bool = False
+    rpe: Optional[int] = None  # 6-10, optional
 
 class WorkoutSessionExercise(BaseModel):
     exercise_name: str
@@ -974,7 +975,147 @@ async def muscle_heatmap(request: Request, days: int = 7):
     }
 
 
-# ===== DASHBOARD: TRAINING CALENDAR + WEEKLY STREAK + RECOVERY =====
+# ===== AI: NEXT SET SUGGESTION (Progressive Overload) — Pro feature =====
+
+# Compound lifts get smaller relative jumps, isolation gets bigger %
+COMPOUND_KEYWORDS = [
+    "supino", "agachamento", "levantamento terra", "deadlift", "puxada",
+    "remada", "barra fixa", "desenvolvimento", "shoulder press", "leg press",
+    "stiff", "hip thrust", "front squat", "back squat",
+]
+
+def is_compound(name: str) -> bool:
+    n = (name or "").lower()
+    return any(k in n for k in COMPOUND_KEYWORDS)
+
+class NextSetRequest(BaseModel):
+    exercise_name: str
+
+@api_router.post("/ai/next-set-suggestion")
+async def next_set_suggestion(data: NextSetRequest, request: Request):
+    """Suggest next session weight/reps based on RPE history.
+    100% local rule-based algorithm — no LLM call. Pro feature."""
+    user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+
+    user_id = user["user_id"]
+    name_lower = data.exercise_name.lower()
+    # Pull last 5 sessions where this exercise appeared
+    sessions = await db.workout_sessions.find(
+        {"user_id": user_id, "exercises.exercise_name": {"$regex": data.exercise_name, "$options": "i"}},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(5)
+
+    # Extract this exercise from each session
+    history = []
+    for s in sessions:
+        for ex in s.get("exercises", []):
+            if (ex.get("exercise_name") or "").lower() == name_lower:
+                completed_sets = [st for st in ex.get("sets", []) if st.get("completed")]
+                if not completed_sets:
+                    continue
+                # Top set = heaviest weight
+                top = max(completed_sets, key=lambda x: (x.get("weight", 0), x.get("reps", 0)))
+                rpes = [st["rpe"] for st in completed_sets if st.get("rpe")]
+                history.append({
+                    "date": s.get("date"),
+                    "weight": top.get("weight", 0),
+                    "reps": top.get("reps", 0),
+                    "n_sets": len(completed_sets),
+                    "avg_rpe": sum(rpes) / len(rpes) if rpes else None,
+                    "max_rpe": max(rpes) if rpes else None,
+                })
+
+    if not history:
+        return {
+            "type": "first_time",
+            "suggested_weight": None,
+            "suggested_reps": None,
+            "alternative": None,
+            "confidence": "low",
+            "reason": "Primeira vez fazendo este exercício. Comece com um peso confortável e foque na forma.",
+            "history_count": 0,
+        }
+
+    last = history[0]
+    last_w = last["weight"]
+    last_reps = last["reps"]
+    last_rpe = last["avg_rpe"]
+    last_max_rpe = last["max_rpe"]
+    increment = 2.5 if is_compound(data.exercise_name) else 1.25
+
+    # Plateau detection: same weight 3+ sessions with similar reps
+    plateau = (
+        len(history) >= 3
+        and all(abs(h["weight"] - last_w) < 0.01 for h in history[:3])
+        and all(abs(h["reps"] - last_reps) <= 1 for h in history[:3])
+    )
+
+    # Decision tree
+    if plateau:
+        deload_w = round((last_w * 0.85) / 2.5) * 2.5
+        return {
+            "type": "deload",
+            "suggested_weight": deload_w,
+            "suggested_reps": last_reps + 2,
+            "alternative": {"weight": last_w, "reps": last_reps},
+            "confidence": "high",
+            "reason": f"Você está há 3 sessões em {last_w}kg × {last_reps}. Hora de uma semana leve (deload) e voltar mais forte.",
+            "history_count": len(history),
+            "last": last,
+        }
+
+    if last_rpe is None:
+        # No RPE data — conservative: suggest small increase
+        return {
+            "type": "increase_conservative",
+            "suggested_weight": last_w + increment,
+            "suggested_reps": last_reps,
+            "alternative": {"weight": last_w, "reps": last_reps + 1},
+            "confidence": "low",
+            "reason": f"Última: {last_w}kg × {last_reps}. Sem dados de RPE — incremento pequeno como teste.",
+            "history_count": len(history),
+            "last": last,
+        }
+
+    if last_rpe <= 7:
+        return {
+            "type": "increase",
+            "suggested_weight": last_w + increment,
+            "suggested_reps": last_reps,
+            "alternative": {"weight": last_w, "reps": last_reps + 1},
+            "confidence": "high",
+            "reason": f"Última sessão foi tranquila (RPE {last_rpe:.1f}). Hora de subir para {last_w + increment}kg.",
+            "history_count": len(history),
+            "last": last,
+        }
+
+    if last_rpe <= 8.5 and (last_max_rpe or 0) < 10:
+        return {
+            "type": "maintain",
+            "suggested_weight": last_w,
+            "suggested_reps": last_reps,
+            "alternative": {"weight": last_w, "reps": last_reps + 1},
+            "confidence": "high",
+            "reason": f"RPE {last_rpe:.1f} indica peso ideal. Mantenha {last_w}kg e tente +1 rep para progredir.",
+            "history_count": len(history),
+            "last": last,
+        }
+
+    # last_rpe >= 9 → repeat or decrease
+    return {
+        "type": "decrease",
+        "suggested_weight": last_w,
+        "suggested_reps": max(1, last_reps - 1),
+        "alternative": {"weight": max(0, last_w - increment), "reps": last_reps},
+        "confidence": "medium",
+        "reason": f"Última sessão foi pesada (RPE {last_rpe:.1f}). Repita {last_w}kg para consolidar antes de subir.",
+        "history_count": len(history),
+        "last": last,
+    }
+
+
 
 RECOVERY_HOURS = {
     "chest": 48, "back": 72, "shoulders": 48,

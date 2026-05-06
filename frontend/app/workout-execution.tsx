@@ -1,5 +1,7 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert, Vibration, Modal } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
+import RPESelector from '../components/RPESelector';
+import ProgressionSuggestion from '../components/ProgressionSuggestion';
 import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,6 +17,7 @@ interface SetData {
   completed: boolean;
   previous_reps?: number;
   previous_weight?: number;
+  rpe?: number;
 }
 
 interface ExerciseData {
