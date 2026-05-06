@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Alert,
 import SafeScreen from '../components/SafeScreen';
 import RPESelector from '../components/RPESelector';
 import ProgressionSuggestion from '../components/ProgressionSuggestion';
+import PRCelebrationModal from '../components/PRCelebrationModal';
 import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -38,6 +39,7 @@ export default function WorkoutExecutionScreen() {
   const [showSummary, setShowSummary] = useState(false);
   const [summaryData, setSummaryData] = useState({ sets: 0, volume: 0, duration: 0 });
   const [rpeTarget, setRpeTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
+  const [prsHit, setPrsHit] = useState<any[]>([]);
   const timerRefs = useRef<Map<number, NodeJS.Timeout>>(new Map());
 
   useEffect(() => {
@@ -209,7 +211,11 @@ export default function WorkoutExecutionScreen() {
         }),
       });
       if (res.ok) {
+        const saved = await res.json();
         setSummaryData({ sets: completedSets, volume: Math.round(totalVolume), duration: durationMinutes });
+        if (saved && Array.isArray(saved.prs_hit) && saved.prs_hit.length > 0) {
+          setPrsHit(saved.prs_hit);
+        }
         setShowSummary(true);
       } else {
         Alert.alert('Erro', 'Falha ao salvar treino');
@@ -391,6 +397,13 @@ export default function WorkoutExecutionScreen() {
           </View>
         </View>
       </Modal>
+      {/* PR Celebration Modal (shown after save if any PRs hit) */}
+      <PRCelebrationModal
+        visible={prsHit.length > 0}
+        prs={prsHit}
+        onClose={() => setPrsHit([])}
+      />
+
       {/* RPE Selector */}
       <RPESelector
         visible={!!rpeTarget}

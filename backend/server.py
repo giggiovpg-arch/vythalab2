@@ -274,19 +274,64 @@ async def create_workout_session(data: WorkoutSessionCreate, request: Request):
     }
     await db.workout_sessions.insert_one(session)
     session.pop("_id", None)
-    # Check for PRs
+    # ===== PR DETECTION (FREE feature) =====
+    # Detect PRs in: max weight, e1RM (Epley), and best reps@weight.
+    prs_hit: List[Dict[str, Any]] = []
     for ex in data.exercises:
-        max_weight = max((s.weight for s in ex.sets if s.completed), default=0)
-        if max_weight > 0:
-            existing_pr = await db.personal_records.find_one(
-                {"user_id": user["user_id"], "exercise_name": ex.exercise_name}, {"_id": 0}
+        completed_sets = [s for s in ex.sets if s.completed]
+        if not completed_sets:
+            continue
+        # Compute top set + best e1RM in this session
+        top_set = max(completed_sets, key=lambda s: s.weight)
+        max_weight = top_set.weight
+        best_e1rm = max(s.weight * (1 + s.reps / 30) for s in completed_sets)
+        best_e1rm_round = round(best_e1rm, 1)
+        existing_pr = await db.personal_records.find_one(
+            {"user_id": user["user_id"], "exercise_name": ex.exercise_name}, {"_id": 0}
+        )
+        prev_weight = (existing_pr or {}).get("weight", 0)
+        prev_e1rm = (existing_pr or {}).get("e1rm", 0)
+        new_pr_doc: Dict[str, Any] = {**(existing_pr or {})}
+        new_pr_doc["user_id"] = user["user_id"]
+        new_pr_doc["exercise_name"] = ex.exercise_name
+        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        # Weight PR
+        if max_weight > prev_weight:
+            new_pr_doc["weight"] = max_weight
+            new_pr_doc["weight_reps"] = top_set.reps
+            new_pr_doc["weight_date"] = date_str
+            prs_hit.append({
+                "exercise_name": ex.exercise_name,
+                "type": "weight",
+                "new_value": max_weight,
+                "previous_value": prev_weight,
+                "reps": top_set.reps,
+            })
+        # e1RM PR
+        if best_e1rm_round > prev_e1rm:
+            new_pr_doc["e1rm"] = best_e1rm_round
+            new_pr_doc["e1rm_date"] = date_str
+            if max_weight <= prev_weight:
+                # Only emit e1RM PR celebration if weight PR didn't already
+                prs_hit.append({
+                    "exercise_name": ex.exercise_name,
+                    "type": "e1rm",
+                    "new_value": best_e1rm_round,
+                    "previous_value": prev_e1rm,
+                    "reps": top_set.reps,
+                })
+        if new_pr_doc.keys() - {"user_id", "exercise_name"}:
+            await db.personal_records.update_one(
+                {"user_id": user["user_id"], "exercise_name": ex.exercise_name},
+                {"$set": new_pr_doc},
+                upsert=True,
             )
-            if not existing_pr or max_weight > existing_pr.get("weight", 0):
-                await db.personal_records.update_one(
-                    {"user_id": user["user_id"], "exercise_name": ex.exercise_name},
-                    {"$set": {"weight": max_weight, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}},
-                    upsert=True
-                )
+    # Persist prs_hit on the session for later display
+    if prs_hit:
+        await db.workout_sessions.update_one(
+            {"session_id": session["session_id"]}, {"$set": {"prs_hit": prs_hit}}
+        )
+        session["prs_hit"] = prs_hit
     # Update streak and XP
     await update_streak_and_xp(user["user_id"])
     return session
@@ -1756,6 +1801,151 @@ async def get_schedule_today(request: Request):
                 "workout": w,
             }
     return {"day": today_key, "item": item}
+
+
+# =============================================================
+# PR Detector (FREE) + Plateau Detector (PRO)
+# =============================================================
+
+
+@api_router.get("/prs")
+async def list_prs(request: Request):
+    """List all personal records for the user, sorted by most recent."""
+    user = await get_current_user(request)
+    docs = await db.personal_records.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).to_list(500)
+    # Sort by latest date (weight_date or e1rm_date or date)
+    def _latest(d: Dict[str, Any]) -> str:
+        return d.get("weight_date") or d.get("e1rm_date") or d.get("date") or ""
+    docs.sort(key=_latest, reverse=True)
+    return docs
+
+
+@api_router.get("/prs/recent")
+async def recent_prs(request: Request, days: int = 30):
+    """Return PRs hit in the last N days (from session prs_hit array)."""
+    user = await get_current_user(request)
+    start = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    sessions = await db.workout_sessions.find(
+        {
+            "user_id": user["user_id"],
+            "created_at": {"$gte": start},
+            "prs_hit": {"$exists": True, "$ne": []},
+        },
+        {"_id": 0, "prs_hit": 1, "created_at": 1, "session_id": 1, "workout_name": 1},
+    ).sort("created_at", -1).to_list(100)
+    out: List[Dict[str, Any]] = []
+    for s in sessions:
+        for pr in s.get("prs_hit", []) or []:
+            out.append({
+                **pr,
+                "session_id": s.get("session_id"),
+                "workout_name": s.get("workout_name"),
+                "created_at": s.get("created_at"),
+            })
+    return out
+
+
+# ---- Plateau Detection (PRO ONLY) ----
+
+# Compound lifts get larger plateau-tolerance windows
+_COMPOUND_KEYWORDS = [
+    "supino", "agachamento", "levantamento terra", "deadlift", "squat",
+    "barra fixa", "remada", "puxada", "desenvolvimento", "stiff", "leg press",
+    "front squat", "back squat", "hip thrust",
+]
+
+
+def _is_compound(name: str) -> bool:
+    n = name.lower()
+    return any(k in n for k in _COMPOUND_KEYWORDS)
+
+
+@api_router.get("/insights/plateaus")
+async def insights_plateaus(request: Request, weeks: int = 6):
+    """Pro-only. Detects exercises in plateau by analyzing top-set trend across last sessions."""
+    user = await get_current_user(request)
+    if not user.get("is_pro"):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+    start = (datetime.now(timezone.utc) - timedelta(weeks=weeks)).isoformat()
+    sessions = await db.workout_sessions.find(
+        {"user_id": user["user_id"], "created_at": {"$gte": start}}, {"_id": 0}
+    ).sort("created_at", 1).to_list(500)
+    # Group top sets by exercise name (case-insensitive)
+    by_ex: Dict[str, List[Dict[str, Any]]] = {}
+    for s in sessions:
+        for ex in s.get("exercises", []) or []:
+            comp = [st for st in ex.get("sets", []) if st.get("completed")]
+            if not comp:
+                continue
+            top = max(comp, key=lambda st: st.get("weight", 0))
+            avg_rpe_vals = [st.get("rpe") for st in comp if st.get("rpe") is not None]
+            avg_rpe = sum(avg_rpe_vals) / len(avg_rpe_vals) if avg_rpe_vals else None
+            key = (ex.get("exercise_name") or "").lower().strip()
+            if not key:
+                continue
+            by_ex.setdefault(key, []).append({
+                "exercise_name": ex.get("exercise_name"),
+                "weight": top.get("weight", 0),
+                "reps": top.get("reps", 0),
+                "avg_rpe": avg_rpe,
+                "date": s.get("date") or s.get("created_at", "")[:10],
+                "created_at": s.get("created_at"),
+            })
+
+    plateaus: List[Dict[str, Any]] = []
+    for key, hist in by_ex.items():
+        if len(hist) < 3:
+            continue
+        # Use last up-to-7 sessions
+        recent = hist[-7:]
+        if len(recent) < 3:
+            continue
+        last = recent[-1]
+        # Plateau if last 3+ sessions have <= weight (no PR) and similar reps
+        n_stuck = 1
+        for prev in reversed(recent[:-1]):
+            same_or_lower_w = prev["weight"] >= last["weight"]
+            similar_reps = abs(prev["reps"] - last["reps"]) <= 1
+            if same_or_lower_w and similar_reps:
+                n_stuck += 1
+            else:
+                break
+        if n_stuck < 3:
+            continue
+        severity = "light" if n_stuck == 3 else "medium" if n_stuck <= 5 else "severe"
+        # Determine suggestion
+        rpe_vals = [r["avg_rpe"] for r in recent if r["avg_rpe"] is not None]
+        avg_rpe_recent = sum(rpe_vals) / len(rpe_vals) if rpe_vals else None
+        if severity == "severe" and avg_rpe_recent and avg_rpe_recent >= 9:
+            sugg_type = "rest"
+            suggestion = f"Você está em overreaching no {last['exercise_name']}. Tire 4-7 dias de descanso desse exercício."
+        elif severity in ("medium", "severe"):
+            new_w = round((last["weight"] * 0.85) / 2.5) * 2.5
+            sugg_type = "deload"
+            suggestion = f"Faça uma semana de deload no {last['exercise_name']}: {new_w}kg × {last['reps'] + 2} reps."
+        else:
+            inc = 2.5 if _is_compound(last["exercise_name"]) else 1.25
+            sugg_type = "small_increase"
+            suggestion = f"Tente +{inc}kg ou +1 rep na próxima sessão de {last['exercise_name']}."
+        plateaus.append({
+            "exercise_name": last["exercise_name"],
+            "severity": severity,
+            "sessions_stuck": n_stuck,
+            "current_weight": last["weight"],
+            "current_reps": last["reps"],
+            "avg_rpe": round(avg_rpe_recent, 1) if avg_rpe_recent else None,
+            "suggestion_type": sugg_type,
+            "suggestion": suggestion,
+            "trend": [{"weight": r["weight"], "reps": r["reps"], "date": r["date"]} for r in recent],
+        })
+    # Most severe first
+    sev_order = {"severe": 0, "medium": 1, "light": 2}
+    plateaus.sort(key=lambda p: (sev_order[p["severity"]], -p["sessions_stuck"]))
+    return {"plateaus": plateaus, "weeks_analyzed": weeks}
+
+
 
 
 

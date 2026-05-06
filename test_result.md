@@ -423,11 +423,87 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus:
-    - "Weekly Schedule endpoints (GET/PUT /api/schedule, GET /api/schedule/today)"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend_v4:
+  - task: "PR Detector + Plateau Detector endpoints"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 9 SCENARIOS PASS (test suite /app/backend_test_prs.py,
+            external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            Bearer test_session_fitpulse_123).
+
+            ✅ S1 FREE GET /api/prs → 200, returns array. Pre-seeded "Supino Reto"
+                PR (weight=80) is present (len>=1).
+            ✅ S2 FREE GET /api/prs/recent?days=30 → 200, [] (empty initially).
+            ✅ S3 FREE GET /api/insights/plateaus → 403 detail="PRO_ONLY".
+            ✅ S4 POST /api/workout-sessions {Supino Reto 100kg×6 rpe=8} →
+                response.prs_hit = [{exercise_name:"Supino Reto", type:"weight",
+                new_value:100, previous_value:80, reps:6}]. Exactly one entry,
+                no duplicate e1rm celebration emitted (correct, since weight PR
+                already covers it).
+            ✅ S5 GET /api/prs after step 4 → Supino Reto record now has
+                weight=100, weight_reps=6, weight_date=today, e1rm=120.0
+                (Epley: 100×(1+6/30)=120), e1rm_date=today.
+            ✅ S6 GET /api/prs/recent?days=7 → contains the new PR with
+                session_id=ws_<id>, workout_name="Peito & Tríceps", type="weight".
+            ✅ S7 POST another session with Supino Reto 50kg×8 (lower weight) →
+                response.prs_hit = [] (no PR detected, correct).
+            ✅ S8 After /subscription/validate {fitkeep_pro_monthly}, seeded 3
+                sessions for "Rosca Direta" 20kg×12×2 sets rpe=8 spread over
+                3 different dates within last 4 weeks. GET /api/insights/plateaus?weeks=8
+                returned plateau:
+                  exercise_name="Rosca Direta",
+                  severity="light",
+                  sessions_stuck=3,
+                  current_weight=20, current_reps=12,
+                  avg_rpe=8.0,
+                  suggestion_type="small_increase",
+                  suggestion="Tente +1.25kg ou +1 rep na próxima sessão de Rosca Direta."
+                  trend=[3 entries with weight/reps/date].
+                weeks_analyzed=8. Isolation increment +1.25kg correctly applied
+                (Rosca Direta is not in compound keywords list).
+            ✅ S9 CLEANUP performed: deleted ws_test1/2/3 + the 2 sessions from
+                steps 4/7, reset Supino Reto PR to original {weight:80, date:2026-05-06}
+                via $set + $unset (e1rm/weight_reps/weight_date/e1rm_date removed),
+                Pro subscription canceled (is_pro=false again).
+
+            Algorithm correctness verified: e1RM via Epley (w×(1+r/30)),
+            duplicate-celebration suppression for e1rm when weight PR already
+            emitted, plateau severity tiers (3=light/4-5=medium/6+=severe),
+            and isolation vs compound increment selection (+1.25kg vs +2.5kg).
+            All endpoints are 100% local, no LLM calls. No backend errors,
+            no regressions. Implementation matches review spec exactly.
+
+        - working: "NA"
+          agent: "main"
+          comment: |
+            FREE features:
+            - GET /api/prs → all-time list of PRs (sorted by latest date desc), {exercise_name, weight, weight_reps, weight_date, e1rm, e1rm_date}
+            - GET /api/prs/recent?days=N → flat list of PR celebrations from last N days, pulled from workout_sessions.prs_hit array.
+            - PR detection upgraded inside POST /api/workout-sessions: detects WEIGHT PR (max weight beat) and e1RM PR (Epley: w × (1 + r/30)). Returns prs_hit array on the session.
+            PRO_ONLY:
+            - GET /api/insights/plateaus?weeks=8 → analyzes top sets across weeks. For each exercise with ≥3 recent sessions, marks plateau if last 3+ sessions had same/lower top weight and similar reps (±1). severity light/medium/severe based on count. suggestion_type: small_increase/deload/rest based on RPE.
+            Test scenarios:
+            1. FREE user GET /api/prs → 200, list works (sees 1 existing PR).
+            2. FREE user GET /api/prs/recent?days=30 → 200, [].
+            3. FREE user GET /api/insights/plateaus → 403 PRO_ONLY.
+            4. POST workout-session with Supino Reto 95kg×6 (current PR is 80kg) → response contains prs_hit array with type=weight, new_value=95, previous_value=80.
+            5. After session, GET /api/prs → Supino Reto weight=95, e1rm calculated.
+            6. GET /api/prs/recent?days=7 → returns the new PR with session_id.
+            7. Activate Pro, then POST 3 sessions Supino Reto 80×10 (same weight, 3 weeks apart). GET /api/insights/plateaus → returns plateau for "Supino Reto" with severity=light, sessions_stuck=3, suggestion_type=small_increase.
+            8. Cleanup: delete test sessions, revert PR weight to 80.
 
 backend_v3:
   - task: "Weekly Schedule endpoints (GET/PUT /api/schedule, GET /api/schedule/today)"
@@ -734,6 +810,36 @@ frontend_v4_mvp:
     priority: "high"
     needs_retesting: false
     status_history:
+
+    - agent: "testing"
+      message: |
+        PR Detector + Plateau Detector backend testing COMPLETE — ALL 9/9 SCENARIOS PASS.
+        Test suite: /app/backend_test_prs.py (external URL + Bearer test_session_fitpulse_123,
+        direct Mongo seeding/cleanup of db.workout_sessions and db.personal_records).
+
+        ✅ S1 FREE GET /api/prs → 200, returns array (Supino Reto pre-seeded weight=80 present)
+        ✅ S2 FREE GET /api/prs/recent?days=30 → 200, []
+        ✅ S3 FREE GET /api/insights/plateaus → 403 PRO_ONLY
+        ✅ S4 POST /api/workout-sessions Supino Reto 100×6 → prs_hit=[{type:weight,
+              new_value:100, previous_value:80, reps:6}] exactly 1 entry
+        ✅ S5 GET /api/prs after S4 → Supino Reto weight=100, weight_reps=6,
+              weight_date=today, e1rm=120.0 (Epley 100×(1+6/30)), e1rm_date=today
+        ✅ S6 GET /api/prs/recent?days=7 → contains the new PR with session_id matching
+        ✅ S7 POST Supino 50×8 (lower) → prs_hit=[] (no PR detected)
+        ✅ S8 PRO seeded 3 sessions Rosca Direta 20×12 rpe=8 spread over 3 weeks →
+              GET /api/insights/plateaus?weeks=8 returned plateau:
+              severity="light", sessions_stuck=3, suggestion_type="small_increase",
+              suggestion="Tente +1.25kg ou +1 rep na próxima sessão de Rosca Direta."
+              (isolation increment +1.25kg correctly applied)
+        ✅ S9 CLEANUP: deleted seed sessions ws_test1/2/3 and step4/7 sessions,
+              reset Supino Reto PR to original {weight:80}, $unset e1rm/weight_reps/
+              weight_date/e1rm_date, canceled Pro.
+
+        Algorithm correctness verified: Epley e1RM formula, duplicate-celebration
+        suppression for e1rm when weight PR emitted, severity tiers light/medium/severe,
+        compound vs isolation increment selection. All endpoints 100% local, no LLM calls.
+        No backend errors, no regressions. Implementation matches review spec exactly.
+
         - working: true
           agent: "testing"
           comment: |

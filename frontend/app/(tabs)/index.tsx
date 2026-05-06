@@ -4,6 +4,7 @@ import UpgradeBanner from '../../components/UpgradeBanner';
 import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
 import TodaysTraining from '../../components/TodaysTraining';
+import PlateauAlert from '../../components/PlateauAlert';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -188,6 +189,9 @@ export default function DashboardScreen() {
 
         {/* Today's Training (fed by Calendário) */}
         <TodaysTraining />
+
+        {/* Plateau Detector (Pro feature) */}
+        <PlateauAlert />
 
         {/* Training Pulse: Weekly streak + Recovery + Calendar heatmap */}
         <TrainingPulse />
