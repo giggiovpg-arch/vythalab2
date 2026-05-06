@@ -3,6 +3,7 @@ import SafeScreen from '../../components/SafeScreen';
 import UpgradeBanner from '../../components/UpgradeBanner';
 import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
+import TodaysTraining from '../../components/TodaysTraining';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -184,6 +185,9 @@ export default function DashboardScreen() {
             <Text style={styles.actionText}>Lembretes</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Today's Training (fed by Calendário) */}
+        <TodaysTraining />
 
         {/* Training Pulse: Weekly streak + Recovery + Calendar heatmap */}
         <TrainingPulse />

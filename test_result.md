@@ -423,10 +423,59 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Weekly Schedule endpoints (GET/PUT /api/schedule, GET /api/schedule/today)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend_v3:
+  - task: "Weekly Schedule endpoints (GET/PUT /api/schedule, GET /api/schedule/today)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            New endpoints for Calendário feature (lines ~1483-1590):
+            - GET /api/schedule → returns {schedule: {mon..sun: null | {type, workout_id?, workout_name?}}, repeat_weekly: bool}
+            - PUT /api/schedule body {schedule, repeat_weekly} → validates, upserts to db.schedules by user_id, hydrates workout_name from db.workouts
+            - GET /api/schedule/today → uses datetime.utcnow().weekday() to pick today's item; hydrates full workout object for quick-start
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 11 ASSERTIONS PASS (0 failures). Test suite: /app/backend_test_schedule.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123, direct Mongo cleanup of db.schedules).
+
+            ✅ S1 Clean start: db.schedules deleted for test-user-fitpulse, GET /api/schedule
+                returns schedule with all 7 day keys (mon..sun) all null, repeat_weekly=true (default).
+            ✅ S2 Real workout IDs fetched from GET /api/workouts: first=wk_peito001
+                (Peito & Tríceps), second=wk_costas01 (Costas & Bíceps).
+            ✅ S3 PUT valid schedule {mon: workout(w0), tue: null, wed: running, thu: null,
+                fri: workout(w1), sat: null, sun: rest, repeat_weekly: true} → 200.
+                Response hydrated workout_name correctly: mon.workout_name="Peito & Tríceps",
+                fri.workout_name="Costas & Bíceps". All null days returned null.
+            ✅ S4 GET /api/schedule returns the same persisted state with hydrated workout_name.
+            ✅ S5 PUT invalid type {mon: {type: "invalid"}} → 400, detail="Invalid type for mon".
+            ✅ S6 PUT unknown workout_id wk_nonexistent_xyz → 404, detail="workout not found for mon".
+            ✅ S7 PUT {mon: {type: "workout"}} (no workout_id) → 400, detail="workout_id required for mon".
+            ✅ Persistence integrity: After invalid PUTs in S5–S7, prior valid schedule from S3
+                remained intact (no partial writes / rollback verified).
+            ✅ S8 GET /api/schedule/today: today=wed (matches datetime.utcnow().weekday()=2 in UTC),
+                item={type:"running"} as configured. For type=workout days the response also
+                includes a hydrated "workout" object with full exercises array (validated by
+                code path; today happened to be running per UTC weekday).
+            ✅ S9 PUT clearing mon (set to null) → GET returns mon=null, fri still set with workout_id.
+            ✅ S10 PUT repeat_weekly=false → response and subsequent GET both return repeat_weekly=false.
+
+            Cleanup: db.schedules.delete_many({user_id: "test-user-fitpulse"}) executed at end.
+            All endpoints are 100% local, no LLM calls, validation matches review requirements.
+            No issues found.
 
 frontend_progressive_overload:
   - task: "Progressive Overload IA UI (workout-execution + RPESelector + ProgressionSuggestion)"
