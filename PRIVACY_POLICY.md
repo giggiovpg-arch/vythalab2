@@ -155,7 +155,7 @@ A qualquer momento, você pode solicitar gratuitamente, pelo e-mail **contato@fi
 
 ### 9.1. Como excluir sua conta
 
-Você pode excluir sua conta diretamente no app em **Perfil → Configurações → Excluir Conta**, ou enviando um e-mail para **contato@fitkeep.com.br** com o título "Exclusão de Conta". A exclusão é definitiva e remove todos os seus dados pessoais em até 30 dias.
+Você pode excluir sua conta diretamente no app em **Perfil → Configurações → Excluir Conta**. A operação requer confirmação digitando a palavra "EXCLUIR" e remove **imediatamente e de forma irreversível** todos os seus dados pessoais (treinos, sessões, refeições, recordes, medidas, lembretes, status de assinatura) das nossas bases. Alternativamente, envie um e-mail para **contato@fitkeep.com.br** com o título "Exclusão de Conta".
 
 ---
 
