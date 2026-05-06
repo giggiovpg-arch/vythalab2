@@ -423,10 +423,62 @@ metadata:
   run_ui: false
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "AI Meal Nutrient Calculator (POST /api/ai/calculate-meal-nutrients)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend_v6_meal_calc:
+  - task: "AI Meal Nutrient Calculator (replaces generate-recipe)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            Replaced POST /api/ai/generate-recipe with POST /api/ai/calculate-meal-nutrients (Pro-only).
+            - Free user → 403 PRO_ONLY
+            - Pro user → uses GPT-5.2 via Emergent LLM key, returns {name, items:[...], totals:{calories,protein,carbs,fat}, notes}
+            - Reuses AIRecipeRequest model (uses .ingredients as free-text meal description).
+            Test scenarios:
+            1. FREE POST → 403 PRO_ONLY (cancel Pro first via /api/subscription/cancel).
+            2. Activate Pro (POST /api/subscription/validate). POST with body {"ingredients":["200g de frango grelhado","100g de arroz branco cozido"]} → 200, response.items is array ≥2, response.totals.calories>0, totals.protein>0.
+            3. Empty: POST with {"ingredients":[]} → 400 with detail "meal description required".
+            4. Old endpoint POST /api/ai/generate-recipe → 404 Not Found (no longer exists).
+            5. Cleanup: cancel Pro.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 7/7 ASSERTIONS PASS. Test suite: /app/backend_test_meal_calc.py
+            (external URL + Bearer test_session_fitpulse_123).
+
+            ✅ S1 FREE user POST /api/ai/calculate-meal-nutrients {"ingredients":["200g frango"]}
+                → 403 detail="PRO_ONLY" (after /subscription/cancel pre-step).
+            ✅ S2 POST /api/subscription/validate {purchase_token:"test", product_id:"fitkeep_pro_monthly"}
+                → 200, is_pro=true.
+            ✅ S3 POST with ["200g de frango grelhado","100g de arroz branco cozido"] → 200. Response:
+                name="Frango grelhado com arroz branco" (non-empty str ✓),
+                items_len=2 (array ≥2 ✓), each item has name/calories/protein/carbs/fat as str/number,
+                totals={calories:460, protein:64.7, carbs:28.2, fat:7.5} — calories in 300–700 ✓,
+                protein>30 ✓ (frango high-protein), notes present with USDA/TACO reference. Real
+                GPT-5.2 call via Emergent LLM Key (~3s latency, verified in backend log).
+            ✅ S4a POST {"ingredients":[]} → 400 detail="meal description required".
+            ✅ S4b POST {"ingredients":[""]} → 400 detail="meal description required"
+                (empty-after-strip path correctly rejected).
+            ✅ S5 POST /api/ai/generate-recipe → 404 {"detail":"Not Found"} (old endpoint removed
+                from router as expected).
+            ✅ S6 POST /api/subscription/cancel → 200, is_pro=false (cleanup).
+
+            Shape validation on Pro success response confirmed: {name, items:[{name,calories,
+            protein,carbs,fat}], totals:{calories,protein,carbs,fat}, notes?}. GPT-5.2 returned
+            realistic BR/USDA values (200g frango grelhado ≈ 330 kcal 62g P + 100g arroz branco
+            cozido ≈ 130 kcal 2.7g P 28g C). Pro-gate via user.is_pro flag works. No backend
+            errors. Implementation matches review spec exactly.
 
 frontend_v5_pr_plateau_ui:
   - task: "Plateau Alert UI (FREE teaser, PRO empty/active states + detail modal)"
