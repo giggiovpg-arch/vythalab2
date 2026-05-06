@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, M
 import SafeScreen from '../../components/SafeScreen';
 import UpgradeBanner from '../../components/UpgradeBanner';
 import ProBadge from '../../components/ProBadge';
+import TrainingPulse from '../../components/TrainingPulse';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -162,6 +163,9 @@ export default function DashboardScreen() {
         </View>
 
         <UpgradeBanner />
+
+        {/* Training Pulse: Weekly streak + Recovery + Calendar heatmap */}
+        <TrainingPulse />
 
         {/* Level */}
         <View style={styles.card}>

@@ -849,8 +849,6 @@ async def analyze_food_photo(data: PhotoCaloriesRequest, request: Request):
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"AI error: {str(e)}")
 
-# ===== MUSCLE HEATMAP =====
-
 EXERCISE_MUSCLE_MAP = [
     # most-specific first
     (["supino reto"], {"chest": 1.0, "triceps": 0.4, "shoulders": 0.3}),
@@ -973,6 +971,120 @@ async def muscle_heatmap(request: Request, days: int = 7):
         "total_volume_kg": {m: round(v, 1) for m, v in volume_per_muscle.items()},
         "most_trained": most_trained,
         "least_trained": least_trained,
+    }
+
+
+# ===== DASHBOARD: TRAINING CALENDAR + WEEKLY STREAK + RECOVERY =====
+
+RECOVERY_HOURS = {
+    "chest": 48, "back": 72, "shoulders": 48,
+    "biceps": 24, "triceps": 24, "forearms": 24,
+    "abs": 24, "obliques": 24,
+    "quads": 72, "hamstrings": 72, "glutes": 72, "calves": 24,
+}
+
+MUSCLE_LABELS_PT = {
+    "chest": "Peito", "back": "Costas", "shoulders": "Ombros",
+    "biceps": "Bíceps", "triceps": "Tríceps", "forearms": "Antebraços",
+    "abs": "Abdômen", "obliques": "Oblíquos",
+    "quads": "Quadríceps", "hamstrings": "Posteriores", "glutes": "Glúteos", "calves": "Panturrilhas",
+}
+
+@api_router.get("/dashboard/training-pulse")
+async def training_pulse(request: Request, weeks: int = 12):
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=weeks * 7 - 1)
+
+    sessions = await db.workout_sessions.find(
+        {"user_id": user_id, "date": {"$gte": start.isoformat()}},
+        {"_id": 0, "date": 1, "workout_id": 1, "exercises": 1, "total_volume": 1, "created_at": 1}
+    ).sort("date", -1).to_list(2000)
+
+    cal_count: dict = {}
+    cal_volume: dict = {}
+    for s in sessions:
+        d = s.get("date")
+        if d:
+            cal_count[d] = cal_count.get(d, 0) + 1
+            cal_volume[d] = cal_volume.get(d, 0.0) + (s.get("total_volume") or 0)
+
+    cal_array = []
+    cur = start
+    while cur <= today:
+        d = cur.isoformat()
+        cal_array.append({
+            "date": d,
+            "count": cal_count.get(d, 0),
+            "volume": round(cal_volume.get(d, 0.0), 1),
+        })
+        cur += timedelta(days=1)
+
+    weekly = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        weekly.append({
+            "date": d.isoformat(),
+            "weekday": ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'][d.weekday()],
+            "trained": cal_count.get(d.isoformat(), 0) > 0,
+            "is_today": (d == today),
+        })
+
+    muscle_last: dict = {}
+    for s in sessions:
+        date_str = s.get("date") or ""
+        created = s.get("created_at") or (date_str + "T12:00:00+00:00")
+        exercises = s.get("exercises") or []
+        if not exercises and s.get("workout_id"):
+            wk = await db.workouts.find_one({"workout_id": s["workout_id"]}, {"_id": 0})
+            if wk:
+                exercises = [{"name": e.get("name")} for e in wk.get("exercises", [])]
+        for ex in exercises:
+            ex_name = ex.get("exercise_name") or ex.get("name") or ""
+            for m in lookup_muscles(ex_name).keys():
+                cur_iso = muscle_last.get(m)
+                if not cur_iso or created > cur_iso:
+                    muscle_last[m] = created
+
+    now = datetime.now(timezone.utc)
+    recovery = []
+    for m, hrs in RECOVERY_HOURS.items():
+        last_iso = muscle_last.get(m)
+        if not last_iso:
+            recovery.append({
+                "muscle": m, "label": MUSCLE_LABELS_PT[m], "status": "fresh",
+                "hours_ago": None, "recovery_hours": hrs, "ready_in_hours": 0,
+            })
+            continue
+        try:
+            last_dt = datetime.fromisoformat(last_iso.replace("Z", "+00:00"))
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            recovery.append({
+                "muscle": m, "label": MUSCLE_LABELS_PT[m], "status": "fresh",
+                "hours_ago": None, "recovery_hours": hrs, "ready_in_hours": 0,
+            })
+            continue
+        hours_ago = (now - last_dt).total_seconds() / 3600
+        status = "ready" if hours_ago >= hrs else "resting"
+        recovery.append({
+            "muscle": m,
+            "label": MUSCLE_LABELS_PT[m],
+            "status": status,
+            "hours_ago": round(hours_ago, 1),
+            "recovery_hours": hrs,
+            "ready_in_hours": max(0, round(hrs - hours_ago, 1)),
+        })
+
+    return {
+        "weeks": weeks,
+        "calendar": cal_array,
+        "weekly_streak": weekly,
+        "recovery": recovery,
+        "trained_days_count": sum(1 for c in cal_array if c["count"] > 0),
+        "total_days": len(cal_array),
     }
 
 
