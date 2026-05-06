@@ -1542,6 +1542,112 @@ async def update_notification_prefs(prefs: NotificationPrefs, request: Request):
     )
     return prefs_dict
 
+# ===== CUSTOM REMINDERS (user-created with name, time, days) =====
+
+import re as _re_reminders
+
+
+class CustomReminderCreate(BaseModel):
+    name: str
+    time: str  # "HH:MM"
+    days: List[int]  # 0=Mon..6=Sun
+    enabled: bool = True
+
+
+class CustomReminderUpdate(BaseModel):
+    name: Optional[str] = None
+    time: Optional[str] = None
+    days: Optional[List[int]] = None
+    enabled: Optional[bool] = None
+
+
+_TIME_RE = _re_reminders.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def _validate_reminder(name: str, time: str, days: List[int]):
+    if not name or not name.strip():
+        raise HTTPException(status_code=400, detail="name required")
+    if len(name) > 60:
+        raise HTTPException(status_code=400, detail="name too long (max 60)")
+    if not _TIME_RE.match(time or ""):
+        raise HTTPException(status_code=400, detail="invalid time, use HH:MM")
+    if not days or any(d < 0 or d > 6 for d in days):
+        raise HTTPException(status_code=400, detail="days must be 0-6 list")
+
+
+@api_router.get("/notifications/reminders")
+async def list_reminders(request: Request):
+    user = await get_current_user(request)
+    items = await db.custom_reminders.find(
+        {"user_id": user["user_id"]}, {"_id": 0}
+    ).sort("created_at", 1).to_list(100)
+    return items
+
+
+@api_router.post("/notifications/reminders")
+async def create_reminder(body: CustomReminderCreate, request: Request):
+    user = await get_current_user(request)
+    _validate_reminder(body.name, body.time, body.days)
+    rid = f"rem_{uuid.uuid4().hex[:10]}"
+    doc = {
+        "reminder_id": rid,
+        "user_id": user["user_id"],
+        "name": body.name.strip(),
+        "time": body.time,
+        "days": sorted(set(body.days)),
+        "enabled": body.enabled,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.custom_reminders.insert_one(doc)
+    return {k: v for k, v in doc.items() if k != "_id"}
+
+
+@api_router.put("/notifications/reminders/{reminder_id}")
+async def update_reminder(reminder_id: str, body: CustomReminderUpdate, request: Request):
+    user = await get_current_user(request)
+    existing = await db.custom_reminders.find_one(
+        {"reminder_id": reminder_id, "user_id": user["user_id"]}, {"_id": 0}
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="reminder not found")
+    upd: Dict[str, Any] = {}
+    if body.name is not None:
+        if not body.name.strip():
+            raise HTTPException(status_code=400, detail="name required")
+        upd["name"] = body.name.strip()
+    if body.time is not None:
+        if not _TIME_RE.match(body.time):
+            raise HTTPException(status_code=400, detail="invalid time")
+        upd["time"] = body.time
+    if body.days is not None:
+        if not body.days or any(d < 0 or d > 6 for d in body.days):
+            raise HTTPException(status_code=400, detail="invalid days")
+        upd["days"] = sorted(set(body.days))
+    if body.enabled is not None:
+        upd["enabled"] = body.enabled
+    if upd:
+        await db.custom_reminders.update_one(
+            {"reminder_id": reminder_id, "user_id": user["user_id"]},
+            {"$set": upd},
+        )
+    final = await db.custom_reminders.find_one(
+        {"reminder_id": reminder_id, "user_id": user["user_id"]}, {"_id": 0}
+    )
+    return final
+
+
+@api_router.delete("/notifications/reminders/{reminder_id}")
+async def delete_reminder(reminder_id: str, request: Request):
+    user = await get_current_user(request)
+    res = await db.custom_reminders.delete_one(
+        {"reminder_id": reminder_id, "user_id": user["user_id"]}
+    )
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="reminder not found")
+    return {"deleted": True}
+
+
+
 # =============================================================
 # Weekly Schedule (Calendário) — repeating weekly agenda
 # =============================================================
