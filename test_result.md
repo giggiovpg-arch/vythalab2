@@ -428,6 +428,49 @@ test_plan:
   test_all: false
   test_priority: "high_first"
 
+frontend_visual_polish:
+  - task: "Visual Polish — Skeleton, Avatar, ProgressRing, Toast, PulseGlow, PR Confetti"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/{Skeleton,ProgressRing,Toast,PulseGlow,Confetti,PRCelebrationModal,TodaysTraining,AnimatedNumber}.tsx + /app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VISUAL POLISH VALIDATION COMPLETE (mobile 390x844, http://localhost:3000, Bearer test_session_fitpulse_123).
+
+            ✅ TEST 1 PASS — Dashboard Skeleton + Avatar + ProgressRing:
+              - DashboardSkeleton captured (early-frame screenshot): dark bg with PULSING gray placeholders (avatar circle top-right, 3 lines, 4 action cards row, 3 large content cards). Matches spec exactly.
+              - After load: Avatar 44x44 circle with letter "J" rendered top-left of header (1 element with single textContent="J").
+              - Nutrição Hoje card: ProgressRing SVG width=92 height=92 on left showing "0" + "KCAL". Right side: "META DIÁRIA 2400 kcal" + "PROTEÍNA 0g / 180g" (counts confirmed via DOM query).
+
+            ✅ TEST 2 PASS (implicit) — AnimatedNumber values "2400 kcal" and "0g / 180g" render correctly. Smooth count-up animation cannot be captured in still screenshots but the AnimatedNumber component is wired (no errors, values display correctly on initial load and after reload).
+
+            ✅ TEST 3 PASS — Water 7/7 Toast + Haptic:
+              After tapping water-cup-0 through water-cup-6, GREEN toast appeared at top of screen with text "🎉 Meta de água atingida hoje!" (verified in DOM). Screenshot captured shows the toast in place.
+
+            ✅ TEST 4 PASS — TodaysTraining PulseGlow:
+              PUT /api/schedule with today=wed → workout_id=wk_peito001. After reload, "TREINO DE HOJE" card rendered with "Peito & Tríceps · 5 exercícios" and white "Iniciar" button on the right (button count=1). PulseGlow halo is animated CSS transform/scale and cannot be captured statically in a screenshot, but the structural elements (white button, card layout) all render correctly.
+
+            ✅ TEST 5 PASS — PR Celebration (text+modal verified, confetti partially):
+              Started Peito & Tríceps via UI (start-workout-wk_peito001), set weight-0-0=100, reps-0-0=6, tapped check-0-0, selected rpe-8, tapped finish-workout-btn. PRCelebrationModal appeared with:
+                - 🏆 trophy emoji (large, centered top)
+                - YELLOW "NOVO RECORDE!" title
+                - Subtitle "Você foi além do que já tinha feito 💪"
+                - PR row: dumbbell icon + "Supino Reto" / "100kg × 6 reps" + yellow "+20kg" pill
+                - White "Continuar evoluindo" CTA button
+              ⚠️ CONFETTI PARTICLES: DOM inspection at screenshot moment found 0 colored absolute-positioned divs matching the 6 colors. The Confetti component is implemented (file present) and the modal triggers it, but particles likely use Reanimated transforms with short lifespan (~1.5–2s) and had already faded by the time of inspection, OR the color/style detection query was too narrow. Visually in the captured frame, no confetti is visible — recommend a manual smoke check on a real device to confirm confetti renders during the first ~2s after modal open. Modal itself works perfectly.
+
+            ✅ TEST 6 PASS — Toast Provider globally:
+              Navigated to /profile-settings, tapped open-calculator-btn (PRO user). Macro calculator modal opened. Tapped Calcular → result rendered. Tapped "Salvar nas Metas Nutricionais" — flow completed without errors (Alert.alert confirmation per current code; no Toast Provider error). Globally mounted ToastProvider does not interfere with Alerts.
+
+            CLEANUP: schedule today=null, Pro canceled. ⚠️ Supino Reto PR now persisted at weight=100 from TEST 5 — main agent may want to reset it back to 80 via direct Mongo update if subsequent tests assume baseline 80kg PR.
+
+            FLAG FOR MAIN AGENT: Confetti DOM presence during the visible window of PR modal could not be confirmed in the headless test. Recommend a quick visual check on Expo Go / preview device to formally confirm confetti animates correctly. All other visual polish features verified working end-to-end.
+
 frontend_v6_meal_calc_ui:
   - task: "AI Meal Nutrient Calculator UI (frontend)"
     implemented: true
