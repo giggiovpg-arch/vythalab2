@@ -40,7 +40,7 @@ export default function RootLayout() {
       const token = await AsyncStorage.getItem('session_token');
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers, credentials: 'include' });
+      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers });
       if (response.ok) {
         setUser(await response.json());
       } else if (token) {
@@ -58,7 +58,7 @@ export default function RootLayout() {
       const token = await AsyncStorage.getItem('session_token');
       const headers: Record<string, string> = {};
       if (token) headers['Authorization'] = `Bearer ${token}`;
-      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers, credentials: 'include' });
+      const response = await fetch(`${BACKEND_URL}/api/auth/me`, { headers });
       if (response.ok) {
         setUser(await response.json());
       }
