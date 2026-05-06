@@ -187,6 +187,16 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Nutrition (2nd element on Dashboard) */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Nutrição Hoje</Text>
+          <View style={styles.macroRow}>
+            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_calories || 0)}</Text><Text style={styles.macroLabel}>/ {data?.nutrition_goals?.calories || 2000} kcal</Text></View>
+            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_protein || 0)}g</Text><Text style={styles.macroLabel}>Proteína</Text></View>
+          </View>
+          <View style={styles.barBg}><View style={[styles.barFill, { width: `${calorieProgress * 100}%` }]} /></View>
+        </View>
+
         {/* Today's Training (fed by Calendário) */}
         <TodaysTraining />
 
@@ -253,16 +263,6 @@ export default function DashboardScreen() {
               })}
             </View>
           )}
-        </View>
-
-        {/* Nutrition */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Nutrição Hoje</Text>
-          <View style={styles.macroRow}>
-            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_calories || 0)}</Text><Text style={styles.macroLabel}>/ {data?.nutrition_goals?.calories || 2000} kcal</Text></View>
-            <View style={styles.macroItem}><Text style={styles.macroValue}>{Math.round(data?.today_protein || 0)}g</Text><Text style={styles.macroLabel}>Proteína</Text></View>
-          </View>
-          <View style={styles.barBg}><View style={[styles.barFill, { width: `${calorieProgress * 100}%` }]} /></View>
         </View>
       </ScrollView>
 
