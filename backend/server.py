@@ -661,52 +661,57 @@ Respond with ONLY valid JSON in this exact format:
         logger.error(f"AI workout generation error: {e}")
         raise HTTPException(status_code=500, detail="Failed to generate workout")
 
-@api_router.post("/ai/generate-recipe")
-async def generate_recipe(data: AIRecipeRequest, request: Request):
+@api_router.post("/ai/calculate-meal-nutrients")
+async def calculate_meal_nutrients(data: AIRecipeRequest, request: Request):
+    """Pro-only: User describes a meal in free text, AI returns full nutritional breakdown."""
     user = await get_current_user(request)
-    if not await check_ai_limit(user):
-        raise HTTPException(status_code=403, detail="AI_LIMIT_REACHED")
+    if not user.get("is_pro"):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
     from emergentintegrations.llm.chat import LlmChat, UserMessage
     api_key = os.environ.get("EMERGENT_LLM_KEY")
     if not api_key:
         raise HTTPException(status_code=500, detail="AI key not configured")
+    # Use ingredients field as free-text meal description
+    meal_text = ", ".join(data.ingredients) if data.ingredients else ""
+    if not meal_text.strip():
+        raise HTTPException(status_code=400, detail="meal description required")
     chat = LlmChat(
         api_key=api_key,
-        session_id=f"recipe_gen_{uuid.uuid4().hex[:8]}",
-        system_message="You are a professional nutritionist. Generate fitness recipes in JSON format. Always respond with valid JSON only, no markdown."
+        session_id=f"meal_calc_{uuid.uuid4().hex[:8]}",
+        system_message=(
+            "You are a precise nutrition database. Given a meal description in Portuguese (Brazilian) "
+            "with ingredients and quantities, compute realistic nutritional values per item and totals. "
+            "Use Brazilian/USDA average values. Always respond with valid JSON only, no markdown."
+        ),
     ).with_model("openai", "gpt-5.2")
-    constraints = []
-    if data.target_calories:
-        constraints.append(f"Target calories: ~{data.target_calories}kcal")
-    if data.target_protein:
-        constraints.append(f"Target protein: ~{data.target_protein}g")
-    if data.dietary_preferences:
-        constraints.append(f"Dietary: {data.dietary_preferences}")
-    prompt = f"""Generate a fitness recipe using these ingredients: {', '.join(data.ingredients)}
-{chr(10).join(constraints)}
+    prompt = f"""Calcule os nutrientes para esta refeição. Texto pode incluir gramatura, unidades (colher, xícara) ou itens em pt-br:
 
-Respond with ONLY valid JSON in this exact format:
-{{"name": "Recipe Name", "ingredients": [{{"name": "ingredient", "amount": "100g"}}], "instructions": ["Step 1", "Step 2"], "nutrition": {{"calories": 400, "protein": 30, "carbs": 40, "fat": 15}}, "prep_time": "15 min"}}"""
+\"\"\"{meal_text}\"\"\"
+
+Considere os ingredientes em estado cozido/preparado (a menos que claramente cru). Responda EXCLUSIVAMENTE em JSON:
+{{
+  "name": "Nome curto sugerido para a refeição",
+  "items": [
+    {{"name": "Frango grelhado 200g", "calories": 330, "protein": 62, "carbs": 0, "fat": 7}},
+    {{"name": "Arroz branco cozido 100g", "calories": 130, "protein": 2.7, "carbs": 28, "fat": 0.3}}
+  ],
+  "totals": {{"calories": 460, "protein": 64.7, "carbs": 28, "fat": 7.3}},
+  "notes": "Valores aproximados baseados em médias USDA/TACO"
+}}
+
+Importante: arredonde calorias para inteiro; macros para 1 casa decimal. Inclua TODOS os itens citados. Se quantidade não foi especificada, assuma porção média (100g)."""
     try:
         response = await chat.send_message(UserMessage(text=prompt))
         import json
         clean = response.strip()
         if clean.startswith("```"):
             clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
-        recipe_data = json.loads(clean)
+        result = json.loads(clean)
         await increment_ai_usage(user["user_id"])
-        # Add achievement
-        achievements = user.get("achievements", [])
-        if "ai_recipe" not in achievements:
-            achievements.append("ai_recipe")
-            await db.users.update_one(
-                {"user_id": user["user_id"]},
-                {"$set": {"achievements": achievements}, "$inc": {"xp": 50}}
-            )
-        return recipe_data
+        return result
     except Exception as e:
-        logger.error(f"AI recipe generation error: {e}")
-        raise HTTPException(status_code=500, detail="Failed to generate recipe")
+        logger.error(f"AI meal calc error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to calculate meal nutrients")
 
 # ===== USER PROFILE =====
 

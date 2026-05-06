@@ -41,16 +41,15 @@ export default function NutritionScreen() {
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
-  const [showAIRecipe, setShowAIRecipe] = useState(false);
+  const [showAICalc, setShowAICalc] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedType, setSelectedType] = useState('lunch');
   const [mealItems, setMealItems] = useState<MealItem[]>([]);
   const [itemInput, setItemInput] = useState({ name: '', calories: '', protein: '', carbs: '', fat: '' });
-  // AI recipe state
-  const [ingredients, setIngredients] = useState('');
-  const [targetProtein, setTargetProtein] = useState('30');
+  // AI meal nutrient calculator state
+  const [mealText, setMealText] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
-  const [generatedRecipe, setGeneratedRecipe] = useState<any>(null);
+  const [calcResult, setCalcResult] = useState<any>(null);
 
   // Handle scanned barcode item
   useEffect(() => {
@@ -234,33 +233,65 @@ export default function NutritionScreen() {
     } catch (e) { console.log(e); }
   };
 
-  const generateRecipe = async () => {
-    if (!ingredients.trim()) {
-      Alert.alert('Erro', 'Adicione ingredientes');
+  const calculateMealNutrients = async () => {
+    if (!mealText.trim()) {
+      Alert.alert('Erro', 'Descreva sua refeição (ex: 200g de frango + 100g de arroz)');
       return;
     }
     setAiLoading(true);
     try {
       const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/ai/generate-recipe`, {
+      const res = await fetch(`${BACKEND_URL}/api/ai/calculate-meal-nutrients`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({
-          ingredients: ingredients.split(',').map(i => i.trim()),
-          target_protein: parseFloat(targetProtein) || 30,
+          ingredients: mealText.split(/[\n,]/).map(i => i.trim()).filter(Boolean),
         }),
       });
       if (res.ok) {
-        setGeneratedRecipe(await res.json());
+        setCalcResult(await res.json());
       } else if (await handleProGate(res, router)) {
-        setShowAIRecipe(false);
+        setShowAICalc(false);
       } else {
-        Alert.alert('Erro', 'Falha ao gerar receita');
+        Alert.alert('Erro', 'Falha ao calcular nutrientes');
       }
     } catch (e) {
       Alert.alert('Erro', 'Falha na conexão');
     }
     setAiLoading(false);
+  };
+
+  const logCalcAsMeal = async () => {
+    if (!calcResult) return;
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const items = (calcResult.items || []).map((it: any) => ({
+        name: it.name,
+        calories: Math.round(it.calories || 0),
+        protein: Math.round(it.protein || 0),
+        carbs: Math.round(it.carbs || 0),
+        fat: Math.round(it.fat || 0),
+      }));
+      const res = await fetch(`${BACKEND_URL}/api/nutrition/meals`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          meal_type: selectedType,
+          items,
+        }),
+      });
+      if (res.ok) {
+        Alert.alert('✅ Refeição registrada', `${calcResult.name || 'Refeição'} adicionada ao seu diário.`);
+        setShowAICalc(false);
+        setCalcResult(null);
+        setMealText('');
+        fetchDaily();
+      } else {
+        Alert.alert('Erro', 'Falha ao salvar refeição');
+      }
+    } catch (e) {
+      Alert.alert('Erro', 'Falha de conexão');
+    }
   };
 
   const mealTypes = [
@@ -281,7 +312,7 @@ export default function NutritionScreen() {
         <TouchableOpacity testID="scan-barcode-btn" style={styles.headerIconBtn} onPress={() => router.push('/scan-barcode')}>
           <Ionicons name="barcode-outline" size={20} color="#FFFFFF" />
         </TouchableOpacity>
-        <TouchableOpacity testID="ai-recipe-btn" style={styles.aiBtn} onPress={() => setShowAIRecipe(true)}>
+        <TouchableOpacity testID="ai-meal-calc-btn" style={styles.aiBtn} onPress={() => setShowAICalc(true)}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
         <TouchableOpacity testID="add-meal-btn" style={styles.addBtn} onPress={() => setShowAddMeal(true)}>
@@ -416,47 +447,105 @@ export default function NutritionScreen() {
         </SafeScreen>
       </Modal>
 
-      {/* AI Recipe Modal */}
-      <Modal visible={showAIRecipe} animationType="slide" presentationStyle="pageSheet">
+      {/* AI Meal Nutrient Calculator Modal */}
+      <Modal visible={showAICalc} animationType="slide" presentationStyle="pageSheet">
         <SafeScreen includeBottom>
-          <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
+          <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => { setShowAIRecipe(false); setGeneratedRecipe(null); }}>
+              <TouchableOpacity onPress={() => { setShowAICalc(false); setCalcResult(null); setMealText(''); }}>
                 <Ionicons name="close" size={24} color="#FFFFFF" />
               </TouchableOpacity>
-              <Text style={styles.modalTitle}>Receita com IA</Text>
+              <Text style={styles.modalTitle}>Calcular Macros (IA)</Text>
               <View style={{ width: 24 }} />
             </View>
 
-            {!generatedRecipe ? (
+            {!calcResult ? (
               <>
-                <Text style={styles.sectionLabel}>Ingredientes (separados por vírgula)</Text>
-                <TextInput testID="recipe-ingredients-input" style={[styles.input, { height: 80 }]} placeholder="frango, arroz, brócolis..." placeholderTextColor="#71717A" value={ingredients} onChangeText={setIngredients} multiline />
-                <Text style={styles.sectionLabel}>Meta de proteína (g)</Text>
-                <TextInput style={styles.input} placeholder="30" placeholderTextColor="#71717A" keyboardType="numeric" value={targetProtein} onChangeText={setTargetProtein} />
-                <TouchableOpacity testID="generate-recipe-btn" style={[styles.generateBtn, aiLoading && { opacity: 0.5 }]} onPress={generateRecipe} disabled={aiLoading}>
+                <Text style={styles.sectionLabel}>Descreva sua refeição</Text>
+                <TextInput
+                  testID="meal-text-input"
+                  style={[styles.input, { minHeight: 110, textAlignVertical: 'top' }]}
+                  placeholder={'Ex:\n200g de frango grelhado\n100g de arroz branco\n1 colher de azeite'}
+                  placeholderTextColor="#52525B"
+                  value={mealText}
+                  onChangeText={setMealText}
+                  multiline
+                />
+                <Text style={styles.hintText}>
+                  💡 Inclua quantidades (gramas, colheres, xícaras). A IA calcula calorias e macros automaticamente.
+                </Text>
+
+                {/* Meal type selector */}
+                <Text style={[styles.sectionLabel, { marginTop: 12 }]}>Tipo de refeição</Text>
+                <View style={styles.mealTypesRow}>
+                  {mealTypes.map((mt) => (
+                    <TouchableOpacity
+                      key={mt.id}
+                      onPress={() => setSelectedType(mt.id)}
+                      style={[styles.mealTypePill, selectedType === mt.id && styles.mealTypePillActive]}
+                    >
+                      <Ionicons name={mt.icon} size={14} color={selectedType === mt.id ? '#000' : '#A1A1AA'} />
+                      <Text style={[styles.mealTypeText, selectedType === mt.id && styles.mealTypeTextActive]}>{mt.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <TouchableOpacity testID="calc-meal-btn" style={[styles.generateBtn, aiLoading && { opacity: 0.5 }]} onPress={calculateMealNutrients} disabled={aiLoading}>
                   <Ionicons name="sparkles" size={20} color="#000" />
-                  <Text style={styles.generateBtnText}>{aiLoading ? 'Gerando...' : 'Gerar Receita'}</Text>
+                  <Text style={styles.generateBtnText}>{aiLoading ? 'Calculando...' : 'Calcular com IA'}</Text>
                 </TouchableOpacity>
               </>
             ) : (
-              <View style={styles.recipeResult}>
-                <Text style={styles.recipeName}>{generatedRecipe.name}</Text>
-                <Text style={styles.recipePrepTime}>{generatedRecipe.prep_time}</Text>
-                <View style={styles.recipeNutrition}>
-                  <Text style={styles.recipeNutText}>{generatedRecipe.nutrition?.calories} kcal</Text>
-                  <Text style={styles.recipeNutText}>{generatedRecipe.nutrition?.protein}g prot</Text>
-                  <Text style={styles.recipeNutText}>{generatedRecipe.nutrition?.carbs}g carb</Text>
-                  <Text style={styles.recipeNutText}>{generatedRecipe.nutrition?.fat}g gord</Text>
+              <View style={styles.calcResult}>
+                <Text style={styles.recipeName}>{calcResult.name || 'Refeição'}</Text>
+                {calcResult.notes && <Text style={styles.recipePrepTime}>{calcResult.notes}</Text>}
+
+                {/* Totals — big card */}
+                <View style={styles.totalsCard}>
+                  <Text style={styles.totalsCalories}>{Math.round(calcResult.totals?.calories || 0)} kcal</Text>
+                  <View style={styles.totalsMacros}>
+                    <View style={[styles.totalsChip, { backgroundColor: '#0E1B33', borderColor: '#3B82F660' }]}>
+                      <Text style={[styles.totalsChipValue, { color: '#60A5FA' }]}>{(calcResult.totals?.protein || 0).toFixed(1)}g</Text>
+                      <Text style={styles.totalsChipLabel}>PROTEÍNA</Text>
+                    </View>
+                    <View style={[styles.totalsChip, { backgroundColor: '#33270A', borderColor: '#FACC1560' }]}>
+                      <Text style={[styles.totalsChipValue, { color: '#FACC15' }]}>{(calcResult.totals?.carbs || 0).toFixed(1)}g</Text>
+                      <Text style={styles.totalsChipLabel}>CARBO</Text>
+                    </View>
+                    <View style={[styles.totalsChip, { backgroundColor: '#330F25', borderColor: '#F472B660' }]}>
+                      <Text style={[styles.totalsChipValue, { color: '#F472B6' }]}>{(calcResult.totals?.fat || 0).toFixed(1)}g</Text>
+                      <Text style={styles.totalsChipLabel}>GORDURA</Text>
+                    </View>
+                  </View>
                 </View>
-                <Text style={styles.recipeSubTitle}>Ingredientes:</Text>
-                {generatedRecipe.ingredients?.map((ing: any, i: number) => (
-                  <Text key={i} style={styles.recipeItem}>• {ing.name} — {ing.amount}</Text>
-                ))}
-                <Text style={styles.recipeSubTitle}>Preparo:</Text>
-                {generatedRecipe.instructions?.map((step: string, i: number) => (
-                  <Text key={i} style={styles.recipeStep}>{i + 1}. {step}</Text>
-                ))}
+
+                {/* Items breakdown */}
+                {calcResult.items?.length > 0 && (
+                  <>
+                    <Text style={styles.recipeSubTitle}>Itens detectados</Text>
+                    {calcResult.items.map((item: any, i: number) => (
+                      <View key={i} style={styles.calcItemRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.calcItemName} numberOfLines={2}>{item.name}</Text>
+                          <Text style={styles.calcItemMacros}>
+                            P {item.protein}g · C {item.carbs}g · G {item.fat}g
+                          </Text>
+                        </View>
+                        <Text style={styles.calcItemKcal}>{Math.round(item.calories)}</Text>
+                      </View>
+                    ))}
+                  </>
+                )}
+
+                <View style={styles.calcActionsRow}>
+                  <TouchableOpacity onPress={() => setCalcResult(null)} style={[styles.calcActionBtn, styles.calcActionGhost]}>
+                    <Text style={styles.calcActionGhostText}>Refazer</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity testID="log-calc-meal-btn" onPress={logCalcAsMeal} style={[styles.calcActionBtn, styles.calcActionPrimary]}>
+                    <Ionicons name="checkmark-circle" size={16} color="#000" />
+                    <Text style={styles.calcActionPrimaryText}>Adicionar ao Diário</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </ScrollView>
@@ -526,6 +615,30 @@ const styles = StyleSheet.create({
   generateBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
   recipeResult: { gap: 8 },
   recipeName: { fontSize: 22, fontWeight: '800', color: '#FFFFFF' },
+  // AI meal calc result
+  hintText: { color: '#71717A', fontSize: 11, marginTop: 6, lineHeight: 16 },
+  mealTypesRow: { flexDirection: 'row', gap: 6, marginTop: 8, marginBottom: 4, flexWrap: 'wrap' },
+  mealTypePill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A' },
+  mealTypePillActive: { backgroundColor: '#FFF', borderColor: '#FFF' },
+  mealTypeText: { color: '#A1A1AA', fontSize: 11, fontWeight: '700' },
+  mealTypeTextActive: { color: '#000' },
+  calcResult: { gap: 10 },
+  totalsCard: { backgroundColor: '#121214', borderRadius: 16, padding: 18, marginTop: 8, alignItems: 'center', borderWidth: 1, borderColor: '#FFF' },
+  totalsCalories: { fontSize: 36, fontWeight: '900', color: '#FFF', letterSpacing: -1 },
+  totalsMacros: { flexDirection: 'row', gap: 6, marginTop: 12, alignSelf: 'stretch' },
+  totalsChip: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  totalsChipValue: { fontSize: 16, fontWeight: '900' },
+  totalsChipLabel: { color: '#A1A1AA', fontSize: 8, fontWeight: '900', marginTop: 3, letterSpacing: 0.5 },
+  calcItemRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121214', borderRadius: 10, padding: 12, gap: 10, borderWidth: 1, borderColor: '#27272A', marginBottom: 6 },
+  calcItemName: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  calcItemMacros: { color: '#71717A', fontSize: 11, marginTop: 3 },
+  calcItemKcal: { color: '#FFD400', fontSize: 14, fontWeight: '900' },
+  calcActionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  calcActionBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  calcActionGhost: { backgroundColor: '#121214', borderWidth: 1, borderColor: '#27272A' },
+  calcActionGhostText: { color: '#A1A1AA', fontSize: 13, fontWeight: '800' },
+  calcActionPrimary: { backgroundColor: '#22C55E' },
+  calcActionPrimaryText: { color: '#000', fontSize: 13, fontWeight: '900' },
   recipePrepTime: { fontSize: 13, color: '#71717A' },
   recipeNutrition: { flexDirection: 'row', gap: 12, marginVertical: 12, flexWrap: 'wrap' },
   recipeNutText: { fontSize: 13, color: '#A1A1AA', backgroundColor: '#121212', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
