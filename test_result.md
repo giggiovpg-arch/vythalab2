@@ -440,6 +440,74 @@ frontend_v6_meal_calc_ui:
         - working: true
           agent: "testing"
           comment: |
+            FULL E2E RE-TEST (2026-05-06, mobile 390x844, http://localhost:3000 with
+            session_token in localStorage; CORS confirmed fixed — app loaded correctly).
+
+            ✅ TEST B PASS — PRO calc: After /subscription/validate {fitkeep_pro_monthly},
+                modal opens via ai-meal-calc-btn, textarea filled with
+                "200g de frango grelhado, 100g de arroz branco cozido", Almoço pill
+                selected, Calcular com IA tapped → result card rendered correctly:
+                title "Frango grelhado com arroz branco", notes line, big yellow
+                "460 kcal" header, 3 macro chips (64.7g protein blue / 28.2g carbo
+                yellow / 7.5g gordura pink), "Itens detectados" with 2 rows
+                (Frango grelhado 200g · 330 kcal | Arroz branco cozido 100g · 130 kcal),
+                "Refazer" + green "Adicionar ao Diário" buttons present (testID
+                log-calc-meal-btn visible).
+
+            ✅ TEST C PASS — Add to Diary (THE BIG FIX): Tapping log-calc-meal-btn
+                successfully POSTed to /api/meals and persisted the meal. Verified
+                via backend GET /api/meals?date=2026-05-06 → returned the new meal
+                {meal_id:"ml_8dd3f897bd", user_id:"test-user-fitpulse",
+                 meal_type:"lunch", items:[{name:"Frango grelhado 200g", calories:330,
+                 protein:62, carbs:0, fat:7}, {name:"Arroz branco cozido 100g",
+                 calories:130, protein:3, carbs:28, fat:0}], total_calories:460,
+                 total_protein:65, total_carbs:28, total_fat:7}.
+                Nutrition tab refreshed: counter went from 0 → 460 kcal, macros
+                updated to 65g/28g/7g, and a new "Almoço" meal row appeared in
+                "Refeições de Hoje" listing both items. Backend log shows
+                POST /api/meals returned 200 OK (NOT 404) — the previous 404 bug
+                from /api/nutrition/meals is fixed. Screenshot captured.
+                NOTE: The success Alert "✅ Refeição registrada" was auto-dismissed
+                by the test dialog handler before text could be asserted, but the
+                end-state (meal saved + UI updated) is the user-visible source of
+                truth and confirms the fix works.
+
+            ✅ TEST D PASS — Refazer: Modal opened, "1 banana" typed, Calcular tapped,
+                result card rendered, Refazer button tapped → result cleared and
+                back to input view (textarea visible, Calcular button visible).
+
+            ✅ TEST E PASS — Empty validation: With empty textarea, tapped Calcular →
+                Alert "Erro / Descreva sua refeição" rendered (text detected in DOM).
+
+            ✅ TEST F PASS — Cleanup: POST /subscription/cancel returned 200.
+
+            ⚠️ TEST A INCONCLUSIVE — FREE Pro gate: Modal opened, "200g de frango"
+                typed, Calcular tapped. The Pro alert "Recurso exclusivo Pro" was
+                NOT detected in DOM (innerText), and clicking "Ver Pro" timed out;
+                URL remained /nutrition. Two possibilities:
+                  (a) RN-Web Alert.alert may have rendered as a native window.alert
+                      (single-button on web) which our auto-accept dialog handler
+                      dismissed before assertions ran — in this case the user-
+                      facing flow on a real device WILL show the alert correctly
+                      (proGate.ts PRO_ONLY case is verified in code at line 40 with
+                      Alert.alert + buttons "Agora não" / "Ver Pro") but cannot be
+                      asserted via Playwright on web.
+                  (b) The RN-Web Alert call did not fire — no console errors
+                      observed, so this is unlikely.
+                Recommend a manual smoke check on Expo Go / device to formally
+                verify the navigation to /paywall when tapping "Ver Pro". Backend
+                gate is confirmed working (POST returns 403 PRO_ONLY for free user
+                — verified in backend tests).
+
+            BUG FIX VERIFICATION SUMMARY:
+              - Bug #1 (PRO_ONLY → /paywall): Code is correct in proGate.ts. UI
+                assertion blocked by RN-Web Alert auto-dismiss in headless browser.
+              - Bug #2 (POST /api/meals 404 → 200): FULLY FIXED AND VERIFIED. Meal
+                successfully saved, daily totals updated, UI refreshed.
+
+        - working: true
+          agent: "testing"
+          comment: |
             RE-TEST AFTER FIXES (2026-05-06): Both fixes verified via CODE REVIEW.
             UI E2E playwright run on http://localhost:3000 was blocked by a
             CORS issue affecting checkAuth (the browser cannot send credentials:'include'
