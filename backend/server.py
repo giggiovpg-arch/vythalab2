@@ -234,6 +234,30 @@ async def delete_workout(workout_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Workout not found")
     return {"message": "Deleted"}
 
+@api_router.put("/workouts/{workout_id}")
+async def update_workout(workout_id: str, data: WorkoutCreate, request: Request):
+    """Edit an existing workout (name, exercises, sets/reps/weight)."""
+    user = await get_current_user(request)
+    existing = await db.workouts.find_one(
+        {"workout_id": workout_id, "user_id": user["user_id"]}, {"_id": 0}
+    )
+    if not existing:
+        raise HTTPException(status_code=404, detail="Workout not found")
+    update_doc = {
+        "name": data.name,
+        "exercises": [e.dict() for e in data.exercises],
+        "day_of_week": data.day_of_week,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.workouts.update_one(
+        {"workout_id": workout_id, "user_id": user["user_id"]},
+        {"$set": update_doc},
+    )
+    updated = await db.workouts.find_one(
+        {"workout_id": workout_id, "user_id": user["user_id"]}, {"_id": 0}
+    )
+    return updated
+
 @api_router.post("/workout-sessions")
 async def create_workout_session(data: WorkoutSessionCreate, request: Request):
     user = await get_current_user(request)
@@ -284,6 +308,44 @@ async def get_previous_session(workout_id: str, request: Request):
         sort=[("created_at", -1)]
     )
     return session or {}
+
+@api_router.get("/workout-sessions/{session_id}")
+async def get_workout_session(session_id: str, request: Request):
+    """Detail of a single completed workout session for History summary card."""
+    user = await get_current_user(request)
+    s = await db.workout_sessions.find_one(
+        {"session_id": session_id, "user_id": user["user_id"]}, {"_id": 0}
+    )
+    if not s:
+        raise HTTPException(status_code=404, detail="Session not found")
+    # Compute summary stats
+    total_sets = 0
+    completed_sets = 0
+    exercises_summary = []
+    for ex in s.get("exercises", []):
+        sets = ex.get("sets", [])
+        comp = [st for st in sets if st.get("completed")]
+        total_sets += len(sets)
+        completed_sets += len(comp)
+        max_w = max((st.get("weight", 0) for st in comp), default=0)
+        top_reps = max((st.get("reps", 0) for st in comp), default=0)
+        ex_volume = sum(st.get("weight", 0) * st.get("reps", 0) for st in comp)
+        exercises_summary.append({
+            "exercise_name": ex.get("exercise_name"),
+            "sets_completed": len(comp),
+            "sets_total": len(sets),
+            "max_weight": max_w,
+            "top_reps": top_reps,
+            "volume": round(ex_volume, 1),
+        })
+    return {
+        **s,
+        "summary": {
+            "total_sets": total_sets,
+            "completed_sets": completed_sets,
+            "exercises": exercises_summary,
+        },
+    }
 
 @api_router.get("/exercise-history/{exercise_name}")
 async def get_exercise_history(exercise_name: str, request: Request, limit: int = 20):

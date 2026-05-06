@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
+import WorkoutHistory from '../../components/WorkoutHistory';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -43,6 +44,8 @@ export default function WorkoutsScreen() {
   const [showCreate, setShowCreate] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [historyKey, setHistoryKey] = useState(0);
   const [newWorkout, setNewWorkout] = useState({ name: '', exercises: [] as Exercise[] });
   const [exerciseInput, setExerciseInput] = useState({ name: '', sets: '3', reps: '12', weight: '0', rest: '60' });
   const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
@@ -90,17 +93,47 @@ export default function WorkoutsScreen() {
     }
     try {
       const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/workouts`, {
-        method: 'POST',
+      const url = editingId
+        ? `${BACKEND_URL}/api/workouts/${editingId}`
+        : `${BACKEND_URL}/api/workouts`;
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify(newWorkout),
       });
       if (res.ok) {
         setShowCreate(false);
+        setEditingId(null);
         setNewWorkout({ name: '', exercises: [] });
         fetchWorkouts();
+      } else if (res.status === 403) {
+        const j = await res.json().catch(() => ({}));
+        if (j.detail === 'WORKOUT_LIMIT_REACHED') {
+          Alert.alert('Limite atingido', 'Usuários Free podem ter no máximo 3 treinos. Faça upgrade para Pro!', [
+            { text: 'Cancelar' },
+            { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+          ]);
+        }
       }
     } catch (e) { console.log(e); }
+  };
+
+  const openEditWorkout = (w: Workout) => {
+    setEditingId(w.workout_id);
+    setNewWorkout({
+      name: w.name,
+      exercises: w.exercises.map((ex) => ({ ...ex })),
+    });
+    setSelectedMuscle(null);
+    setShowCreate(true);
+  };
+
+  const updateExerciseField = (idx: number, field: 'sets' | 'reps' | 'weight', value: string) => {
+    const num = field === 'weight' ? parseFloat(value) || 0 : parseInt(value) || 0;
+    const updated = [...newWorkout.exercises];
+    updated[idx] = { ...updated[idx], [field]: num };
+    setNewWorkout({ ...newWorkout, exercises: updated });
   };
 
   const generateAIWorkout = async () => {
@@ -189,9 +222,19 @@ export default function WorkoutsScreen() {
             <View key={w.workout_id} style={styles.workoutCard}>
               <View style={styles.workoutHeader}>
                 <Text style={styles.workoutName}>{w.name}</Text>
-                <TouchableOpacity testID={`delete-workout-${w.workout_id}`} onPress={() => deleteWorkout(w.workout_id)}>
-                  <Ionicons name="trash-outline" size={18} color="#71717A" />
-                </TouchableOpacity>
+                <View style={styles.workoutHeaderActions}>
+                  <TouchableOpacity testID={`edit-workout-${w.workout_id}`} onPress={() => openEditWorkout(w)} style={styles.editIconBtn}>
+                    <Ionicons name="create-outline" size={18} color="#A1A1AA" />
+                  </TouchableOpacity>
+                  <TouchableOpacity testID={`delete-workout-${w.workout_id}`} onPress={() =>
+                    Alert.alert('Excluir treino?', `${w.name} será removido.`, [
+                      { text: 'Cancelar' },
+                      { text: 'Excluir', style: 'destructive', onPress: () => deleteWorkout(w.workout_id) },
+                    ])
+                  } style={styles.editIconBtn}>
+                    <Ionicons name="trash-outline" size={18} color="#71717A" />
+                  </TouchableOpacity>
+                </View>
               </View>
               <Text style={styles.exerciseCount}>{w.exercises.length} exercícios</Text>
               {w.exercises.slice(0, 3).map((ex, i) => (
@@ -209,17 +252,20 @@ export default function WorkoutsScreen() {
             </View>
           ))
         )}
+
+        {/* Workout History — completed sessions */}
+        <WorkoutHistory refreshKey={historyKey} />
       </ScrollView>
 
-      {/* Create Workout Modal */}
+      {/* Create/Edit Workout Modal */}
       <Modal visible={showCreate} animationType="slide" presentationStyle="pageSheet">
         <SafeScreen includeBottom>
           <ScrollView style={styles.modalScroll} contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <TouchableOpacity onPress={() => { setShowCreate(false); setSelectedMuscle(null); }}>
+              <TouchableOpacity onPress={() => { setShowCreate(false); setSelectedMuscle(null); setEditingId(null); setNewWorkout({ name: '', exercises: [] }); }}>
                 <Ionicons name="close" size={24} color="#FFFFFF" />
               </TouchableOpacity>
-              <Text style={styles.modalTitle}>Novo Treino</Text>
+              <Text style={styles.modalTitle}>{editingId ? 'Editar Treino' : 'Novo Treino'}</Text>
               <TouchableOpacity testID="save-workout-btn" onPress={saveWorkout}>
                 <Text style={styles.saveText}>Salvar</Text>
               </TouchableOpacity>
@@ -234,21 +280,55 @@ export default function WorkoutsScreen() {
               onChangeText={(t) => setNewWorkout({ ...newWorkout, name: t })}
             />
 
-            {/* Added exercises list */}
+            {/* Added exercises list with INLINE editing */}
             {newWorkout.exercises.length > 0 && (
               <>
                 <Text style={styles.sectionLabel}>Exercícios ({newWorkout.exercises.length})</Text>
                 {newWorkout.exercises.map((ex, i) => (
-                  <View key={i} style={styles.exerciseItem}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.exerciseItemName}>{ex.name}</Text>
-                      <Text style={styles.exerciseItemDetail}>{ex.sets}x{ex.reps} • {ex.weight}kg</Text>
+                  <View key={i} style={styles.exerciseEditCard}>
+                    <View style={styles.exerciseEditTop}>
+                      <Text style={styles.exerciseItemName} numberOfLines={1}>{ex.name}</Text>
+                      <TouchableOpacity testID={`remove-ex-${i}`} onPress={() => {
+                        setNewWorkout({ ...newWorkout, exercises: newWorkout.exercises.filter((_, idx) => idx !== i) });
+                      }}>
+                        <Ionicons name="close-circle" size={20} color="#71717A" />
+                      </TouchableOpacity>
                     </View>
-                    <TouchableOpacity onPress={() => {
-                      setNewWorkout({ ...newWorkout, exercises: newWorkout.exercises.filter((_, idx) => idx !== i) });
-                    }}>
-                      <Ionicons name="close-circle" size={20} color="#71717A" />
-                    </TouchableOpacity>
+                    <View style={styles.exEditRow}>
+                      <View style={styles.exEditField}>
+                        <Text style={styles.exEditLabel}>Séries</Text>
+                        <TextInput
+                          testID={`ex-sets-${i}`}
+                          style={styles.exEditInput}
+                          keyboardType="numeric"
+                          value={String(ex.sets)}
+                          onChangeText={(t) => updateExerciseField(i, 'sets', t)}
+                          selectTextOnFocus
+                        />
+                      </View>
+                      <View style={styles.exEditField}>
+                        <Text style={styles.exEditLabel}>Reps</Text>
+                        <TextInput
+                          testID={`ex-reps-${i}`}
+                          style={styles.exEditInput}
+                          keyboardType="numeric"
+                          value={String(ex.reps)}
+                          onChangeText={(t) => updateExerciseField(i, 'reps', t)}
+                          selectTextOnFocus
+                        />
+                      </View>
+                      <View style={styles.exEditField}>
+                        <Text style={styles.exEditLabel}>Peso (kg)</Text>
+                        <TextInput
+                          testID={`ex-weight-${i}`}
+                          style={styles.exEditInput}
+                          keyboardType="numeric"
+                          value={String(ex.weight)}
+                          onChangeText={(t) => updateExerciseField(i, 'weight', t)}
+                          selectTextOnFocus
+                        />
+                      </View>
+                    </View>
                   </View>
                 ))}
               </>
@@ -364,7 +444,9 @@ const styles = StyleSheet.create({
   emptySubtext: { fontSize: 14, color: '#71717A' },
   workoutCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#27272A' },
   workoutHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  workoutName: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
+  workoutHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  editIconBtn: { padding: 4 },
+  workoutName: { fontSize: 18, fontWeight: '700', color: '#FFFFFF', flex: 1, marginRight: 8 },
   exerciseCount: { fontSize: 12, color: '#71717A', marginTop: 4, marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
   exercisePreview: { fontSize: 14, color: '#A1A1AA', paddingVertical: 2 },
   moreText: { fontSize: 12, color: '#71717A', marginTop: 4 },
@@ -380,8 +462,15 @@ const styles = StyleSheet.create({
   smallInput: { flex: 1 },
   sectionLabel: { fontSize: 14, fontWeight: '600', color: '#A1A1AA', marginBottom: 12, marginTop: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
   exerciseItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#121212', borderRadius: 10, padding: 12, marginBottom: 8 },
-  exerciseItemName: { fontSize: 14, fontWeight: '600', color: '#FFFFFF' },
+  exerciseItemName: { fontSize: 14, fontWeight: '600', color: '#FFFFFF', flex: 1 },
   exerciseItemDetail: { fontSize: 12, color: '#71717A' },
+  // Inline edit cards for exercises in modal
+  exerciseEditCard: { backgroundColor: '#121212', borderRadius: 12, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#27272A' },
+  exerciseEditTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  exEditRow: { flexDirection: 'row', gap: 8 },
+  exEditField: { flex: 1 },
+  exEditLabel: { fontSize: 9, color: '#71717A', fontWeight: '700', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.4 },
+  exEditInput: { backgroundColor: '#0A0A0A', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 10, color: '#FFF', fontSize: 14, fontWeight: '700', textAlign: 'center', borderWidth: 1, borderColor: '#27272A' },
   addExerciseSection: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#27272A' },
   exerciseRow: { flexDirection: 'row', gap: 8 },
   addExerciseBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 10, paddingVertical: 12, marginTop: 4 },
