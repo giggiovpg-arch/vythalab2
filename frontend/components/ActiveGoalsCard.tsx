@@ -18,6 +18,8 @@ interface Goal {
   unit: string;
   icon: string;
   category?: string;
+  is_custom?: boolean;
+  name?: string;
 }
 
 export default function ActiveGoalsCard() {
@@ -103,27 +105,36 @@ export default function ActiveGoalsCard() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 12, gap: 8, paddingTop: 8, paddingBottom: 4 }}
       >
-        {goals.map((g) => (
-          <View
-            key={g.goal_id}
-            style={[styles.goalCard, { borderColor: theme.borderColor }]}
-          >
-            <TouchableOpacity
-              testID={`mini-complete-${g.goal_id}`}
-              onPress={() => completeGoal(g.goal_id)}
-              style={styles.miniCheckRow}
-              activeOpacity={0.7}
+        {goals.map((g) => {
+          const isCustom = g.is_custom || g.type === 'custom' || !g.target;
+          return (
+            <View
+              key={g.goal_id}
+              style={[styles.goalCard, { borderColor: theme.borderColor }]}
             >
-              <View style={[styles.miniCheck, { borderColor: theme.accent }]} />
-              <Text style={styles.goalIcon}>{g.icon}</Text>
-            </TouchableOpacity>
-            <Text style={styles.goalLabel} numberOfLines={1}>{g.label}</Text>
-            <Text style={styles.goalNumbers} numberOfLines={1}>
-              <Text style={styles.goalProg}>{fmtNum(g.progress)}</Text>
-              <Text style={styles.goalTarget}> / {fmtNum(g.target)} {g.unit}</Text>
-            </Text>
-          </View>
-        ))}
+              <TouchableOpacity
+                testID={`mini-complete-${g.goal_id}`}
+                onPress={() => completeGoal(g.goal_id)}
+                style={styles.miniCheckRow}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.miniCheck, { borderColor: theme.accent }]} />
+                <Text style={styles.goalIcon}>{g.icon || '🎯'}</Text>
+              </TouchableOpacity>
+              {isCustom ? (
+                <Text style={styles.goalNameCustom} numberOfLines={3}>{g.label}</Text>
+              ) : (
+                <>
+                  <Text style={styles.goalLabel} numberOfLines={1}>{g.label}</Text>
+                  <Text style={styles.goalNumbers} numberOfLines={1}>
+                    <Text style={styles.goalProg}>{fmtNum(g.progress)}</Text>
+                    <Text style={styles.goalTarget}> / {fmtNum(g.target)} {g.unit}</Text>
+                  </Text>
+                </>
+              )}
+            </View>
+          );
+        })}
         {/* Add new goal button */}
         <TouchableOpacity
           testID="add-goal-mini"
@@ -173,6 +184,7 @@ const styles = StyleSheet.create({
   miniCheck: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
   goalIcon: { fontSize: 20 },
   goalLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 4 },
+  goalNameCustom: { color: '#FFF', fontSize: 13, fontWeight: '700', marginTop: 6, lineHeight: 16 },
   goalNumbers: { marginTop: 2 },
   goalProg: { color: '#FFF', fontSize: 16, fontWeight: '900' },
   goalTarget: { color: '#71717A', fontSize: 11, fontWeight: '600' },

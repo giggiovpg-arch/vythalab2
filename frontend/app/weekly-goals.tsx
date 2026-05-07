@@ -266,47 +266,24 @@ export default function WeeklyGoalsScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 480 }} keyboardShouldPersistTaps="handled">
-              <Text style={styles.fieldLabel}>Tipo de Meta</Text>
-              {(['training', 'nutrition', 'body', 'running'] as const).map((cat) => {
-                const catTypes = types.filter((t) => (t.category || 'training') === cat);
-                if (catTypes.length === 0) return null;
-                const catLabels: Record<string, string> = { training: '🏋️ Treino', nutrition: '🥗 Nutrição', body: '📏 Corpo', running: '🏃 Corrida' };
-                return (
-                  <View key={cat} style={{ marginBottom: 8 }}>
-                    <Text style={styles.catSub}>{catLabels[cat]}</Text>
-                    <View style={styles.typeGrid}>
-                      {catTypes.map((t) => (
-                        <TouchableOpacity
-                          key={t.id}
-                          testID={`type-${t.id}`}
-                          onPress={() => { haptic.light(); setSelectedType(t); if (!target) setTarget(String(t.default)); }}
-                          style={[styles.typePill, selectedType?.id === t.id && styles.typePillActive]}
-                        >
-                          <Text style={styles.typeEmoji}>{t.icon}</Text>
-                          <Text style={[styles.typeLabel, selectedType?.id === t.id && styles.typeLabelActive]}>{t.label}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                );
-              })}
-
-              {selectedType && (
-                <>
-                  <Text style={styles.fieldLabel}>Alvo ({selectedType.unit})</Text>
-                  <TextInput
-                    testID="target-input"
-                    style={styles.input}
-                    placeholder={`ex: ${selectedType.default}`}
-                    placeholderTextColor="#52525B"
-                    keyboardType="decimal-pad"
-                    value={target}
-                    onChangeText={setTarget}
-                  />
-                </>
-              )}
-            </ScrollView>
+            <View style={{ paddingVertical: 4 }}>
+              <Text style={styles.fieldLabel}>Nome da Meta</Text>
+              <TextInput
+                testID="goal-name-input"
+                style={styles.input}
+                placeholder="Ex: Treinar 4x na semana"
+                placeholderTextColor="#52525B"
+                value={goalName}
+                onChangeText={setGoalName}
+                maxLength={80}
+                autoFocus
+                returnKeyType="done"
+                onSubmitEditing={submitCreate}
+              />
+              <Text style={styles.helperText}>
+                Você marcará como concluída manualmente quando atingir o objetivo.
+              </Text>
+            </View>
 
             <View style={styles.modalFoot}>
               <TouchableOpacity style={[styles.btnSec]} onPress={() => setShowCreate(false)} disabled={creating}>
@@ -314,9 +291,9 @@ export default function WeeklyGoalsScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 testID="confirm-create-btn"
-                style={[styles.btnPrim, (!selectedType || creating) && { opacity: 0.4 }]}
+                style={[styles.btnPrim, (!goalName.trim() || creating) && { opacity: 0.4 }]}
                 onPress={submitCreate}
-                disabled={!selectedType || creating}
+                disabled={!goalName.trim() || creating}
               >
                 {creating ? <ActivityIndicator size="small" color="#000" /> : <Ionicons name="checkmark" size={16} color="#000" />}
                 <Text style={styles.btnPrimText}>{creating ? 'Salvando...' : 'Criar Meta'}</Text>
@@ -344,7 +321,8 @@ const styles = StyleSheet.create({
   emptyDesc: { color: '#A1A1AA', fontSize: 13, textAlign: 'center', marginBottom: 16 },
   emptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFF', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
   emptyBtnText: { color: '#000', fontWeight: '800', fontSize: 13 },
-  goalCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0a0a0a', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 10 },
+  goalCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0a0a0a', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
+  goalNameTxt: { flex: 1, color: '#FFF', fontSize: 15, fontWeight: '700', lineHeight: 20 },
   goalCardDone: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: '#0c1f0a', opacity: 0.85 },
   checkBox: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#52525B', alignItems: 'center', justifyContent: 'center' },
   checkBoxDone: { backgroundColor: '#10B981', borderColor: '#10B981' },
@@ -381,7 +359,8 @@ const styles = StyleSheet.create({
   typeEmoji: { fontSize: 14 },
   typeLabel: { color: '#A1A1AA', fontSize: 12, fontWeight: '700' },
   typeLabelActive: { color: '#000' },
-  input: { backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 10, padding: 12, color: '#FFF', fontSize: 18, fontWeight: '800', marginBottom: 16 },
+  input: { backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 10, padding: 14, color: '#FFF', fontSize: 16, fontWeight: '700', marginBottom: 10 },
+  helperText: { color: '#71717A', fontSize: 12, fontWeight: '500', marginBottom: 10, lineHeight: 17 },
   modalFoot: { flexDirection: 'row', gap: 8, marginTop: 8 },
   btnSec: { flex: 1, padding: 14, borderRadius: 10, borderColor: '#27272A', borderWidth: 1, alignItems: 'center' },
   btnSecText: { color: '#FFF', fontWeight: '700' },

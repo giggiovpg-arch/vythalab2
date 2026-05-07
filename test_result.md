@@ -2739,3 +2739,32 @@ agent_communication:
         No critical or minor issues. New body & running goal types and
         absolute-goal logic are production-ready.
 
+
+    - agent: "main"
+      message: |
+        SIMPLIFIED GOALS (METAS) UI FIXED.
+        User reported that the "Nova Meta" modal still showed Tipo + Alvo
+        despite previous edit. Root cause: modal JSX still referenced removed
+        state (selectedType, target, types) which was rendering empty/broken
+        UI silently. Also `goalNameTxt` style was missing from StyleSheet
+        causing default black text on dark background.
+
+        Fixes applied:
+        - /app/frontend/app/weekly-goals.tsx: replaced modal body with single
+          "Nome da Meta" TextInput + helper text. Removed all references to
+          selectedType/target/types/setSelectedType/setTarget. Confirm button
+          now enabled when goalName.trim() is non-empty.
+        - /app/frontend/app/weekly-goals.tsx: added `goalNameTxt` style
+          (color:#FFF, fontSize:15, fontWeight:700) and `helperText` style.
+        - /app/frontend/components/ActiveGoalsCard.tsx: added is_custom branch
+          — for custom (text-only) goals, hides "0 / 0" numbers and shows the
+          full goal name in white, mixed-case, multi-line.
+
+        Verified end-to-end via screenshot tool:
+        - Modal opens with only "Nome da Meta" input (no Tipo/Alvo).
+        - POST /api/weekly-goals body={name:"..."} → 200 OK.
+        - Active list shows white text, manual completion via checkbox.
+        - Completed list shows green check + line-through.
+        - Dashboard widget shows simplified goal name correctly.
+
+        Status: COMPLETE. No backend changes needed (already accepted {name}).
