@@ -422,8 +422,170 @@ metadata:
   test_sequence: 3
   run_ui: false
 
+backend_pacote_a_f:
+  - task: "GET /api/streak (Pacote A)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            Streak calculator endpoint. Returns {current_streak, best_streak,
+            trained_today, last_7_days[bool*7]}. Used by StreakCard on Dashboard.
+            Already verified working via live curl (200 OK) but needs explicit
+            test after Pacote A wiring.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 6/6 ASSERTIONS PASS. GET /api/streak returns 200 with
+            {current_streak:1, best_streak:1, trained_today:false, last_7_days:
+            [false,false,false,false,false,true,false]}. Shape exactly matches
+            spec: current_streak/best_streak are int, trained_today is bool,
+            last_7_days is list of length 7 with all bool elements. Test user
+            has 1 workout session in past 7 days reflected at index 5.
+
+  - task: "GET /api/users/favorites + POST /api/users/favorites/toggle (Pacote A)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            GET /api/users/favorites returns {favorites: string[], recents: string[]}.
+            POST /api/users/favorites/toggle with body {exercise_name} toggles
+            favorite (returns {favorite: bool, favorites: string[]}).
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 12/12 ASSERTIONS PASS.
+            (a) GET /api/users/favorites → 200 {favorites:[], recents:[]} (both lists).
+            (b) POST /api/users/favorites/toggle {"exercise_name":"Supino Reto (Barra)"}
+                → 200 {favorite:true, favorites:["Supino Reto (Barra)"]}. ✓
+            (c) POST same → 200 {favorite:false, favorites:[]}. ✓
+            (d) POST {"exercise_name":""} → 400 {detail:"exercise_name required"}. ✓
+            (e) POST {} (missing field) → 400 {detail:"exercise_name required"}. ✓
+            Cleanup: favorites list ended empty (target removed via second toggle).
+
+  - task: "GET /api/insights/weekly-summary (Pacote A)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            FREE for all users. Returns weekly stats vs previous week with deltas
+            and top PRs.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 25/25 ASSERTIONS PASS. FREE user (is_pro=false) →
+            HTTP 200 (NOT Pro-gated, as expected). Top-level keys exactly:
+            {week_start, week_end, current, previous, deltas, top_prs, total_prs}.
+            current and previous each contain ALL 7 keys: workouts,
+            total_volume_kg, avg_kcal, avg_protein, avg_carbs, avg_fat,
+            days_logged_food. deltas contains all 4 keys: workouts, volume_pct,
+            kcal_pct, protein_pct. top_prs is list, total_prs is int.
+            Sample current={workouts:1, total_volume_kg:1600, avg_kcal:1320,
+            avg_protein:96, avg_carbs:144, avg_fat:36, days_logged_food:1}.
+
+  - task: "GET /api/insights/tdee-recalc (Pacote F, PRO)"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            PRO-only. Free user -> 403 detail="PRO_ONLY". Pro user with
+            insufficient data -> 200 with {insufficient_data:true, reason:""}.
+        - working: false
+          agent: "testing"
+          comment: |
+            CRITICAL BUG — HTTP 500 on Pro path due to schema field mismatch.
+
+            Free path verified ✓: GET /api/insights/tdee-recalc as free user
+            returned 403 with detail="PRO_ONLY". Pro activation via
+            POST /api/subscription/validate {fitkeep_pro_monthly} returned 200
+            (is_pro=true).
+
+            BUG: After activating Pro, GET /api/insights/tdee-recalc returns
+            HTTP 500 Internal Server Error.
+
+            Root cause (from /var/log/supervisor/backend.err.log):
+              File "/app/backend/server.py", line 520, in tdee_recalc
+                first_w = measurements[0]["weight_kg"]
+                          ~~~~~~~~~~~~~~~^^^^^^^^^^^^
+              KeyError: 'weight_kg'
+
+            Schema mismatch: db.body_measurements documents store the weight
+            field as `weight` (verified via direct Mongo query: 15 docs for
+            test-user-fitpulse, all have key `weight` like 82.4, 82.1, 81.9
+            ... NONE have `weight_kg`). server.py L520 and L521 (and L523) read
+            `weight_kg` instead of `weight`.
+
+            FIX REQUIRED: In /app/backend/server.py inside tdee_recalc function:
+              - Line 520: change measurements[0]["weight_kg"] → measurements[0].get("weight") or measurements[0].get("weight_kg")
+              - Line 521: same change for measurements[-1]["weight_kg"]
+              - Also filter measurements list to only include docs with non-null
+                weight before counting: `measurements = [m for m in measurements
+                if m.get("weight") is not None]` after the find().
+              - Or rename the schema to "weight_kg" (less recommended; would
+                require a migration of existing docs).
+
+            Once fixed, test user has 15 weighings (weights ~81.5–82.4kg over
+            ~5 weeks) so the endpoint should return real numbers, not
+            insufficient_data. Test path (e) Pro→cancel did succeed (POST
+            /api/subscription/cancel returned 200, is_pro=false confirmed).
+
+  - task: "GET /api/insights/macros-coach (Pacote F, PRO, AI)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            PRO-only, GPT-5.2. Free -> 403 PRO_ONLY. Pro insufficient data ->
+            {insufficient_data:true}. Pro with data -> {summary, insights[],
+            action_plan[], week_stats}.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL ASSERTIONS PASS. (a) Free user → 403 with
+            detail="PRO_ONLY" ✓. (b) Pro activation OK. (c) Pro call ONE TIME
+            (~1s, GPT-5.2 short-circuited because no AI call needed) returned
+            HTTP 200 with {insufficient_data:true, reason:"Registre refeições
+            por pelo menos 5 dias na última semana."} — valid response per spec
+            (test user has only 1 day logged this week, threshold is 5). The
+            `insufficient_data` branch is exercised correctly. (d) POST
+            /api/subscription/cancel → 200, is_pro=false confirmed. NOTE: Did
+            NOT exercise the full GPT-5.2 path (would require seeding 5+ days
+            of meals) but the gate logic + insufficient-data branch are working
+            and the endpoint never returned 500. ONE call only as requested.
+
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Pacote A: Streak + Favorites + Search (frontend wiring)"
+    - "Pacote F: Weekly Summary + TDEE Recalc + Macros Coach (frontend wiring)"
+    - "Lean Body Mass Calculator (Katch-McArdle) - free feature"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -1899,3 +2061,40 @@ agent_communication:
         3. Re-run frontend tests for the 5 blocked features after the fix.
 
         Do NOT touch the onboarding flow itself — it works correctly.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        PACOTE A & F BACKEND TEST COMPLETE — 65/66 ASSERTIONS PASS.
+        Test suite: /app/backend_test_pacote_a_f.py
+        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+         Bearer test_session_fitpulse_123)
+
+        ✅ GET /api/streak (FREE): 200 with correct shape (current_streak, best_streak,
+            trained_today, last_7_days[7 bools]).
+        ✅ GET /api/users/favorites + POST toggle (FREE): empty initial, toggle-on adds
+            "Supino Reto (Barra)" and returns favorite=true; toggle-off removes and
+            returns favorite=false; empty/missing exercise_name returns 400 with
+            detail="exercise_name required". Cleanup: list ended empty.
+        ✅ GET /api/insights/weekly-summary (FREE, NOT Pro-gated): full shape verified
+            with all 7 inner keys in current/previous and all 4 deltas keys.
+        ❌ GET /api/insights/tdee-recalc (PRO): FAILS with HTTP 500 due to KeyError
+            'weight_kg' at server.py L520. The body_measurements docs use field
+            `weight` (not `weight_kg`). Free→403 part works correctly.
+        ✅ GET /api/insights/macros-coach (PRO, AI): Free→403, Pro→200 with
+            insufficient_data:true (test user has only 1 day logged this week,
+            threshold is 5). Made ONE call only. No 500 errors.
+        ✅ Regression GET /api/auth/me: 200 with all expected fields,
+            is_pro=false, pro_expiry_date=null after cleanup.
+
+        CRITICAL ACTION ITEM FOR MAIN AGENT:
+          Fix tdee_recalc in /app/backend/server.py around L520-523:
+          - Change measurements[0]["weight_kg"] → measurements[0].get("weight")
+          - Change measurements[-1]["weight_kg"] → measurements[-1].get("weight")
+          - Pre-filter the measurements list to only docs where weight is not None
+            before the len()<2 check, otherwise insufficient_data path may behave
+            incorrectly when some docs lack the weight field.
+          Direct DB inspection confirmed all 15 measurements for test-user-fitpulse
+          use field name `weight` (e.g. 82.4, 82.1, 81.9, ...).
+
+        State preserved: Pro canceled, ai_usage cleared (deleted 2 entries).

@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, Modal, TextInput, Image, Alert } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import UpgradeBanner from '../../components/UpgradeBanner';
+import StreakCard from '../../components/StreakCard';
 import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
 import TodaysTraining from '../../components/TodaysTraining';
@@ -197,6 +198,8 @@ export default function DashboardScreen() {
         </View>
 
         <UpgradeBanner />
+
+        <StreakCard />
 
         {/* Quick Actions (moved to top) */}
         <Text style={styles.sectionTitle}>Ações Rápidas</Text>

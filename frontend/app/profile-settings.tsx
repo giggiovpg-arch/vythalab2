@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
 import MacroCalculator from '../components/MacroCalculator';
+import LeanMassCalculator from '../components/LeanMassCalculator';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
@@ -31,6 +32,7 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showGoals, setShowGoals] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
+  const [showLBM, setShowLBM] = useState(false);
   const [goalCal, setGoalCal] = useState('');
   const [goalProt, setGoalProt] = useState('');
   const [goalCarbs, setGoalCarbs] = useState('');
@@ -281,6 +283,109 @@ export default function ProfileScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
+
+        {/* Lean Body Mass + TDEE Calculator (Katch-McArdle) — FREE */}
+        <TouchableOpacity
+          testID="open-lbm-calc-btn"
+          style={styles.calcRow}
+          onPress={() => setShowLBM(true)}
+          activeOpacity={0.85}
+        >
+          <View style={styles.calcIconBox}>
+            <Ionicons name="fitness" size={20} color="#FFF" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Massa Magra & TDEE</Text>
+              <View style={styles.freePill}><Text style={styles.freePillText}>GRÁTIS</Text></View>
+            </View>
+            <Text style={styles.calcSub}>Fórmula Katch-McArdle (mais precisa)</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
+        {/* Insights Section */}
+        <Text style={[styles.sectionTitle, { marginTop: 20, marginBottom: 12 }]}>Insights & Coach</Text>
+
+        {/* Weekly Summary — FREE */}
+        <TouchableOpacity
+          testID="weekly-summary-link"
+          style={styles.calcRow}
+          onPress={() => router.push('/weekly-summary')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#1a1a0a' }]}>
+            <Ionicons name="stats-chart" size={20} color="#FBBF24" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Resumo Semanal</Text>
+            </View>
+            <Text style={styles.calcSub}>Compare semanas, PRs e compartilhe</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
+        {/* TDEE Auto-Recalc — PRO */}
+        <TouchableOpacity
+          testID="tdee-recalc-link"
+          style={styles.calcRow}
+          onPress={() => {
+            if (!user?.is_pro) { router.push('/paywall'); return; }
+            router.push('/tdee-recalc');
+          }}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#0c1f2e' }]}>
+            <Ionicons name="trending-up" size={20} color="#3B82F6" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>TDEE Auto-Recalcular</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>
+              {user?.is_pro ? 'IA recalcula calorias com base no seu progresso real' : 'Disponível no FitKeep Pro'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
+        {/* Macros Coach — PRO */}
+        <TouchableOpacity
+          testID="macros-coach-link"
+          style={styles.calcRow}
+          onPress={() => {
+            if (!user?.is_pro) { router.push('/paywall'); return; }
+            router.push('/macros-coach');
+          }}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#1a0e2e' }]}>
+            <Ionicons name="sparkles" size={20} color="#A855F7" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Coach AI · Nutrição</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>
+              {user?.is_pro ? 'GPT-5.2 analisa sua semana e sugere ajustes' : 'Disponível no FitKeep Pro'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
         <View style={styles.section}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.sectionTitle}>Metas Nutricionais</Text>
@@ -455,6 +560,12 @@ export default function ProfileScreen() {
         onClose={() => setShowCalc(false)}
         onSaved={fetchProfile}
       />
+
+      {/* Lean Body Mass Calculator (Free, Katch-McArdle) */}
+      <LeanMassCalculator
+        visible={showLBM}
+        onClose={() => setShowLBM(false)}
+      />
     </SafeScreen>
   );
 }
@@ -505,12 +616,15 @@ const styles = StyleSheet.create({
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   // Macro calculator card
   calcCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: '#27272A' },
+  calcRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#27272A' },
   calcIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#18181B', alignItems: 'center', justifyContent: 'center' },
   calcTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   calcTitle: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   calcSub: { color: '#71717A', fontSize: 11, marginTop: 2 },
   proPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFD400', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   proPillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  freePill: { backgroundColor: '#10B981', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  freePillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   // Records access card
   recordsCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFD400', borderRadius: 14, padding: 14, marginBottom: 10 },
   recordsIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },

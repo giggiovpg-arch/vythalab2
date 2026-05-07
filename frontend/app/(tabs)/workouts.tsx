@@ -191,6 +191,9 @@ export default function WorkoutsScreen() {
   const [newWorkout, setNewWorkout] = useState({ name: '', exercises: [] as Exercise[] });
   const [exerciseInput, setExerciseInput] = useState({ name: '', sets: '3', reps: '12', weight: '0', rest: '60' });
   const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
+  // Exercise search & favorites (Pacote A)
+  const [exerciseSearch, setExerciseSearch] = useState('');
+  const [favorites, setFavorites] = useState<string[]>([]);
   // AI generation state
   const [aiGoal, setAiGoal] = useState('hypertrophy');
   const [aiFocus, setAiFocus] = useState<'upper' | 'lower' | 'full_body'>('full_body');
@@ -209,6 +212,43 @@ export default function WorkoutsScreen() {
   };
 
   useEffect(() => { fetchWorkouts(); }, []);
+
+  // Load favorites once
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await AsyncStorage.getItem('session_token');
+        const r = await fetch(`${BACKEND_URL}/api/users/favorites`, { headers: { Authorization: `Bearer ${token}` } });
+        if (r.ok) {
+          const j = await r.json();
+          setFavorites(j.favorites || []);
+        }
+      } catch {}
+    })();
+  }, []);
+
+  const toggleFavorite = async (name: string) => {
+    haptic.light();
+    // Optimistic update
+    setFavorites((prev) => prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]);
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      await fetch(`${BACKEND_URL}/api/users/favorites/toggle`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ exercise_name: name }),
+      });
+    } catch {}
+  };
+
+  // Build flat search results across all muscle groups
+  const searchResults = exerciseSearch.trim().length >= 2
+    ? MUSCLE_GROUPS.flatMap((mg) =>
+        mg.exercises
+          .filter((ex) => ex.toLowerCase().includes(exerciseSearch.toLowerCase().trim()))
+          .map((ex) => ({ name: ex, group: mg.name, emoji: mg.emoji }))
+      ).slice(0, 30)
+    : [];
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -485,16 +525,101 @@ export default function WorkoutsScreen() {
               </>
             )}
 
-            {/* Muscle Group Selector */}
+            {/* Muscle Group Selector + Search + Favorites */}
             <Text style={styles.sectionLabel}>Adicionar por Músculo</Text>
-            {!selectedMuscle ? (
+
+            {/* Search bar (always visible) */}
+            <View style={styles.searchRow}>
+              <Ionicons name="search" size={16} color="#71717A" style={{ marginLeft: 12 }} />
+              <TextInput
+                testID="exercise-search-input"
+                style={styles.searchInput}
+                placeholder="Buscar exercício (ex: supino, agacha...)"
+                placeholderTextColor="#52525B"
+                value={exerciseSearch}
+                onChangeText={(t) => { setExerciseSearch(t); if (t.trim()) setSelectedMuscle(null); }}
+              />
+              {exerciseSearch.length > 0 && (
+                <TouchableOpacity testID="clear-search-btn" onPress={() => setExerciseSearch('')} style={{ paddingHorizontal: 10 }}>
+                  <Ionicons name="close-circle" size={16} color="#71717A" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Search results take priority */}
+            {exerciseSearch.trim().length >= 2 ? (
+              <View>
+                {searchResults.length === 0 ? (
+                  <View style={styles.empty}>
+                    <Ionicons name="search-outline" size={28} color="#27272A" />
+                    <Text style={styles.emptyText}>Nenhum exercício encontrado</Text>
+                    <Text style={styles.emptySubtext}>Tente outro termo ou adicione manualmente</Text>
+                  </View>
+                ) : (
+                  <>
+                    <Text style={styles.searchHeader}>{searchResults.length} resultado{searchResults.length !== 1 ? 's' : ''}</Text>
+                    {searchResults.map((r, i) => (
+                      <View key={`${r.name}-${i}`} style={styles.quickAddRow}>
+                        <TouchableOpacity testID={`fav-toggle-${i}`} onPress={() => toggleFavorite(r.name)} style={{ marginRight: 6 }}>
+                          <Ionicons
+                            name={favorites.includes(r.name) ? 'star' : 'star-outline'}
+                            size={18}
+                            color={favorites.includes(r.name) ? '#FBBF24' : '#52525B'}
+                          />
+                        </TouchableOpacity>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.quickAddName}>{r.name}</Text>
+                          <Text style={styles.quickAddGroup}>{r.emoji} {r.group}</Text>
+                        </View>
+                        <TouchableOpacity testID={`search-add-${i}`} onPress={() => quickAddExercise(r.name)}>
+                          <Ionicons name="add-circle-outline" size={22} color="#FFF" />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </>
+                )}
+              </View>
+            ) : !selectedMuscle ? (
               <View style={styles.muscleGrid}>
+                {/* Favorites virtual pill */}
+                {favorites.length > 0 && (
+                  <TouchableOpacity testID="muscle-favorites" style={[styles.musclePill, styles.musclePillFav]} onPress={() => setSelectedMuscle('__favorites__')}>
+                    <Text style={styles.muscleEmoji}>⭐</Text>
+                    <Text style={[styles.muscleName, { color: '#FBBF24' }]}>Favoritos ({favorites.length})</Text>
+                  </TouchableOpacity>
+                )}
                 {MUSCLE_GROUPS.map((mg) => (
                   <TouchableOpacity key={mg.id} testID={`muscle-${mg.id}`} style={styles.musclePill} onPress={() => setSelectedMuscle(mg.id)}>
                     <Text style={styles.muscleEmoji}>{mg.emoji}</Text>
                     <Text style={styles.muscleName}>{mg.name}</Text>
                   </TouchableOpacity>
                 ))}
+              </View>
+            ) : selectedMuscle === '__favorites__' ? (
+              <View>
+                <TouchableOpacity style={styles.backMuscleBtn} onPress={() => setSelectedMuscle(null)}>
+                  <Ionicons name="chevron-back" size={16} color="#A1A1AA" />
+                  <Text style={styles.backMuscleText}>⭐ Favoritos</Text>
+                </TouchableOpacity>
+                {favorites.length === 0 ? (
+                  <View style={styles.empty}>
+                    <Ionicons name="star-outline" size={28} color="#27272A" />
+                    <Text style={styles.emptyText}>Sem favoritos ainda</Text>
+                    <Text style={styles.emptySubtext}>Toque na ⭐ ao lado de qualquer exercício para favoritar</Text>
+                  </View>
+                ) : (
+                  favorites.map((exName, i) => (
+                    <View key={i} style={styles.quickAddRow}>
+                      <TouchableOpacity onPress={() => toggleFavorite(exName)} style={{ marginRight: 6 }}>
+                        <Ionicons name="star" size={18} color="#FBBF24" />
+                      </TouchableOpacity>
+                      <Text style={[styles.quickAddName, { flex: 1 }]}>{exName}</Text>
+                      <TouchableOpacity testID={`fav-add-${i}`} onPress={() => quickAddExercise(exName)}>
+                        <Ionicons name="add-circle-outline" size={22} color="#FFF" />
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
               </View>
             ) : (
               <View>
@@ -503,10 +628,19 @@ export default function WorkoutsScreen() {
                   <Text style={styles.backMuscleText}>{MUSCLE_GROUPS.find(m => m.id === selectedMuscle)?.name}</Text>
                 </TouchableOpacity>
                 {MUSCLE_GROUPS.find(m => m.id === selectedMuscle)?.exercises.map((exName, i) => (
-                  <TouchableOpacity key={i} testID={`quick-add-${i}`} style={styles.quickAddRow} onPress={() => quickAddExercise(exName)}>
-                    <Text style={styles.quickAddName}>{exName}</Text>
-                    <Ionicons name="add-circle-outline" size={20} color="#FFF" />
-                  </TouchableOpacity>
+                  <View key={i} style={styles.quickAddRow}>
+                    <TouchableOpacity testID={`fav-mg-${i}`} onPress={() => toggleFavorite(exName)} style={{ marginRight: 6 }}>
+                      <Ionicons
+                        name={favorites.includes(exName) ? 'star' : 'star-outline'}
+                        size={18}
+                        color={favorites.includes(exName) ? '#FBBF24' : '#52525B'}
+                      />
+                    </TouchableOpacity>
+                    <Text style={[styles.quickAddName, { flex: 1 }]}>{exName}</Text>
+                    <TouchableOpacity testID={`quick-add-${i}`} onPress={() => quickAddExercise(exName)}>
+                      <Ionicons name="add-circle-outline" size={22} color="#FFF" />
+                    </TouchableOpacity>
+                  </View>
                 ))}
               </View>
             )}
@@ -654,10 +788,15 @@ const styles = StyleSheet.create({
   generateBtnText: { fontSize: 16, fontWeight: '700', color: '#000000' },
   muscleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   musclePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: '#121212', borderWidth: 1, borderColor: '#27272A' },
+  musclePillFav: { backgroundColor: '#1a1a0a', borderColor: 'rgba(251,191,36,0.4)' },
   muscleEmoji: { fontSize: 16 },
   muscleName: { fontSize: 13, color: '#FFFFFF', fontWeight: '500' },
   backMuscleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 12 },
   backMuscleText: { fontSize: 14, color: '#A1A1AA', fontWeight: '600' },
-  quickAddRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#121212', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 6, borderWidth: 1, borderColor: '#27272A' },
+  quickAddRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121212', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 6, borderWidth: 1, borderColor: '#27272A' },
   quickAddName: { fontSize: 14, color: '#FFFFFF', fontWeight: '500' },
+  quickAddGroup: { fontSize: 11, color: '#71717A', marginTop: 2, fontWeight: '600' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#121212', borderRadius: 12, borderWidth: 1, borderColor: '#27272A', marginBottom: 12 },
+  searchInput: { flex: 1, color: '#FFF', fontSize: 14, paddingHorizontal: 10, paddingVertical: 12, fontWeight: '500' },
+  searchHeader: { color: '#71717A', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
 });
