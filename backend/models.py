@@ -15,6 +15,8 @@ class UserOut(BaseModel):
     created_at: Optional[str] = None
     is_pro: Optional[bool] = False
     pro_expiry_date: Optional[str] = None
+    has_onboarded: Optional[bool] = False
+    onboarded_at: Optional[str] = None
 
 
 class WorkoutExercise(BaseModel):
