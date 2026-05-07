@@ -6,6 +6,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { handleProGate } from '../../lib/proGate';
+import { ListSkeleton, Skeleton } from '../../components/Skeleton';
+import { haptic } from '../../lib/haptic';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -40,6 +42,7 @@ export default function NutritionScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
+  const [loading, setLoading] = useState(true);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [showAICalc, setShowAICalc] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -82,6 +85,7 @@ export default function NutritionScreen() {
       });
       if (res.ok) setDaily(await res.json());
     } catch (e) { console.log(e); }
+    setLoading(false);
   };
 
   useEffect(() => { fetchDaily(); }, []);
@@ -353,7 +357,9 @@ export default function NutritionScreen() {
 
         {/* Meals List */}
         <Text style={styles.sectionTitle}>Refeições de Hoje</Text>
-        {(!daily?.meals || daily.meals.length === 0) ? (
+        {loading && !daily ? (
+          <ListSkeleton rows={3} height={92} />
+        ) : (!daily?.meals || daily.meals.length === 0) ? (
           <View style={styles.empty}>
             <Ionicons name="nutrition-outline" size={36} color="#27272A" />
             <Text style={styles.emptyText}>Nenhuma refeição registrada</Text>

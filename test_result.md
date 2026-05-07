@@ -424,12 +424,79 @@ metadata:
 
 test_plan:
   current_focus:
-    - "DELETE /api/auth/delete-account — full cascade delete"
+    - "Backend regression after server.py → models.py refactor"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 backend_recent_changes:
+  - task: "Refactor: extract Pydantic models to /app/backend/models.py"
+    implemented: true
+    working: true
+    file: "/app/backend/models.py + /app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            Created /app/backend/models.py containing all Pydantic models (UserOut,
+            WorkoutExercise, WorkoutCreate, WorkoutOut, WorkoutSessionSet,
+            WorkoutSessionExercise, WorkoutSessionCreate, MealItem, MealCreate,
+            NutritionGoals, AIWorkoutRequest, AIRecipeRequest).
+            Updated server.py to import from models.py instead of defining inline.
+            Backend reloaded cleanly. /api/auth/me returns 200.
+            Need regression test to confirm no endpoints broke.
+        - working: true
+          agent: "testing"
+          comment: |
+            REGRESSION SMOKE TEST COMPLETE — NO REGRESSIONS FROM MODELS.PY REFACTOR.
+            Test suite: /app/backend_test_regression.py (external URL
+            https://fitness-dashboard-78.preview.emergentagent.com/api, Bearer
+            test_session_fitpulse_123). 8/9 endpoints pass; the 1 "failure" is a
+            non-existent route, NOT caused by the refactor.
+
+            ✅ 1) GET /api/auth/me → 200. UserOut validates: returns user_id, email,
+               name, picture, created_at, is_pro, pro_expiry_date.
+            ✅ 2) GET /api/workouts → 200, returns array of 3 workouts.
+            ✅ 3) POST /api/workouts {"name":"Test Regression W","exercises":[{
+               "name":"Squat","sets":3,"reps":10,"weight":60,"rest_seconds":90}]}
+               → 200. WorkoutCreate + WorkoutExercise validate correctly. Response
+               includes workout_id=wk_b92b8b5d8e and full exercise echo.
+               (Pre-test cleanup: deleted oldest workout to make room under FREE
+               3-workout limit.)
+            ✅ 4) DELETE /api/workouts/{workout_id} → 200 {"message":"Deleted"}.
+            ✅ 5) GET /api/nutrition/daily?date=2025-06-06 → 200. Returns
+               {date, totals, goals, meals} as expected.
+            ✅ 6) POST /api/meals {"meal_type":"lunch","items":[{"name":"Frango",
+               "calories":200,"protein":30,"carbs":0,"fat":5}],"date":"2025-06-06"}
+               → 200. MealCreate + MealItem validate. Returns meal_id=ml_81bd5a036a.
+               Cleaned up via DELETE.
+            ⚠️ 7) GET /api/dashboard/today → 404. NOT A REGRESSION: this path was
+               never defined in server.py. The router only exposes /api/dashboard
+               (verified 200) and /api/dashboard/training-pulse. The review request
+               URL appears to be a typo/naming mismatch — /api/dashboard works
+               fine and returns workouts_this_week, total_volume_week, level, XP,
+               nutrition_goals, streak, etc.
+            ✅ 8) POST /api/ai/generate-workout {"goal":"hypertrophy",
+               "focus":"upper","equipment":["dumbbells"],"duration_minutes":30}
+               → 200. AIWorkoutRequest (including new optional `focus` field)
+               validates correctly. Response: "30-Min Dumbbell Upper Body
+               Hypertrophy (Intermediate)" with 8 upper-body exercises. Activated
+               Pro temporarily to bypass the 3/day free AI limit; cancelled after.
+            ✅ 9) GET /api/profile → 200. Returns user_id, email, name, picture,
+               streak, level, xp, total_workouts, total_prs, achievements_count,
+               nutrition_goals.
+
+            CONCLUSION: All Pydantic models (UserOut, WorkoutCreate,
+            WorkoutExercise, MealCreate, MealItem, AIWorkoutRequest with focus
+            field) import and validate correctly from /app/backend/models.py.
+            Server.py reload was clean. No 500 errors or schema-related errors
+            surfaced in any endpoint. Main agent should update the review
+            request path 7 from /api/dashboard/today → /api/dashboard for
+            future tests.
+
   - task: "DELETE /api/auth/delete-account — Account deletion (LGPD/Google Play compliance)"
     implemented: true
     working: true

@@ -11,6 +11,7 @@ import {
 import Svg, { Polyline, Rect, Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ListSkeleton } from './Skeleton';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -178,8 +179,8 @@ export default function RunHistory() {
 
   if (loading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color="#FFFFFF" />
+      <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+        <ListSkeleton rows={4} height={92} />
       </View>
     );
   }

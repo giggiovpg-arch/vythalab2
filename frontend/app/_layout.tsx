@@ -104,6 +104,7 @@ export default function RootLayout() {
             <Stack.Screen name="plate-calculator" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="scan-barcode" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="privacy" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="terms" options={{ presentation: 'fullScreenModal' }} />
           </Stack>
       </ToastProvider>
     </AuthContext.Provider>

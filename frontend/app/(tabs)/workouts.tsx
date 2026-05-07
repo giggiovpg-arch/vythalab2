@@ -1,11 +1,13 @@
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, RefreshControl } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import WorkoutHistory from '../../components/WorkoutHistory';
+import { ListSkeleton } from '../../components/Skeleton';
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { handleProGate } from '../../lib/proGate';
+import { haptic } from '../../lib/haptic';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -180,6 +182,7 @@ interface Workout {
 export default function WorkoutsScreen() {
   const router = useRouter();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -202,6 +205,7 @@ export default function WorkoutsScreen() {
       });
       if (res.ok) setWorkouts(await res.json());
     } catch (e) { console.log(e); }
+    setLoading(false);
   };
 
   useEffect(() => { fetchWorkouts(); }, []);
@@ -337,10 +341,10 @@ export default function WorkoutsScreen() {
   return (
     <SafeScreen title="Treinos" headerRight={
       <View style={styles.headerActions}>
-        <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => setShowAI(true)}>
+        <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => { haptic.light(); setShowAI(true); }}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
-        <TouchableOpacity testID="create-workout-btn" style={styles.addBtn} onPress={() => setShowCreate(true)}>
+        <TouchableOpacity testID="create-workout-btn" style={styles.addBtn} onPress={() => { haptic.light(); setShowCreate(true); }}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
       </View>
@@ -351,7 +355,11 @@ export default function WorkoutsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
       >
 
-        {workouts.length === 0 ? (
+        {loading ? (
+          <View style={{ marginTop: 8 }}>
+            <ListSkeleton rows={3} height={120} />
+          </View>
+        ) : workouts.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="barbell-outline" size={48} color="#27272A" />
             <Text style={styles.emptyText}>Nenhum treino criado</Text>

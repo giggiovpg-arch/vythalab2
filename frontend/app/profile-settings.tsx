@@ -286,6 +286,17 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={16} color="#71717A" style={{ marginLeft: 'auto' }} />
         </TouchableOpacity>
 
+        {/* Terms of Use Link */}
+        <TouchableOpacity
+          testID="terms-link"
+          style={styles.privacyRow}
+          onPress={() => router.push('/terms')}
+        >
+          <Ionicons name="document-text-outline" size={18} color="#A1A1AA" />
+          <Text style={styles.privacyRowText}>Termos de Uso</Text>
+          <Ionicons name="chevron-forward" size={16} color="#71717A" style={{ marginLeft: 'auto' }} />
+        </TouchableOpacity>
+
         {/* Logout */}
         <TouchableOpacity testID="logout-btn" style={styles.logoutBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={20} color="#EF4444" />
