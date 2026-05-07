@@ -817,6 +817,9 @@ async def list_weekly_goals(request: Request):
     for g in raw:
         info = GOAL_TYPES_INFO.get(g["type"], {})
         target = float(g.get("target", 0) or 0)
+        # Display label: use custom name if present, else type label
+        display_label = g.get("name") or info.get("label", g["type"])
+        is_custom = g.get("type") == "custom" or not info
         # If goal already concluded, just hydrate metadata
         if g.get("completed_at"):
             stored_progress = float(g.get("final_progress", target))
@@ -825,9 +828,23 @@ async def list_weekly_goals(request: Request):
                 "progress": stored_progress,
                 "percent": 100.0,
                 "completed": True,
-                "label": info.get("label", g["type"]),
-                "unit": info.get("unit", ""),
+                "label": display_label,
+                "unit": info.get("unit", "") if not is_custom else "",
                 "icon": info.get("icon", "🎯"),
+                "is_custom": is_custom,
+            })
+            continue
+        # Custom (text-only) goals: no progress computation, no auto-complete
+        if is_custom:
+            active.append({
+                **g,
+                "progress": 0,
+                "percent": 0,
+                "completed": False,
+                "label": display_label,
+                "unit": "",
+                "icon": "🎯",
+                "is_custom": True,
             })
             continue
         # Active goal: compute live progress
@@ -862,11 +879,12 @@ async def list_weekly_goals(request: Request):
                 "percent": 100.0,
                 "completed": True,
                 "auto_completed": True,
-                "label": info.get("label", g["type"]),
+                "label": display_label,
                 "unit": info.get("unit", ""),
                 "icon": info.get("icon", "🎯"),
                 "category": info.get("category", "training"),
                 "lower_better": lower_better,
+                "is_custom": False,
             })
         else:
             active.append({
@@ -874,11 +892,12 @@ async def list_weekly_goals(request: Request):
                 "progress": progress,
                 "percent": round(pct * 100, 1),
                 "completed": False,
-                "label": info.get("label", g["type"]),
+                "label": display_label,
                 "unit": info.get("unit", ""),
                 "icon": info.get("icon", "🎯"),
                 "category": info.get("category", "training"),
                 "lower_better": lower_better,
+                "is_custom": False,
             })
 
     return {
@@ -895,28 +914,24 @@ async def list_weekly_goals(request: Request):
 async def create_weekly_goal(request: Request):
     """Create a goal. Free users limited to 1 ACTIVE (non-completed) goal.
     Goals persist until manually completed or deleted.
+    Simplified format: just a `name` (text). Backwards-compatible with type/target.
     """
     user = await get_current_user(request)
     body = await request.json()
+    # New simplified format: just name
+    name = (body.get("name") or "").strip()
     goal_type = body.get("type")
     target = body.get("target")
-    if goal_type not in GOAL_TYPES_INFO:
-        raise HTTPException(status_code=400, detail="Tipo de meta inválido")
-    try:
-        target_num = float(target)
-        if target_num <= 0:
-            raise ValueError()
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="Target deve ser um número positivo")
+    # Validate: either name OR type+target
+    if not name and goal_type not in GOAL_TYPES_INFO:
+        raise HTTPException(status_code=400, detail="Forneça um nome para a meta")
+    target_num = 0.0
+    if goal_type and goal_type in GOAL_TYPES_INFO:
+        try:
+            target_num = float(target or 0)
+        except (TypeError, ValueError):
+            target_num = 0.0
     week_start, week_end = _current_week_bounds()
-    # Duplicate type among ACTIVE goals
-    existing = await db.weekly_goals.find_one({
-        "user_id": user["user_id"],
-        "type": goal_type,
-        "completed_at": None,
-    })
-    if existing:
-        raise HTTPException(status_code=409, detail="Você já tem uma meta ativa deste tipo")
     # Free limit: 1 ACTIVE goal
     if not user.get("is_pro"):
         active_count = await db.weekly_goals.count_documents({
@@ -928,7 +943,8 @@ async def create_weekly_goal(request: Request):
     goal = {
         "goal_id": f"wg_{uuid.uuid4().hex[:10]}",
         "user_id": user["user_id"],
-        "type": goal_type,
+        "type": goal_type or "custom",
+        "name": name or (GOAL_TYPES_INFO.get(goal_type, {}).get("label", "Meta")),
         "target": target_num,
         "week_start": week_start,
         "week_end": week_end,

@@ -34,6 +34,8 @@ interface Goal {
   icon: string;
   week_start: string;
   week_end: string;
+  is_custom?: boolean;
+  name?: string;
 }
 
 export default function WeeklyGoalsScreen() {
@@ -48,30 +50,20 @@ export default function WeeklyGoalsScreen() {
   const [limit, setLimit] = useState(1);
   const [isPro, setIsPro] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [types, setTypes] = useState<GoalType[]>([]);
-  const [selectedType, setSelectedType] = useState<GoalType | null>(null);
-  const [target, setTarget] = useState('');
+  const [goalName, setGoalName] = useState('');
   const [creating, setCreating] = useState(false);
 
   const fetchGoals = async () => {
     try {
       const t = await AsyncStorage.getItem('session_token');
-      const h = { Authorization: `Bearer ${t}` };
-      const [gRes, tRes] = await Promise.all([
-        fetch(`${BACKEND_URL}/api/weekly-goals`, { headers: h }),
-        fetch(`${BACKEND_URL}/api/weekly-goals/types`, { headers: h }),
-      ]);
-      if (gRes.ok) {
-        const j = await gRes.json();
+      const r = await fetch(`${BACKEND_URL}/api/weekly-goals`, { headers: { Authorization: `Bearer ${t}` } });
+      if (r.ok) {
+        const j = await r.json();
         setGoals(j.goals || []);
         setCompletedGoals(j.completed_goals || []);
         setWeekRange({ start: j.week_start, end: j.week_end });
         setLimit(j.limit);
         setIsPro(j.is_pro);
-      }
-      if (tRes.ok) {
-        const j = await tRes.json();
-        setTypes(j.types || []);
       }
     } catch {}
     setLoading(false);
@@ -89,7 +81,7 @@ export default function WeeklyGoalsScreen() {
     if (!isPro && goals.length >= 1) {
       Alert.alert(
         'Limite atingido',
-        'Usuários Free podem ter 1 meta semanal ativa. Faça upgrade para Pro para metas ilimitadas!',
+        'Usuários Free podem ter 1 meta ativa. Faça upgrade para Pro para metas ilimitadas!',
         [
           { text: 'Cancelar' },
           { text: 'Ver Pro', onPress: () => router.push('/paywall') },
@@ -98,19 +90,14 @@ export default function WeeklyGoalsScreen() {
       return;
     }
     haptic.light();
-    setSelectedType(null);
-    setTarget('');
+    setGoalName('');
     setShowCreate(true);
   };
 
   const submitCreate = async () => {
-    if (!selectedType) {
-      Alert.alert('Erro', 'Escolha um tipo de meta');
-      return;
-    }
-    const num = parseFloat(target.replace(',', '.'));
-    if (!num || num <= 0) {
-      Alert.alert('Erro', 'Defina um valor positivo para a meta');
+    const name = goalName.trim();
+    if (!name) {
+      Alert.alert('Erro', 'Digite um nome para a meta');
       return;
     }
     setCreating(true);
@@ -119,7 +106,7 @@ export default function WeeklyGoalsScreen() {
       const r = await fetch(`${BACKEND_URL}/api/weekly-goals`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
-        body: JSON.stringify({ type: selectedType.id, target: num }),
+        body: JSON.stringify({ name }),
       });
       if (r.ok) {
         haptic.success();
@@ -129,8 +116,6 @@ export default function WeeklyGoalsScreen() {
         Alert.alert('Limite atingido', 'Usuários Free têm 1 meta. Vire Pro para ilimitadas!', [
           { text: 'Cancelar' }, { text: 'Ver Pro', onPress: () => router.push('/paywall') },
         ]);
-      } else if (r.status === 409) {
-        Alert.alert('Meta duplicada', 'Você já tem uma meta deste tipo nesta semana');
       } else {
         const j = await r.json().catch(() => ({}));
         Alert.alert('Erro', j.detail || 'Falha ao criar meta');
@@ -230,14 +215,7 @@ export default function WeeklyGoalsScreen() {
                 >
                   <View style={styles.checkInner} />
                 </TouchableOpacity>
-                <Text style={styles.goalIcon}>{g.icon}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.goalLabel}>{g.label}</Text>
-                  <Text style={styles.goalNumbers}>
-                    <Text style={styles.goalProgress}>{g.progress}</Text>
-                    <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
-                  </Text>
-                </View>
+                <Text style={styles.goalNameTxt} numberOfLines={2}>{g.label}</Text>
                 <TouchableOpacity testID={`delete-goal-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
                   <Ionicons name="trash-outline" size={16} color="#71717A" />
                 </TouchableOpacity>
@@ -254,14 +232,7 @@ export default function WeeklyGoalsScreen() {
                     <View style={[styles.checkBox, styles.checkBoxDone]}>
                       <Ionicons name="checkmark" size={14} color="#000" />
                     </View>
-                    <Text style={styles.goalIcon}>{g.icon}</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.goalLabel}>{g.label}</Text>
-                      <Text style={styles.goalNumbers}>
-                        <Text style={[styles.goalProgress, { color: '#10B981' }]}>{g.progress}</Text>
-                        <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
-                      </Text>
-                    </View>
+                    <Text style={[styles.goalNameTxt, { textDecorationLine: 'line-through', color: '#A1A1AA' }]} numberOfLines={2}>{g.label}</Text>
                     <TouchableOpacity testID={`delete-completed-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
                       <Ionicons name="trash-outline" size={14} color="#71717A" />
                     </TouchableOpacity>
