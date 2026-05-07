@@ -501,6 +501,8 @@ async def tdee_recalc(request: Request):
         "user_id": user["user_id"],
         "date": {"$gte": four_weeks_ago.date().isoformat()},
     }, {"_id": 0}).sort("date", 1).to_list(60)
+    # Filter only docs that have a usable weight value (schema field is `weight`, but support `weight_kg` for legacy)
+    measurements = [m for m in measurements if (m.get("weight") is not None or m.get("weight_kg") is not None)]
     if len(measurements) < 2:
         return {"insufficient_data": True, "reason": "Adicione pelo menos 2 pesagens nos últimos 28 dias.", "weighings_count": len(measurements)}
     meals = await db.meals.find({
@@ -517,8 +519,8 @@ async def tdee_recalc(request: Request):
     if not days_kcal:
         return {"insufficient_data": True, "reason": "Registre suas refeições por mais alguns dias.", "logged_days": 0}
     avg_kcal = sum(days_kcal.values()) / len(days_kcal)
-    first_w = measurements[0]["weight_kg"]
-    last_w = measurements[-1]["weight_kg"]
+    first_w = measurements[0].get("weight") if measurements[0].get("weight") is not None else measurements[0].get("weight_kg")
+    last_w = measurements[-1].get("weight") if measurements[-1].get("weight") is not None else measurements[-1].get("weight_kg")
     days_span = max((datetime.fromisoformat(measurements[-1]["date"]).date() - datetime.fromisoformat(measurements[0]["date"]).date()).days, 1)
     weight_delta_kg = last_w - first_w
     weekly_delta = weight_delta_kg / days_span * 7

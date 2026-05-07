@@ -502,11 +502,11 @@ backend_pacote_a_f:
 
   - task: "GET /api/insights/tdee-recalc (Pacote F, PRO)"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/server.py"
-    stuck_count: 1
+    stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
@@ -551,6 +551,17 @@ backend_pacote_a_f:
             ~5 weeks) so the endpoint should return real numbers, not
             insufficient_data. Test path (e) Pro→cancel did succeed (POST
             /api/subscription/cancel returned 200, is_pro=false confirmed).
+        - working: true
+          agent: "main"
+          comment: |
+            FIXED. Updated server.py L500-521 to read `weight` field with fallback
+            to `weight_kg` for legacy docs. Added filter to drop measurements
+            without usable weight before len<2 check. Manual curl test passed:
+            curl /api/insights/tdee-recalc returned full JSON shape
+            {actual_tdee, suggested_goal, suggested_protein_g, suggested_fat_g,
+            suggested_carbs_g, weight_change_kg, weekly_delta_kg, days_span,
+            weighings_count, current_goal, primary_goal} with valid numbers.
+            Backend logs show 200 OK. Pro state restored to false.
 
   - task: "GET /api/insights/macros-coach (Pacote F, PRO, AI)"
     implemented: true
