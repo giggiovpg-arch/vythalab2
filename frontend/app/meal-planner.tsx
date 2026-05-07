@@ -97,8 +97,16 @@ export default function MealPlannerScreen() {
         haptic.success();
         Alert.alert('Salvo!', 'Plano semanal salvo com sucesso.');
         fetchPlans();
-      } else if (await handleProGate(r, router)) {
-        // handled
+      } else if (r.status === 403) {
+        const j = await r.json().catch(() => ({}));
+        if (j.detail === 'PRO_ONLY') {
+          Alert.alert('Recurso Pro', 'O Planejador Semanal é exclusivo do FitKeep Pro.', [
+            { text: 'Cancelar', style: 'cancel' },
+            { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+          ]);
+        } else {
+          Alert.alert('Erro', 'Acesso negado.');
+        }
       } else {
         Alert.alert('Erro', 'Falha ao salvar plano.');
       }
