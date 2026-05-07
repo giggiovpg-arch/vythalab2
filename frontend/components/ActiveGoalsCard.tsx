@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -100,54 +100,51 @@ export default function ActiveGoalsCard() {
         <Ionicons name="chevron-forward" size={16} color="#71717A" />
       </TouchableOpacity>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 12, gap: 8, paddingTop: 8, paddingBottom: 4 }}
-      >
+      <View style={styles.list}>
         {goals.map((g) => {
           const isCustom = g.is_custom || g.type === 'custom' || !g.target;
           return (
             <View
               key={g.goal_id}
-              style={[styles.goalCard, { borderColor: theme.borderColor }]}
+              style={[styles.row, { borderColor: theme.borderColor }]}
             >
               <TouchableOpacity
                 testID={`mini-complete-${g.goal_id}`}
                 onPress={() => completeGoal(g.goal_id)}
-                style={styles.miniCheckRow}
+                style={[styles.rowCheck, { borderColor: theme.accent }]}
                 activeOpacity={0.7}
-              >
-                <View style={[styles.miniCheck, { borderColor: theme.accent }]} />
-                <Text style={styles.goalIcon}>{g.icon || '🎯'}</Text>
-              </TouchableOpacity>
-              {isCustom ? (
-                <Text style={styles.goalNameCustom} numberOfLines={3}>{g.label}</Text>
-              ) : (
-                <>
-                  <Text style={styles.goalLabel} numberOfLines={1}>{g.label}</Text>
-                  <Text style={styles.goalNumbers} numberOfLines={1}>
-                    <Text style={styles.goalProg}>{fmtNum(g.progress)}</Text>
-                    <Text style={styles.goalTarget}> / {fmtNum(g.target)} {g.unit}</Text>
-                  </Text>
-                </>
-              )}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                {isCustom ? (
+                  <Text style={styles.rowName} numberOfLines={2}>{g.label}</Text>
+                ) : (
+                  <>
+                    <Text style={styles.rowLabel} numberOfLines={1}>{g.label}</Text>
+                    <Text style={styles.rowProgress} numberOfLines={1}>
+                      <Text style={styles.rowProgValue}>{fmtNum(g.progress)}</Text>
+                      <Text style={styles.rowProgTarget}> / {fmtNum(g.target)} {g.unit}</Text>
+                    </Text>
+                  </>
+                )}
+              </View>
+              <Text style={styles.rowIcon}>{g.icon || '🎯'}</Text>
             </View>
           );
         })}
         {/* Add new goal button */}
         <TouchableOpacity
           testID="add-goal-mini"
-          style={[styles.addCard, { borderColor: theme.borderColor }]}
+          style={[styles.rowAdd, { borderColor: theme.borderColor }]}
           onPress={() => { haptic.light(); router.push('/weekly-goals'); }}
           activeOpacity={0.85}
         >
-          <View style={[styles.addIcon, { borderColor: theme.accent }]}>
-            <Ionicons name="add" size={20} color={theme.accent} />
+          <View style={[styles.rowAddIcon, { borderColor: theme.accent }]}>
+            <Ionicons name="add" size={16} color={theme.accent} />
           </View>
-          <Text style={[styles.addText, { color: theme.accent }]}>Nova{'\n'}meta</Text>
+          <Text style={[styles.rowAddText, { color: theme.accent }]}>Nova meta</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
 
       {completedCount > 0 && (
         <TouchableOpacity
@@ -191,6 +188,19 @@ const styles = StyleSheet.create({
   addCard: { width: 96, backgroundColor: '#000', borderWidth: 1, borderRadius: 12, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 6 },
   addIcon: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addText: { fontSize: 11, fontWeight: '800', textAlign: 'center', lineHeight: 14 },
+  // Vertical list styles
+  list: { paddingHorizontal: 12, paddingTop: 10, paddingBottom: 4, gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#000', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12 },
+  rowCheck: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
+  rowName: { color: '#FFF', fontSize: 14, fontWeight: '700', lineHeight: 19 },
+  rowLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4 },
+  rowProgress: { marginTop: 2 },
+  rowProgValue: { color: '#FFF', fontSize: 15, fontWeight: '900' },
+  rowProgTarget: { color: '#71717A', fontSize: 11, fontWeight: '600' },
+  rowIcon: { fontSize: 20 },
+  rowAdd: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, paddingVertical: 12 },
+  rowAddIcon: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  rowAddText: { fontSize: 13, fontWeight: '800' },
   completedRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 6, marginTop: 4 },
   completedText: { color: '#10B981', fontSize: 11, fontWeight: '700' },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginVertical: 8, borderWidth: 1, borderRadius: 14 },
