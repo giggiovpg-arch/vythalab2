@@ -409,6 +409,31 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
+        {/* Theme color picker — PRO themes */}
+        <TouchableOpacity
+          testID="theme-settings-link"
+          style={styles.calcRow}
+          onPress={() => router.push('/theme-settings')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#1a0e2e' }]}>
+            <Ionicons name="color-palette" size={20} color="#A855F7" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Tema de Cores</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>7 PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>{user?.is_pro ? 'Personalize cores do app' : '1 grátis · 7 temas Pro'}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
         <View style={styles.section}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.sectionTitle}>Metas Nutricionais</Text>

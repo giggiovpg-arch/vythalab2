@@ -34,6 +34,8 @@ export default function MyRecipesScreen() {
   const isPicker = params.pickerMode === '1';
   const insets = useSafeAreaInsets();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [recipeLimit, setRecipeLimit] = useState(3);
+  const [isPro, setIsPro] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
@@ -58,6 +60,8 @@ export default function MyRecipesScreen() {
       if (r.ok) {
         const j = await r.json();
         setRecipes(j.recipes || []);
+        setRecipeLimit(j.limit || 3);
+        setIsPro(j.is_pro || false);
       }
     } catch {}
     setLoading(false);
@@ -72,6 +76,17 @@ export default function MyRecipesScreen() {
   }, []);
 
   const openCreate = () => {
+    if (!isPro && recipes.length >= recipeLimit) {
+      Alert.alert(
+        'Limite atingido',
+        `Free permite ${recipeLimit} receitas. Faça upgrade para receitas ilimitadas + temas exclusivos!`,
+        [
+          { text: 'Cancelar' },
+          { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+        ]
+      );
+      return;
+    }
     haptic.light();
     setEditing(null);
     setName(''); setCalories(''); setProtein(''); setCarbs(''); setFat(''); setServing('');
@@ -117,6 +132,11 @@ export default function MyRecipesScreen() {
         haptic.success();
         setShowForm(false);
         await fetchRecipes();
+      } else if (r.status === 403) {
+        Alert.alert('Limite atingido', 'Free permite 3 receitas. Vire Pro para ilimitadas!', [
+          { text: 'Cancelar' },
+          { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+        ]);
       } else {
         const j = await r.json().catch(() => ({}));
         Alert.alert('Erro', j.detail || 'Falha ao salvar');
@@ -182,7 +202,12 @@ export default function MyRecipesScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
-        <Text style={styles.title}>{isPicker ? 'Escolher Receita' : 'Minhas Receitas'}</Text>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.title}>{isPicker ? 'Escolher Receita' : 'Minhas Receitas'}</Text>
+          {!isPro && !isPicker && (
+            <Text style={styles.limitSub}>{recipes.length}/{recipeLimit} · Pro: ilimitadas</Text>
+          )}
+        </View>
         <TouchableOpacity testID="add-recipe-btn" onPress={openCreate} style={styles.addBtn}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
@@ -399,7 +424,8 @@ export default function MyRecipesScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
   backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '800', color: '#FFF' },
+  title: { fontSize: 17, fontWeight: '800', color: '#FFF' },
+  limitSub: { color: '#71717A', fontSize: 10, fontWeight: '700', marginTop: 2 },
   addBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
   searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0a', borderRadius: 12, borderWidth: 1, borderColor: '#27272A' },
   searchInput: { flex: 1, color: '#FFF', fontSize: 14, paddingHorizontal: 10, paddingVertical: 12, fontWeight: '500' },

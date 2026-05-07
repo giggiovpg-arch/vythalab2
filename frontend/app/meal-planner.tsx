@@ -16,8 +16,17 @@ const MEAL_TYPES = [
   { id: 'dinner', label: 'Jantar' },
 ];
 
-interface MealItem { name: string; }
+interface MealItem { name: string; from_recipe?: string; calories?: number; protein?: number; carbs?: number; fat?: number; }
 interface DayMeals { [key: string]: MealItem[] }
+interface SavedRecipe {
+  recipe_id: string;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  serving: string;
+}
 
 export default function MealPlannerScreen() {
   const router = useRouter();
@@ -28,10 +37,24 @@ export default function MealPlannerScreen() {
   const [shoppingList, setShoppingList] = useState<string[]>([]);
   const [savedPlans, setSavedPlans] = useState<any[]>([]);
   const [planName, setPlanName] = useState('Plano Semanal');
+  const [myRecipes, setMyRecipes] = useState<SavedRecipe[]>([]);
+  const [recipeSearch, setRecipeSearch] = useState('');
 
   useEffect(() => {
     fetchPlans();
+    fetchMyRecipes();
   }, []);
+
+  const fetchMyRecipes = async () => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const r = await fetch(`${BACKEND_URL}/api/recipes`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) {
+        const j = await r.json();
+        setMyRecipes(j.recipes || []);
+      }
+    } catch {}
+  };
 
   const fetchPlans = async () => {
     try {
@@ -51,6 +74,27 @@ export default function MealPlannerScreen() {
       [editing.day]: { ...dayData, [editing.mealType]: [...items, { name: input.trim() }] },
     });
     setInput('');
+  };
+
+  const addRecipeToSlot = (recipe: SavedRecipe) => {
+    if (!editing) return;
+    haptic.success();
+    const dayData = planData[editing.day] || {};
+    const items = dayData[editing.mealType] || [];
+    const newItem: MealItem = {
+      name: recipe.name,
+      from_recipe: recipe.recipe_id,
+      calories: recipe.calories,
+      protein: recipe.protein,
+      carbs: recipe.carbs,
+      fat: recipe.fat,
+    };
+    setPlanData({
+      ...planData,
+      [editing.day]: { ...dayData, [editing.mealType]: [...items, newItem] },
+    });
+    setEditing(null);
+    setRecipeSearch('');
   };
 
   const removeItem = (day: number, mealType: string, idx: number) => {
@@ -174,11 +218,73 @@ export default function MealPlannerScreen() {
       </View>
 
       {/* Add Item Modal */}
-      <Modal visible={!!editing} animationType="slide" transparent onRequestClose={() => setEditing(null)}>
+      <Modal visible={!!editing} animationType="slide" transparent onRequestClose={() => { setEditing(null); setRecipeSearch(''); }}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
             <Text style={styles.modalTitle}>Adicionar Refeição</Text>
             <Text style={styles.modalSub}>{editing && DAYS[editing.day]} — {editing && MEAL_TYPES.find(m => m.id === editing.mealType)?.label}</Text>
+
+            {/* Picker: My Recipes */}
+            {myRecipes.length > 0 && (
+              <View style={styles.pickerSection}>
+                <View style={styles.pickerHead}>
+                  <Ionicons name="bookmark" size={14} color="#FFD400" />
+                  <Text style={styles.pickerTitle}>Minhas Receitas</Text>
+                  <Text style={styles.pickerCount}>{myRecipes.length}</Text>
+                </View>
+                <View style={styles.searchBox}>
+                  <Ionicons name="search" size={14} color="#71717A" style={{ marginLeft: 10 }} />
+                  <TextInput
+                    testID="recipe-picker-search"
+                    style={styles.searchInputPlanner}
+                    placeholder="Buscar receita..."
+                    placeholderTextColor="#52525B"
+                    value={recipeSearch}
+                    onChangeText={setRecipeSearch}
+                  />
+                </View>
+                <ScrollView style={{ maxHeight: 180 }} keyboardShouldPersistTaps="handled">
+                  {myRecipes
+                    .filter(r => !recipeSearch.trim() || r.name.toLowerCase().includes(recipeSearch.toLowerCase().trim()))
+                    .map((r) => (
+                      <TouchableOpacity
+                        key={r.recipe_id}
+                        testID={`pick-recipe-${r.recipe_id}`}
+                        style={styles.recipePick}
+                        onPress={() => addRecipeToSlot(r)}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.recipePickName}>{r.name}</Text>
+                          <Text style={styles.recipePickMacros}>
+                            {r.calories} kcal · P {r.protein}g · C {r.carbs}g · G {r.fat}g
+                          </Text>
+                        </View>
+                        <View style={styles.recipePickAdd}>
+                          <Ionicons name="add" size={16} color="#000" />
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                </ScrollView>
+                <TouchableOpacity testID="manage-recipes-link" onPress={() => { setEditing(null); router.push('/my-recipes'); }} style={styles.manageRecipes}>
+                  <Ionicons name="settings-outline" size={12} color="#A1A1AA" />
+                  <Text style={styles.manageRecipesText}>Gerenciar Minhas Receitas</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {myRecipes.length === 0 && (
+              <TouchableOpacity testID="empty-recipes-link" style={styles.emptyRecipesBox} onPress={() => { setEditing(null); router.push('/my-recipes'); }}>
+                <Ionicons name="bookmark-outline" size={18} color="#FFD400" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.emptyRecipesTitle}>Cadastre Minhas Receitas</Text>
+                  <Text style={styles.emptyRecipesSub}>Salve refeições com macros para reusar aqui</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color="#71717A" />
+              </TouchableOpacity>
+            )}
+
+            {/* Manual entry */}
+            <Text style={styles.orSep}>— ou digite manualmente —</Text>
             <TextInput
               testID="meal-input"
               style={styles.input}
@@ -186,11 +292,10 @@ export default function MealPlannerScreen() {
               placeholderTextColor="#52525B"
               value={input}
               onChangeText={setInput}
-              autoFocus
               onSubmitEditing={addItem}
             />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              <TouchableOpacity style={[styles.btnSecondary, { flex: 1 }]} onPress={() => setEditing(null)}>
+              <TouchableOpacity style={[styles.btnSecondary, { flex: 1 }]} onPress={() => { setEditing(null); setRecipeSearch(''); }}>
                 <Text style={styles.btnSecondaryText}>Fechar</Text>
               </TouchableOpacity>
               <TouchableOpacity testID="add-meal-confirm" style={[styles.btnPrimary, { flex: 1 }]} onPress={addItem}>
@@ -230,6 +335,23 @@ export default function MealPlannerScreen() {
 }
 
 const styles = StyleSheet.create({
+  pickerSection: { marginTop: 12, marginBottom: 8 },
+  pickerHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  pickerTitle: { color: '#FFD400', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5, flex: 1 },
+  pickerCount: { color: '#71717A', fontSize: 10, fontWeight: '700' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 10, marginBottom: 6 },
+  searchInputPlanner: { flex: 1, color: '#FFF', fontSize: 13, paddingHorizontal: 10, paddingVertical: 10, fontWeight: '500' },
+  recipePick: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0a0a0a', borderColor: '#1F1F22', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 4 },
+  recipePickName: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  recipePickMacros: { color: '#A1A1AA', fontSize: 10, fontWeight: '600', marginTop: 2 },
+  recipePickAdd: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#FFD400', alignItems: 'center', justifyContent: 'center' },
+  manageRecipes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 6, padding: 4 },
+  manageRecipesText: { color: '#A1A1AA', fontSize: 10, fontWeight: '700' },
+  emptyRecipesBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: '#1a1a0a', borderColor: 'rgba(255,212,0,0.3)', borderWidth: 1, borderRadius: 10, marginTop: 12, marginBottom: 4 },
+  emptyRecipesTitle: { color: '#FFF', fontSize: 13, fontWeight: '800' },
+  emptyRecipesSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '600', marginTop: 2 },
+  orSep: { color: '#52525B', fontSize: 10, fontWeight: '700', textAlign: 'center', textTransform: 'uppercase', letterSpacing: 0.5, marginVertical: 8 },
+
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
   backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 17, fontWeight: '800', color: '#FFF' },

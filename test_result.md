@@ -2466,7 +2466,7 @@ recipes_and_persistent_goals:
             but the underlying logic in server.py list_weekly_goals() is in place
             (L772-788). Manual complete path is fully verified.
 
-  - task: "My Recipes — GET/POST/PATCH/DELETE + POST /recipes/{id}/log"
+  - task: "My Recipes — Free limit (3) / Pro unlimited (999) regression"
     implemented: true
     working: true
     file: "/app/backend/server.py"
@@ -2477,7 +2477,39 @@ recipes_and_persistent_goals:
         - working: true
           agent: "testing"
           comment: |
-            VERIFIED — ALL 14 REVIEW SCENARIOS PASS (45 assertions on the recipes block).
+            REGRESSION VERIFIED — 15/15 ASSERTIONS PASS (/app/backend_test_recipe_limit.py).
+            External URL + Bearer test_session_fitpulse_123.
+
+            T1  GET /api/recipes initial → 200 with exact shape
+                {recipes:[], limit:3, is_pro:false, count:0}. All 4 keys present. ✓
+            T2  POST /api/recipes R1 {cal:100,p:10,c:10,f:2} → 200 r_2684b3fce8 ✓
+            T3  POST /api/recipes R2 {cal:100,p:10}          → 200 r_fe814b9b50 ✓
+            T4  POST /api/recipes R3 {cal:100}               → 200 r_960cc3c551 ✓
+            T5  GET /api/recipes → count=3, limit=3, is_pro=false ✓
+            T6  POST /api/recipes R4 (FREE, 3 already) → 403 detail="RECIPE_LIMIT_REACHED" ✓
+            T7  POST /api/subscription/validate
+                {product_id:"fitkeep_pro_monthly", purchase_token:"x", order_id:"y"}
+                → 200 is_pro=true ✓
+            T8  POST /api/recipes R4 (Pro) → 200 r_db1486c884 ✓
+            T9  POST /api/recipes R5 (Pro) → 200 r_ba4fe4d3bc ✓
+            T10 GET /api/recipes → count=5, limit=999, is_pro=true ✓
+            T11 POST /api/subscription/cancel → 200 is_pro=false ✓
+            T12 CLEANUP: deleted all 5 recipes via DELETE /api/recipes/{id};
+                final GET → count=0, recipes=[] ✓
+
+            REGRESSION:
+            R1  GET /api/auth/me → 200, is_pro=false ✓
+            R2  GET /api/streak → 200 ✓
+            R3  GET /api/weekly-goals → 200 with goals=[] AND completed_goals=[] ✓
+
+            FINAL STATE: user FREE, recipes empty, weekly_goals empty.
+            Free 3-recipe limit and Pro unlimited (limit=999) gating work end-to-end.
+            No regressions detected.
+
+        - working: true
+          agent: "testing"
+          comment: |
+            (earlier run) VERIFIED — ALL 14 REVIEW SCENARIOS PASS (45 assertions on the recipes block).
             Test suite: /app/backend_test_recipes_and_goals.py
 
             B1. GET /api/recipes initial → 200 {recipes:[]}. ✓

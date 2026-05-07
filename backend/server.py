@@ -911,7 +911,12 @@ async def update_weekly_goal(goal_id: str, request: Request):
 async def list_my_recipes(request: Request):
     user = await get_current_user(request)
     recipes = await db.user_recipes.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
-    return {"recipes": recipes}
+    return {
+        "recipes": recipes,
+        "limit": 999 if user.get("is_pro") else 3,
+        "is_pro": bool(user.get("is_pro")),
+        "count": len(recipes),
+    }
 
 
 @api_router.post("/recipes")
@@ -921,6 +926,11 @@ async def create_my_recipe(request: Request):
     name = (body.get("name") or "").strip()
     if not name:
         raise HTTPException(status_code=400, detail="Nome obrigatório")
+    # Free limit: 3 recipes
+    if not user.get("is_pro"):
+        existing = await db.user_recipes.count_documents({"user_id": user["user_id"]})
+        if existing >= 3:
+            raise HTTPException(status_code=403, detail="RECIPE_LIMIT_REACHED")
     try:
         calories = float(body.get("calories", 0) or 0)
         protein = float(body.get("protein", 0) or 0)
