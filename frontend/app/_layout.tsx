@@ -115,6 +115,9 @@ export default function RootLayout() {
             <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
             <Stack.Screen name="recipe-generator" options={{ presentation: 'modal' }} />
             <Stack.Screen name="meal-planner" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="weekly-summary" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="tdee-recalc" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="macros-coach" options={{ presentation: 'modal' }} />
           </Stack>
       </ToastProvider>
     </AuthContext.Provider>

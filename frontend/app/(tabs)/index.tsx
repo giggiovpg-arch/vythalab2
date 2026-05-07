@@ -422,18 +422,18 @@ const styles = StyleSheet.create({
   // Water
   waterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   waterCount: { fontSize: 13, color: '#71717A', fontWeight: '600' },
-  waterGrid: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  waterCup: { width: 40, height: 40, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212' },
+  waterGrid: { flexDirection: 'row', gap: 5, justifyContent: 'space-between' },
+  waterCup: { flex: 1, aspectRatio: 1, maxWidth: 44, borderRadius: 8, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', justifyContent: 'center', backgroundColor: '#121212' },
   waterCupFilled: { backgroundColor: '#2563EB', borderColor: '#2563EB' },
   // Supplements
   suppHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   suppGrid: { gap: 6 },
   suppPill: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#121212', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#27272A' },
-  suppPillTaken: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  suppPillTaken: { backgroundColor: '#0F2A1B', borderColor: '#10B981' },
   suppName: { fontSize: 13, fontWeight: '600', color: '#FFF' },
-  suppNameTaken: { color: '#000' },
+  suppNameTaken: { color: '#10B981' },
   suppDose: { fontSize: 10, color: '#71717A' },
-  suppDoseTaken: { color: '#555' },
+  suppDoseTaken: { color: '#6EE7B7' },
   emptyText: { fontSize: 12, color: '#71717A', textAlign: 'center', paddingVertical: 8 },
   // Nutrition
   sectionTitle: { fontSize: 16, fontWeight: '700', color: '#FFF', marginBottom: 12 },

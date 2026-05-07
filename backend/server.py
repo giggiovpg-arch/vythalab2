@@ -328,6 +328,309 @@ async def get_yesterday_meals(request: Request):
     ).to_list(20)
     return meals
 
+# ===== STREAK (A.1) =====
+
+@api_router.get("/streak")
+async def get_streak(request: Request):
+    """Calculate current consecutive-day workout streak + best streak."""
+    user = await get_current_user(request)
+    sessions = await db.workout_sessions.find(
+        {"user_id": user["user_id"]}, {"_id": 0, "started_at": 1, "created_at": 1}
+    ).to_list(500)
+    # Collect distinct workout dates (UTC)
+    dates = set()
+    for s in sessions:
+        ts = s.get("started_at") or s.get("created_at")
+        if not ts:
+            continue
+        try:
+            d = datetime.fromisoformat(ts.replace("Z", "+00:00")).date()
+            dates.add(d)
+        except Exception:
+            pass
+    if not dates:
+        return {"current_streak": 0, "best_streak": user.get("best_streak", 0), "trained_today": False, "last_7_days": [False] * 7}
+    sorted_dates = sorted(dates, reverse=True)
+    today = datetime.now(timezone.utc).date()
+    yesterday = today - timedelta(days=1)
+    # Current streak: starts from today (or yesterday if today not done yet)
+    current = 0
+    cursor = today if today in dates else (yesterday if yesterday in dates else None)
+    if cursor:
+        while cursor in dates:
+            current += 1
+            cursor = cursor - timedelta(days=1)
+    # Best streak (all-time)
+    best = 0
+    run = 0
+    sd = sorted(dates)
+    prev = None
+    for d in sd:
+        if prev is None or (d - prev).days == 1:
+            run += 1
+        else:
+            run = 1
+        best = max(best, run)
+        prev = d
+    # Persist best
+    if best > user.get("best_streak", 0):
+        await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"best_streak": best}})
+    # Last 7 days array (Mon-most-recent first → past 7 days)
+    last_7 = []
+    for i in range(6, -1, -1):
+        last_7.append((today - timedelta(days=i)) in dates)
+    return {
+        "current_streak": current,
+        "best_streak": max(best, user.get("best_streak", 0)),
+        "trained_today": today in dates,
+        "last_7_days": last_7,
+    }
+
+# ===== WEEKLY SUMMARY (A.2) =====
+
+@api_router.get("/insights/weekly-summary")
+async def get_weekly_summary(request: Request):
+    """Auto-generated weekly recap with workouts, volume, nutrition, PRs."""
+    user = await get_current_user(request)
+    now = datetime.now(timezone.utc)
+    # Current week (Mon-Sun)
+    monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    sunday = monday + timedelta(days=7)
+    prev_monday = monday - timedelta(days=7)
+    prev_sunday = monday
+
+    async def stats_for(start, end):
+        sessions = await db.workout_sessions.find({
+            "user_id": user["user_id"],
+            "$or": [
+                {"started_at": {"$gte": start.isoformat(), "$lt": end.isoformat()}},
+                {"created_at": {"$gte": start.isoformat(), "$lt": end.isoformat()}},
+            ],
+        }, {"_id": 0}).to_list(50)
+        total_volume = sum(s.get("total_volume", 0) for s in sessions)
+        meals = await db.meals.find({
+            "user_id": user["user_id"],
+            "date": {"$gte": start.date().isoformat(), "$lt": end.date().isoformat()},
+        }, {"_id": 0}).to_list(200)
+        # Aggregate macros
+        kcal = prot = carb = fat = 0.0
+        days_logged = set()
+        for m in meals:
+            for it in m.get("items", []):
+                kcal += it.get("calories", 0)
+                prot += it.get("protein", 0)
+                carb += it.get("carbs", 0)
+                fat += it.get("fat", 0)
+            if m.get("date"):
+                days_logged.add(m["date"])
+        n = max(len(days_logged), 1)
+        return {
+            "workouts": len(sessions),
+            "total_volume_kg": round(total_volume, 1),
+            "avg_kcal": round(kcal / n, 0),
+            "avg_protein": round(prot / n, 1),
+            "avg_carbs": round(carb / n, 1),
+            "avg_fat": round(fat / n, 1),
+            "days_logged_food": len(days_logged),
+        }
+
+    cur = await stats_for(monday, sunday)
+    prev = await stats_for(prev_monday, prev_sunday)
+
+    # Recent PRs from this week
+    prs = await db.personal_records.find({
+        "user_id": user["user_id"],
+        "date": {"$gte": monday.isoformat()},
+    }, {"_id": 0}).sort("date", -1).limit(5).to_list(5)
+
+    def delta_pct(a, b):
+        if not b:
+            return 0
+        return round((a - b) / b * 100, 0)
+
+    return {
+        "week_start": monday.date().isoformat(),
+        "week_end": (sunday - timedelta(days=1)).date().isoformat(),
+        "current": cur,
+        "previous": prev,
+        "deltas": {
+            "workouts": cur["workouts"] - prev["workouts"],
+            "volume_pct": delta_pct(cur["total_volume_kg"], prev["total_volume_kg"]),
+            "kcal_pct": delta_pct(cur["avg_kcal"], prev["avg_kcal"]),
+            "protein_pct": delta_pct(cur["avg_protein"], prev["avg_protein"]),
+        },
+        "top_prs": prs[:3],
+        "total_prs": len(prs),
+    }
+
+# ===== FAVORITE EXERCISES (A.3) =====
+
+@api_router.get("/users/favorites")
+async def get_favorite_exercises(request: Request):
+    user = await get_current_user(request)
+    return {"favorites": user.get("favorite_exercises", []), "recents": user.get("recent_exercises", [])}
+
+@api_router.post("/users/favorites/toggle")
+async def toggle_favorite(request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    name = body.get("exercise_name", "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="exercise_name required")
+    favs = user.get("favorite_exercises", [])
+    if name in favs:
+        favs.remove(name)
+        added = False
+    else:
+        favs.append(name)
+        added = True
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"favorite_exercises": favs}})
+    return {"favorite": added, "favorites": favs}
+
+# ===== TDEE AUTO-RECALC (F.1, PRO) =====
+
+@api_router.get("/insights/tdee-recalc")
+async def tdee_recalc(request: Request):
+    """Recalculate TDEE based on actual weight changes vs calorie intake (last 4 weeks)."""
+    user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+    now = datetime.now(timezone.utc)
+    four_weeks_ago = now - timedelta(days=28)
+    measurements = await db.body_measurements.find({
+        "user_id": user["user_id"],
+        "date": {"$gte": four_weeks_ago.date().isoformat()},
+    }, {"_id": 0}).sort("date", 1).to_list(60)
+    if len(measurements) < 2:
+        return {"insufficient_data": True, "reason": "Adicione pelo menos 2 pesagens nos últimos 28 dias.", "weighings_count": len(measurements)}
+    meals = await db.meals.find({
+        "user_id": user["user_id"],
+        "date": {"$gte": four_weeks_ago.date().isoformat()},
+    }, {"_id": 0}).to_list(500)
+    days_kcal: Dict[str, float] = {}
+    for m in meals:
+        d = m.get("date")
+        if not d:
+            continue
+        for it in m.get("items", []):
+            days_kcal[d] = days_kcal.get(d, 0) + it.get("calories", 0)
+    if not days_kcal:
+        return {"insufficient_data": True, "reason": "Registre suas refeições por mais alguns dias.", "logged_days": 0}
+    avg_kcal = sum(days_kcal.values()) / len(days_kcal)
+    first_w = measurements[0]["weight_kg"]
+    last_w = measurements[-1]["weight_kg"]
+    days_span = max((datetime.fromisoformat(measurements[-1]["date"]).date() - datetime.fromisoformat(measurements[0]["date"]).date()).days, 1)
+    weight_delta_kg = last_w - first_w
+    weekly_delta = weight_delta_kg / days_span * 7
+    # Energy: 7700 kcal ≈ 1kg of body fat (rough approximation)
+    actual_tdee = avg_kcal - (weight_delta_kg * 7700 / days_span)
+    actual_tdee = round(actual_tdee, 0)
+    # Current goal
+    current_goal = user.get("nutrition_goals", {}).get("calories", 2000)
+    primary_goal = user.get("primary_goal", "maintenance")
+    if primary_goal == "weight_loss":
+        suggested_goal = max(int(actual_tdee - 400), 1200)
+    elif primary_goal == "hypertrophy":
+        suggested_goal = int(actual_tdee + 250)
+    else:
+        suggested_goal = int(actual_tdee)
+    return {
+        "actual_tdee": actual_tdee,
+        "previous_tdee_estimate": round(current_goal / 0.8 if primary_goal == "weight_loss" else current_goal, 0),
+        "avg_kcal_consumed": round(avg_kcal, 0),
+        "weight_change_kg": round(weight_delta_kg, 2),
+        "weekly_delta_kg": round(weekly_delta, 2),
+        "days_span": days_span,
+        "weighings_count": len(measurements),
+        "current_goal": current_goal,
+        "suggested_goal": suggested_goal,
+        "suggested_protein_g": round(last_w * 2, 0),
+        "suggested_fat_g": round(suggested_goal * 0.25 / 9, 0),
+        "suggested_carbs_g": round((suggested_goal - last_w * 2 * 4 - (suggested_goal * 0.25)) / 4, 0),
+        "primary_goal": primary_goal,
+    }
+
+# ===== MACROS AI COACH (F.2, PRO) =====
+
+@api_router.get("/insights/macros-coach")
+async def macros_coach(request: Request):
+    """Weekly AI nutrition coach analysis powered by GPT-5.2."""
+    user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+    now = datetime.now(timezone.utc)
+    week_ago = now - timedelta(days=7)
+    meals = await db.meals.find({
+        "user_id": user["user_id"],
+        "date": {"$gte": week_ago.date().isoformat()},
+    }, {"_id": 0}).to_list(200)
+    if len(meals) < 5:
+        return {"insufficient_data": True, "reason": "Registre refeições por pelo menos 5 dias na última semana."}
+    days: Dict[str, Dict[str, float]] = {}
+    for m in meals:
+        d = m.get("date", "")
+        if d not in days:
+            days[d] = {"kcal": 0, "p": 0, "c": 0, "f": 0}
+        for it in m.get("items", []):
+            days[d]["kcal"] += it.get("calories", 0)
+            days[d]["p"] += it.get("protein", 0)
+            days[d]["c"] += it.get("carbs", 0)
+            days[d]["f"] += it.get("fat", 0)
+    n = len(days)
+    avg_kcal = sum(d["kcal"] for d in days.values()) / n
+    avg_p = sum(d["p"] for d in days.values()) / n
+    avg_c = sum(d["c"] for d in days.values()) / n
+    avg_f = sum(d["f"] for d in days.values()) / n
+    goals = user.get("nutrition_goals", {})
+    target_kcal = goals.get("calories", 2000)
+    target_p = goals.get("protein", 150)
+    primary = user.get("primary_goal", "hypertrophy")
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI module not available: {e}")
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY missing")
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"macros-coach-{user['user_id']}-{uuid.uuid4().hex[:6]}",
+        system_message="Você é um nutricionista esportivo brasileiro. Analise dados nutricionais e dê insights curtos, acionáveis e específicos em português."
+    ).with_model("openai", "gpt-5.2")
+    prompt = f"""Analise a última semana ({n} dias logados) deste usuário com objetivo de {primary}:
+
+Médias diárias: {round(avg_kcal)} kcal, {round(avg_p)}g proteína, {round(avg_c)}g carb, {round(avg_f)}g gordura.
+Metas: {round(target_kcal)} kcal, {round(target_p)}g proteína.
+
+Responda APENAS com JSON válido (sem markdown):
+{{"summary": "1-2 frases personalizadas e motivacionais", "insights": [{{"severity": "good|warn|bad", "icon": "💧", "title": "Título curto", "description": "Descrição com 1 frase"}}], "action_plan": ["Ação 1 concreta", "Ação 2", "Ação 3"]}}
+
+Inclua 3-4 insights cobrindo: aderência calórica, proteína, padrões problemáticos."""
+    try:
+        resp = await chat.send_message(UserMessage(text=prompt))
+        text = resp.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:].strip()
+        import json as _json
+        ai_data = _json.loads(text)
+        return {
+            "week_stats": {
+                "avg_kcal": round(avg_kcal, 0),
+                "avg_protein": round(avg_p, 1),
+                "avg_carbs": round(avg_c, 1),
+                "avg_fat": round(avg_f, 1),
+                "days_logged": n,
+                "target_kcal": target_kcal,
+                "target_protein": target_p,
+            },
+            **ai_data,
+        }
+    except Exception as e:
+        logger.error(f"Macros coach failed: {e}")
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {e}")
+
 # ===== WORKOUT ROUTES =====
 
 @api_router.get("/workouts")
