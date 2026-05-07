@@ -633,6 +633,364 @@ Inclua 3-4 insights cobrindo: aderência calórica, proteína, padrões problem�
         logger.error(f"Macros coach failed: {e}")
         raise HTTPException(status_code=500, detail=f"AI analysis failed: {e}")
 
+# ===== WEEKLY GOALS (Free: 1 active max | Pro: unlimited) =====
+
+GOAL_TYPES_INFO = {
+    "workouts_count": {"label": "Treinos", "unit": "treinos", "default": 4, "icon": "🏋️"},
+    "volume_kg": {"label": "Volume Total", "unit": "kg", "default": 10000, "icon": "📊"},
+    "water_cups_avg": {"label": "Média de Água/dia", "unit": "copos", "default": 7, "icon": "💧"},
+    "kcal_avg": {"label": "Média Kcal/dia", "unit": "kcal", "default": 2000, "icon": "🍎"},
+    "protein_avg": {"label": "Média Proteína/dia", "unit": "g", "default": 150, "icon": "🥩"},
+    "cardio_minutes": {"label": "Minutos de Cardio", "unit": "min", "default": 60, "icon": "🏃"},
+    "new_prs": {"label": "Novos Recordes (PRs)", "unit": "PRs", "default": 1, "icon": "🏆"},
+    "streak_days": {"label": "Dias Seguidos", "unit": "dias", "default": 7, "icon": "🔥"},
+}
+
+
+def _current_week_bounds() -> tuple[str, str]:
+    """Return (week_start_iso, week_end_iso) where week starts Monday in UTC."""
+    today = datetime.now(timezone.utc).date()
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    return monday.isoformat(), sunday.isoformat()
+
+
+async def _compute_goal_progress(user_id: str, goal_type: str, week_start: str, week_end: str) -> float:
+    """Compute current progress for a weekly goal."""
+    start_dt = datetime.fromisoformat(week_start).replace(tzinfo=timezone.utc)
+    end_dt = (datetime.fromisoformat(week_end) + timedelta(days=1)).replace(tzinfo=timezone.utc)
+    if goal_type == "workouts_count":
+        return float(await db.workout_sessions.count_documents({
+            "user_id": user_id,
+            "created_at": {"$gte": start_dt.isoformat(), "$lt": end_dt.isoformat()},
+        }))
+    if goal_type == "volume_kg":
+        cursor = db.workout_sessions.find({
+            "user_id": user_id,
+            "created_at": {"$gte": start_dt.isoformat(), "$lt": end_dt.isoformat()},
+        })
+        total = 0.0
+        async for s in cursor:
+            total += float(s.get("total_volume", 0) or 0)
+        return round(total, 1)
+    if goal_type == "cardio_minutes":
+        cursor = db.run_sessions.find({
+            "user_id": user_id,
+            "date": {"$gte": week_start, "$lte": week_end},
+        })
+        total = 0.0
+        async for r in cursor:
+            total += float(r.get("duration_minutes", 0) or 0)
+        return round(total, 1)
+    if goal_type == "new_prs":
+        return float(await db.personal_records.count_documents({
+            "user_id": user_id,
+            "created_at": {"$gte": start_dt.isoformat(), "$lt": end_dt.isoformat()},
+        }))
+    if goal_type == "water_cups_avg":
+        days = []
+        async for w in db.water_intake.find({
+            "user_id": user_id,
+            "date": {"$gte": week_start, "$lte": week_end},
+        }):
+            days.append(int(w.get("cups", 0) or 0))
+        return round(sum(days) / len(days), 1) if days else 0.0
+    if goal_type in ("kcal_avg", "protein_avg"):
+        meals_cursor = db.meals.find({
+            "user_id": user_id,
+            "date": {"$gte": week_start, "$lte": week_end},
+        })
+        days_map: Dict[str, float] = {}
+        field = "calories" if goal_type == "kcal_avg" else "protein"
+        async for m in meals_cursor:
+            d = m.get("date", "")
+            for it in m.get("items", []):
+                days_map[d] = days_map.get(d, 0) + float(it.get(field, 0) or 0)
+        return round(sum(days_map.values()) / len(days_map), 1) if days_map else 0.0
+    if goal_type == "streak_days":
+        # Reuse streak logic: count consecutive recent training days
+        sessions = await db.workout_sessions.find(
+            {"user_id": user_id}, {"date": 1, "_id": 0}
+        ).sort("date", -1).to_list(60)
+        if not sessions:
+            return 0.0
+        dates = sorted({s["date"] for s in sessions if s.get("date")}, reverse=True)
+        today = datetime.now(timezone.utc).date()
+        streak = 0
+        cursor_date = today
+        # Allow today missing (counted from yesterday)
+        if dates[0] != today.isoformat():
+            cursor_date = today - timedelta(days=1)
+        for d in dates:
+            if d == cursor_date.isoformat():
+                streak += 1
+                cursor_date -= timedelta(days=1)
+            elif d < cursor_date.isoformat():
+                break
+        return float(streak)
+    return 0.0
+
+
+@api_router.get("/weekly-goals/types")
+async def list_goal_types(request: Request):
+    """Public list of available goal types."""
+    await get_current_user(request)
+    return {"types": [{"id": k, **v} for k, v in GOAL_TYPES_INFO.items()]}
+
+
+@api_router.get("/weekly-goals")
+async def list_weekly_goals(request: Request):
+    """List active goals (current week) with computed progress."""
+    user = await get_current_user(request)
+    week_start, week_end = _current_week_bounds()
+    goals = await db.weekly_goals.find({
+        "user_id": user["user_id"],
+        "week_start": week_start,
+    }, {"_id": 0}).sort("created_at", 1).to_list(20)
+    out = []
+    for g in goals:
+        progress = await _compute_goal_progress(user["user_id"], g["type"], g["week_start"], g["week_end"])
+        info = GOAL_TYPES_INFO.get(g["type"], {})
+        target = float(g.get("target", 0) or 0)
+        pct = min(progress / target, 1.0) if target > 0 else 0.0
+        out.append({
+            **g,
+            "progress": progress,
+            "percent": round(pct * 100, 1),
+            "completed": progress >= target,
+            "label": info.get("label", g["type"]),
+            "unit": info.get("unit", ""),
+            "icon": info.get("icon", "🎯"),
+        })
+    return {
+        "week_start": week_start,
+        "week_end": week_end,
+        "goals": out,
+        "limit": 999 if user.get("is_pro") else 1,
+        "is_pro": bool(user.get("is_pro")),
+    }
+
+
+@api_router.post("/weekly-goals")
+async def create_weekly_goal(request: Request):
+    """Create a weekly goal. Free users limited to 1 active goal per week."""
+    user = await get_current_user(request)
+    body = await request.json()
+    goal_type = body.get("type")
+    target = body.get("target")
+    if goal_type not in GOAL_TYPES_INFO:
+        raise HTTPException(status_code=400, detail="Tipo de meta inválido")
+    try:
+        target_num = float(target)
+        if target_num <= 0:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Target deve ser um número positivo")
+    week_start, week_end = _current_week_bounds()
+    # Check duplicate
+    existing = await db.weekly_goals.find_one({
+        "user_id": user["user_id"],
+        "week_start": week_start,
+        "type": goal_type,
+    })
+    if existing:
+        raise HTTPException(status_code=409, detail="Você já tem uma meta deste tipo nesta semana")
+    # Free limit check
+    if not user.get("is_pro"):
+        active_count = await db.weekly_goals.count_documents({
+            "user_id": user["user_id"],
+            "week_start": week_start,
+        })
+        if active_count >= 1:
+            raise HTTPException(status_code=403, detail="WEEKLY_GOAL_LIMIT_REACHED")
+    goal = {
+        "goal_id": f"wg_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "type": goal_type,
+        "target": target_num,
+        "week_start": week_start,
+        "week_end": week_end,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.weekly_goals.insert_one(goal)
+    goal.pop("_id", None)
+    return goal
+
+
+@api_router.delete("/weekly-goals/{goal_id}")
+async def delete_weekly_goal(goal_id: str, request: Request):
+    user = await get_current_user(request)
+    res = await db.weekly_goals.delete_one({"goal_id": goal_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Meta não encontrada")
+    return {"ok": True}
+
+
+@api_router.patch("/weekly-goals/{goal_id}")
+async def update_weekly_goal(goal_id: str, request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    update = {}
+    if "target" in body:
+        try:
+            t = float(body["target"])
+            if t <= 0:
+                raise ValueError()
+            update["target"] = t
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Target inválido")
+    if not update:
+        raise HTTPException(status_code=400, detail="Nada para atualizar")
+    res = await db.weekly_goals.update_one({"goal_id": goal_id, "user_id": user["user_id"]}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Meta não encontrada")
+    return {"ok": True}
+
+
+# ===== TRAINING TIME ANALYSIS (Análise de horário de treino) =====
+
+@api_router.get("/insights/training-time")
+async def training_time_analysis(request: Request, weeks: int = 8, tz_offset: int = -3):
+    """Analyze when user trains best.
+    Buckets: madrugada (0-4), manhã (5-11), tarde (12-17), noite (18-22), late_night (23).
+    Returns per-bucket frequency, avg volume, best day, suggestion.
+    Default tz_offset=-3 (Brasília). Caller can override.
+    """
+    user = await get_current_user(request)
+    weeks = max(1, min(weeks, 26))
+    since = datetime.now(timezone.utc) - timedelta(weeks=weeks)
+    sessions = await db.workout_sessions.find({
+        "user_id": user["user_id"],
+        "created_at": {"$gte": since.isoformat()},
+    }, {"_id": 0}).sort("created_at", 1).to_list(500)
+    if not sessions:
+        return {"insufficient_data": True, "reason": "Conclua pelo menos 1 treino para ver análises de horário."}
+
+    def bucket_for_hour(h: int) -> str:
+        if 0 <= h <= 4:
+            return "madrugada"
+        if 5 <= h <= 11:
+            return "manha"
+        if 12 <= h <= 17:
+            return "tarde"
+        if 18 <= h <= 22:
+            return "noite"
+        return "madrugada"  # 23
+
+    BUCKET_LABELS = {
+        "madrugada": {"label": "Madrugada", "icon": "🌙", "range": "23h–04h"},
+        "manha": {"label": "Manhã", "icon": "🌅", "range": "05h–11h"},
+        "tarde": {"label": "Tarde", "icon": "☀️", "range": "12h–17h"},
+        "noite": {"label": "Noite", "icon": "🌃", "range": "18h–22h"},
+    }
+    DAY_LABELS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+    bucket_stats: Dict[str, Dict[str, Any]] = {b: {"count": 0, "volume_total": 0.0, "duration_total": 0.0} for b in BUCKET_LABELS}
+    day_stats: Dict[int, Dict[str, Any]] = {i: {"count": 0, "volume_total": 0.0} for i in range(7)}
+    heatmap: Dict[str, Dict[str, int]] = {b: {d: 0 for d in DAY_LABELS} for b in BUCKET_LABELS}
+    hour_counts: Dict[int, int] = {h: 0 for h in range(24)}
+    weeks_with_session: set = set()
+
+    for s in sessions:
+        try:
+            ts = datetime.fromisoformat(s["created_at"].replace("Z", "+00:00"))
+        except Exception:
+            continue
+        local = ts + timedelta(hours=tz_offset)
+        h_local = local.hour
+        weekday = local.weekday()
+        bucket = bucket_for_hour(h_local)
+        vol = float(s.get("total_volume", 0) or 0)
+        dur = float(s.get("duration_minutes", 0) or 0)
+        bucket_stats[bucket]["count"] += 1
+        bucket_stats[bucket]["volume_total"] += vol
+        bucket_stats[bucket]["duration_total"] += dur
+        day_stats[weekday]["count"] += 1
+        day_stats[weekday]["volume_total"] += vol
+        heatmap[bucket][DAY_LABELS[weekday]] += 1
+        hour_counts[h_local] += 1
+        # Year-week tuple
+        iso_y, iso_w, _ = local.isocalendar()
+        weeks_with_session.add((iso_y, iso_w))
+
+    total_sessions = len(sessions)
+
+    # Compute averages
+    bucket_summary = []
+    for b, info in BUCKET_LABELS.items():
+        st = bucket_stats[b]
+        avg_vol = round(st["volume_total"] / st["count"], 1) if st["count"] else 0
+        avg_dur = round(st["duration_total"] / st["count"], 1) if st["count"] else 0
+        bucket_summary.append({
+            "id": b,
+            **info,
+            "count": st["count"],
+            "percent": round(st["count"] / total_sessions * 100, 1) if total_sessions else 0,
+            "avg_volume_kg": avg_vol,
+            "avg_duration_min": avg_dur,
+        })
+
+    # Most frequent bucket and best volume bucket
+    most_frequent = max(bucket_summary, key=lambda x: x["count"])
+    best_volume = max(bucket_summary, key=lambda x: x["avg_volume_kg"])
+
+    # Most frequent hour
+    most_hour = max(hour_counts.items(), key=lambda kv: kv[1])
+    peak_hour = most_hour[0] if most_hour[1] > 0 else None
+
+    # Day distribution
+    day_summary = []
+    for i, name in enumerate(DAY_LABELS):
+        d = day_stats[i]
+        avg_vol = round(d["volume_total"] / d["count"], 1) if d["count"] else 0
+        day_summary.append({
+            "day": name,
+            "count": d["count"],
+            "avg_volume_kg": avg_vol,
+        })
+    best_day = max(day_summary, key=lambda x: x["count"])
+
+    # Consistency: % of weeks where user trained at preferred bucket
+    weeks_count = max(len(weeks_with_session), 1)
+    weeks_with_preferred = set()
+    for s in sessions:
+        try:
+            ts = datetime.fromisoformat(s["created_at"].replace("Z", "+00:00"))
+            local = ts + timedelta(hours=tz_offset)
+            if bucket_for_hour(local.hour) == most_frequent["id"]:
+                iso_y, iso_w, _ = local.isocalendar()
+                weeks_with_preferred.add((iso_y, iso_w))
+        except Exception:
+            pass
+    consistency = round(len(weeks_with_preferred) / weeks_count * 100, 1)
+
+    # Suggestion text
+    suggestion = (
+        f"Você treina {most_frequent['percent']}% das vezes pela {most_frequent['label'].lower()} "
+        f"({most_frequent['range']}). Sua melhor performance acontece pela {best_volume['label'].lower()} "
+        f"com volume médio de {best_volume['avg_volume_kg']}kg por sessão."
+    )
+    if best_volume["id"] != most_frequent["id"]:
+        suggestion += f" Considere mudar mais treinos para o período da {best_volume['label'].lower()} para maximizar performance."
+
+    return {
+        "insufficient_data": False,
+        "weeks_analyzed": weeks,
+        "total_sessions": total_sessions,
+        "tz_offset": tz_offset,
+        "buckets": bucket_summary,
+        "days": day_summary,
+        "heatmap": heatmap,  # {bucket: {day: count}}
+        "most_frequent_bucket": most_frequent,
+        "best_volume_bucket": best_volume,
+        "best_day": best_day,
+        "peak_hour": peak_hour,
+        "consistency_percent": consistency,
+        "suggestion": suggestion,
+    }
+
+
+
 # ===== WORKOUT ROUTES =====
 
 @api_router.get("/workouts")

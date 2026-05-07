@@ -593,13 +593,200 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus:
-    - "Pacote A: Streak + Favorites + Search (frontend wiring)"
-    - "Pacote F: Weekly Summary + TDEE Recalc + Macros Coach (frontend wiring)"
-    - "Lean Body Mass Calculator (Katch-McArdle) - free feature"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+weekly_goals_and_training_time:
+  - task: "GET /api/weekly-goals/types"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /api/weekly-goals/types → 200 returning {types:[...]} with
+            exactly 8 type definitions (workouts_count, volume_kg, water_cups_avg,
+            kcal_avg, protein_avg, cardio_minutes, new_prs, streak_days). Each item
+            has all 5 keys: id, label, unit, default, icon. Shape matches review spec.
+
+  - task: "GET /api/weekly-goals (FREE empty + computed fields)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Initial GET → 200 with {week_start:"2026-05-04",
+            week_end:"2026-05-10", goals:[], limit:1, is_pro:false}. week_start
+            correctly resolves to Monday of current UTC week and week_end to Sunday.
+            After creating workouts_count goal (target=4), GET returns goals[0] with
+            computed fields: progress=1.0 (1 workout session this week),
+            percent=25.0 (within 0-100), completed=false (bool), label="Treinos",
+            unit="treinos", icon="🏋️". All assertions pass.
+
+  - task: "POST /api/weekly-goals (create + validation + FREE limit + duplicate)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 4 SCENARIOS PASS.
+            1) POST {type:"workouts_count", target:4} → 200 with goal_id (wg_*),
+               type, target=4.0, week_start, week_end, created_at present.
+            2) POST {type:"volume_kg", target:10000} as FREE (already has 1 goal)
+               → 403 with detail="WEEKLY_GOAL_LIMIT_REACHED" ✓
+            3) POST {type:"workouts_count", target:5} duplicate same week
+               → 409 with detail="Você já tem uma meta deste tipo nesta semana" ✓
+            4) POST {type:"invalid_type", target:5} → 400 with
+               detail="Tipo de meta inválido" ✓
+
+  - task: "PATCH /api/weekly-goals/{goal_id}"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. PATCH /api/weekly-goals/{goal_id} {"target":5} → 200 {ok:true}.
+            Subsequent GET confirms target was updated to 5.0.
+
+  - task: "DELETE /api/weekly-goals/{goal_id}"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. DELETE → 200 {ok:true}. Follow-up GET shows goals:[] (empty).
+
+  - task: "Weekly Goals PRO unlimited (limit=999)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. After POST /api/subscription/validate {product_id:
+            "fitkeep_pro_monthly", purchase_token:"test_token_wg_pro",
+            platform:"android"} → 200, user becomes Pro. POST 2 different goals
+            (workouts_count + volume_kg) BOTH succeed → 200. GET returns 2 goals
+            with limit:999 and is_pro:true. Both deleted; Pro cancelled.
+            CRITICAL: POST /subscription/validate REQUIRES purchase_token field
+            (Pydantic IAPValidate model) — without it returns 422. Frontend already
+            sends a token so this is not an issue in production.
+
+  - task: "GET /api/insights/training-time (FREE)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 3 SCENARIOS PASS.
+            1) GET /api/insights/training-time?weeks=8 (default tz_offset=-3) → 200
+               with insufficient_data=false, weeks_analyzed=8, total_sessions=1,
+               tz_offset=-3, buckets[4 entries: madrugada, manha, tarde, noite]
+               each with all 8 keys (id,label,icon,range,count,percent,
+               avg_volume_kg,avg_duration_min), days[7 entries] each with
+               (day,count,avg_volume_kg), heatmap{4 buckets x 7 days},
+               most_frequent_bucket, best_volume_bucket, best_day, peak_hour,
+               consistency_percent, suggestion (all present).
+            2) GET ?weeks=4&tz_offset=0 → 200 with weeks_analyzed=4, tz_offset=0
+               (params propagated correctly).
+            3) GET ?weeks=999 → 200 with weeks_analyzed=26 (clamped to ≤26 as
+               spec'd). All assertions pass.
+
+  - task: "Regression: streak/favorites/weekly-summary/auth/me"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /api/streak → 200. GET /api/users/favorites → 200 with
+            favorites:[] (residual fav cleared at start of run). GET
+            /api/insights/weekly-summary → 200. GET /api/auth/me → 200 with
+            is_pro:false at end. Final cleanup: user is FREE, weekly_goals empty,
+            no Pro state remaining.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        WEEKLY GOALS + TRAINING TIME BACKEND TEST COMPLETE — 24/24 ASSERTIONS PASS.
+        Test suite: /app/backend_test_weekly_goals_training_time.py
+        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+         Bearer test_session_fitpulse_123).
+
+        ✅ A) Weekly Goals (11 sub-tests):
+          - GET /weekly-goals/types: 8 types with full shape ✓
+          - GET /weekly-goals initial: empty, limit=1, is_pro=false, week_start
+            (Monday) and week_end (Sunday) computed correctly ✓
+          - POST workouts_count target=4: 200 with goal_id ✓
+          - GET shows progress=1.0, percent=25.0, label="Treinos", unit="treinos",
+            icon="🏋️" ✓
+          - POST volume_kg (FREE 2nd): 403 WEEKLY_GOAL_LIMIT_REACHED ✓
+          - POST duplicate workouts_count: 409 ✓
+          - POST invalid_type: 400 ✓
+          - PATCH target=5: 200 {ok:true}, GET verifies update ✓
+          - DELETE: 200 {ok:true}, GET shows goals:[] ✓
+        ✅ A12) PRO unlimited:
+          - validate (with purchase_token+platform): 200 → is_pro=true
+          - POST 2 different goals: BOTH 200 ✓
+          - GET: limit=999, is_pro=true, count=2 ✓
+          - Both deleted, Pro cancelled ✓
+        ✅ B) Training Time Analysis:
+          - weeks=8 default tz=-3: 200, full shape (4 buckets, 7 days, heatmap,
+            most_frequent_bucket, best_volume_bucket, best_day, peak_hour,
+            consistency_percent, suggestion) ✓
+          - weeks=4&tz_offset=0: params accepted ✓
+          - weeks=999: clamped to 26 ✓
+        ✅ C) Regression: streak, favorites (empty), weekly-summary, auth/me
+          (is_pro=false) all 200.
+
+        FINAL STATE VERIFIED: test user is FREE, weekly_goals empty, favorites
+        empty. Cleanup successful as required by review spec.
+
+        NOTE: POST /subscription/validate requires `purchase_token` in body
+        (Pydantic IAPValidate model) — sending only product_id returns 422.
+        Test sends {product_id, purchase_token, platform}. Frontend already
+        provides the token from Google Play SDK so no production impact.
+
+        No critical issues. Endpoints are production-ready.
 
 frontend_v8_features_retest:
   - task: "F1 Workout Templates"

@@ -386,6 +386,48 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
+        {/* Weekly Goals — FREE (limit 1) / PRO (unlimited) */}
+        <TouchableOpacity
+          testID="weekly-goals-link"
+          style={styles.calcRow}
+          onPress={() => router.push('/weekly-goals')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#0a1f1a' }]}>
+            <Ionicons name="flag" size={20} color="#10B981" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Metas Semanais</Text>
+              {!user?.is_pro && (
+                <View style={styles.freeLimitPill}><Text style={styles.freeLimitText}>1 grátis</Text></View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>{user?.is_pro ? 'Defina objetivos ilimitados por semana' : 'Free: 1 meta · Pro: ilimitadas'}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
+        {/* Training Time Analysis — FREE */}
+        <TouchableOpacity
+          testID="training-time-link"
+          style={styles.calcRow}
+          onPress={() => router.push('/training-time')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.calcIconBox, { backgroundColor: '#1a1a0a' }]}>
+            <Ionicons name="time" size={20} color="#FBBF24" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Análise de Horário</Text>
+              <View style={styles.freePill}><Text style={styles.freePillText}>GRÁTIS</Text></View>
+            </View>
+            <Text style={styles.calcSub}>Descubra seu melhor horário para treinar</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
         <View style={styles.section}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.sectionTitle}>Metas Nutricionais</Text>
@@ -625,6 +667,8 @@ const styles = StyleSheet.create({
   proPillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   freePill: { backgroundColor: '#10B981', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   freePillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  freeLimitPill: { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: 'rgba(16,185,129,0.4)', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  freeLimitText: { color: '#10B981', fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
   // Records access card
   recordsCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFD400', borderRadius: 14, padding: 14, marginBottom: 10 },
   recordsIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
