@@ -369,6 +369,23 @@ export default function NutritionScreen() {
           } catch {}
         }} />
 
+        {/* Minhas Receitas — quick access */}
+        <TouchableOpacity
+          testID="my-recipes-cta"
+          style={styles.myRecipesCta}
+          onPress={() => router.push('/my-recipes')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.myRecipesIcon}>
+            <Ionicons name="bookmark" size={20} color="#000" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.myRecipesTitle}>Minhas Receitas</Text>
+            <Text style={styles.myRecipesSub}>Cadastre suas comidas favoritas e registre com 1 toque</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#71717A" />
+        </TouchableOpacity>
+
         {/* Meals List */}
         <Text style={styles.sectionTitle}>Refeições de Hoje</Text>
         {loading && !daily ? (
@@ -431,26 +448,6 @@ export default function NutritionScreen() {
             ))}
 
             <View style={styles.addSection}>
-              <TouchableOpacity
-                testID="ai-photo-btn"
-                style={[styles.aiPhotoBtn, analyzingPhoto && { opacity: 0.6 }]}
-                onPress={analyzeFoodPhoto}
-                disabled={analyzingPhoto}
-                activeOpacity={0.85}
-              >
-                {analyzingPhoto ? (
-                  <ActivityIndicator color="#000" />
-                ) : (
-                  <>
-                    <Ionicons name="camera" size={18} color="#000" />
-                    <Text style={styles.aiPhotoText}>Foto com IA</Text>
-                    <View style={styles.aiPhotoBadge}>
-                      <Ionicons name="sparkles" size={9} color="#FFFFFF" />
-                      <Text style={styles.aiPhotoBadgeText}>AI</Text>
-                    </View>
-                  </>
-                )}
-              </TouchableOpacity>
               <TextInput testID="meal-item-name" style={styles.input} placeholder="Nome do alimento" placeholderTextColor="#71717A" value={itemInput.name} onChangeText={(t) => setItemInput({ ...itemInput, name: t })} />
               <View style={styles.row4}>
                 <TextInput style={[styles.input, styles.flex1]} placeholder="Cal" placeholderTextColor="#71717A" keyboardType="numeric" value={itemInput.calories} onChangeText={(t) => setItemInput({ ...itemInput, calories: t })} />
@@ -576,6 +573,11 @@ export default function NutritionScreen() {
 }
 
 const styles = StyleSheet.create({
+  myRecipesCta: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: '#0a0a0a', borderColor: 'rgba(255,212,0,0.3)', borderWidth: 1, borderRadius: 14, marginVertical: 6 },
+  myRecipesIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#FFD400', alignItems: 'center', justifyContent: 'center' },
+  myRecipesTitle: { color: '#FFF', fontSize: 14, fontWeight: '900' },
+  myRecipesSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '600', marginTop: 2 },
+
   container: { flex: 1, backgroundColor: '#000000' },
   scroll: { flex: 1 },
   scrollContent: { padding: 24, paddingBottom: 100 },

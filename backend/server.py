@@ -740,32 +740,68 @@ async def list_goal_types(request: Request):
 
 @api_router.get("/weekly-goals")
 async def list_weekly_goals(request: Request):
-    """List active goals (current week) with computed progress."""
+    """List all goals (active + completed) with computed progress.
+    Active goals: completed_at is None. Auto-mark complete when progress hits target.
+    """
     user = await get_current_user(request)
     week_start, week_end = _current_week_bounds()
-    goals = await db.weekly_goals.find({
-        "user_id": user["user_id"],
-        "week_start": week_start,
-    }, {"_id": 0}).sort("created_at", 1).to_list(20)
-    out = []
-    for g in goals:
-        progress = await _compute_goal_progress(user["user_id"], g["type"], g["week_start"], g["week_end"])
+    raw = await db.weekly_goals.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+    active = []
+    completed = []
+    for g in raw:
         info = GOAL_TYPES_INFO.get(g["type"], {})
         target = float(g.get("target", 0) or 0)
+        # If goal already concluded, just hydrate metadata
+        if g.get("completed_at"):
+            stored_progress = float(g.get("final_progress", target))
+            completed.append({
+                **g,
+                "progress": stored_progress,
+                "percent": 100.0,
+                "completed": True,
+                "label": info.get("label", g["type"]),
+                "unit": info.get("unit", ""),
+                "icon": info.get("icon", "🎯"),
+            })
+            continue
+        # Active goal: compute live progress
+        progress = await _compute_goal_progress(user["user_id"], g["type"], g["week_start"], g["week_end"])
         pct = min(progress / target, 1.0) if target > 0 else 0.0
-        out.append({
-            **g,
-            "progress": progress,
-            "percent": round(pct * 100, 1),
-            "completed": progress >= target,
-            "label": info.get("label", g["type"]),
-            "unit": info.get("unit", ""),
-            "icon": info.get("icon", "🎯"),
-        })
+        # Auto-complete on hitting target
+        if progress >= target and target > 0:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            await db.weekly_goals.update_one(
+                {"goal_id": g["goal_id"]},
+                {"$set": {"completed_at": now_iso, "final_progress": progress}},
+            )
+            g["completed_at"] = now_iso
+            completed.append({
+                **g,
+                "progress": progress,
+                "percent": 100.0,
+                "completed": True,
+                "auto_completed": True,
+                "label": info.get("label", g["type"]),
+                "unit": info.get("unit", ""),
+                "icon": info.get("icon", "🎯"),
+            })
+        else:
+            active.append({
+                **g,
+                "progress": progress,
+                "percent": round(pct * 100, 1),
+                "completed": False,
+                "label": info.get("label", g["type"]),
+                "unit": info.get("unit", ""),
+                "icon": info.get("icon", "🎯"),
+            })
+
     return {
         "week_start": week_start,
         "week_end": week_end,
-        "goals": out,
+        "goals": active,
+        "completed_goals": completed,
         "limit": 999 if user.get("is_pro") else 1,
         "is_pro": bool(user.get("is_pro")),
     }
@@ -773,7 +809,9 @@ async def list_weekly_goals(request: Request):
 
 @api_router.post("/weekly-goals")
 async def create_weekly_goal(request: Request):
-    """Create a weekly goal. Free users limited to 1 active goal per week."""
+    """Create a goal. Free users limited to 1 ACTIVE (non-completed) goal.
+    Goals persist until manually completed or deleted.
+    """
     user = await get_current_user(request)
     body = await request.json()
     goal_type = body.get("type")
@@ -787,19 +825,19 @@ async def create_weekly_goal(request: Request):
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Target deve ser um número positivo")
     week_start, week_end = _current_week_bounds()
-    # Check duplicate
+    # Duplicate type among ACTIVE goals
     existing = await db.weekly_goals.find_one({
         "user_id": user["user_id"],
-        "week_start": week_start,
         "type": goal_type,
+        "completed_at": None,
     })
     if existing:
-        raise HTTPException(status_code=409, detail="Você já tem uma meta deste tipo nesta semana")
-    # Free limit check
+        raise HTTPException(status_code=409, detail="Você já tem uma meta ativa deste tipo")
+    # Free limit: 1 ACTIVE goal
     if not user.get("is_pro"):
         active_count = await db.weekly_goals.count_documents({
             "user_id": user["user_id"],
-            "week_start": week_start,
+            "completed_at": None,
         })
         if active_count >= 1:
             raise HTTPException(status_code=403, detail="WEEKLY_GOAL_LIMIT_REACHED")
@@ -811,10 +849,29 @@ async def create_weekly_goal(request: Request):
         "week_start": week_start,
         "week_end": week_end,
         "created_at": datetime.now(timezone.utc).isoformat(),
+        "completed_at": None,
     }
     await db.weekly_goals.insert_one(goal)
     goal.pop("_id", None)
     return goal
+
+
+@api_router.post("/weekly-goals/{goal_id}/complete")
+async def complete_weekly_goal(goal_id: str, request: Request):
+    """Manually mark a goal as complete (move to Concluídas)."""
+    user = await get_current_user(request)
+    goal = await db.weekly_goals.find_one({"goal_id": goal_id, "user_id": user["user_id"]})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Meta não encontrada")
+    if goal.get("completed_at"):
+        return {"ok": True, "already_completed": True}
+    progress = await _compute_goal_progress(user["user_id"], goal["type"], goal["week_start"], goal["week_end"])
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.weekly_goals.update_one(
+        {"goal_id": goal_id},
+        {"$set": {"completed_at": now_iso, "final_progress": progress}},
+    )
+    return {"ok": True, "completed_at": now_iso, "final_progress": progress}
 
 
 @api_router.delete("/weekly-goals/{goal_id}")
@@ -845,6 +902,120 @@ async def update_weekly_goal(goal_id: str, request: Request):
     if res.matched_count == 0:
         raise HTTPException(status_code=404, detail="Meta não encontrada")
     return {"ok": True}
+
+
+# ===== MY RECIPES (Minhas Receitas) =====
+# User-saved meals with macros, for quick logging or planner integration
+
+@api_router.get("/recipes")
+async def list_my_recipes(request: Request):
+    user = await get_current_user(request)
+    recipes = await db.user_recipes.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    return {"recipes": recipes}
+
+
+@api_router.post("/recipes")
+async def create_my_recipe(request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    name = (body.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Nome obrigatório")
+    try:
+        calories = float(body.get("calories", 0) or 0)
+        protein = float(body.get("protein", 0) or 0)
+        carbs = float(body.get("carbs", 0) or 0)
+        fat = float(body.get("fat", 0) or 0)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Macros devem ser numéricos")
+    if calories < 0 or protein < 0 or carbs < 0 or fat < 0:
+        raise HTTPException(status_code=400, detail="Macros não podem ser negativos")
+    serving = (body.get("serving") or "1 porção").strip()
+    notes = (body.get("notes") or "").strip()
+    recipe = {
+        "recipe_id": f"r_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "name": name,
+        "calories": round(calories, 1),
+        "protein": round(protein, 1),
+        "carbs": round(carbs, 1),
+        "fat": round(fat, 1),
+        "serving": serving,
+        "notes": notes,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.user_recipes.insert_one(recipe)
+    recipe.pop("_id", None)
+    return recipe
+
+
+@api_router.patch("/recipes/{recipe_id}")
+async def update_my_recipe(recipe_id: str, request: Request):
+    user = await get_current_user(request)
+    body = await request.json()
+    update: Dict[str, Any] = {}
+    for k in ("name", "serving", "notes"):
+        if k in body:
+            update[k] = (body.get(k) or "").strip()
+    for k in ("calories", "protein", "carbs", "fat"):
+        if k in body:
+            try:
+                update[k] = round(float(body[k]), 1)
+            except (TypeError, ValueError):
+                raise HTTPException(status_code=400, detail=f"{k} deve ser número")
+    if not update:
+        raise HTTPException(status_code=400, detail="Nada para atualizar")
+    res = await db.user_recipes.update_one({"recipe_id": recipe_id, "user_id": user["user_id"]}, {"$set": update})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Receita não encontrada")
+    return {"ok": True}
+
+
+@api_router.delete("/recipes/{recipe_id}")
+async def delete_my_recipe(recipe_id: str, request: Request):
+    user = await get_current_user(request)
+    res = await db.user_recipes.delete_one({"recipe_id": recipe_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Receita não encontrada")
+    return {"ok": True}
+
+
+@api_router.post("/recipes/{recipe_id}/log")
+async def log_recipe_as_meal(recipe_id: str, request: Request):
+    """Quick-add a saved recipe as a meal entry for today (or any date)."""
+    user = await get_current_user(request)
+    recipe = await db.user_recipes.find_one({"recipe_id": recipe_id, "user_id": user["user_id"]})
+    if not recipe:
+        raise HTTPException(status_code=404, detail="Receita não encontrada")
+    body_raw = await request.body()
+    body = await request.json() if body_raw else {}
+    meal_type = body.get("meal_type") or "lunch"
+    date = body.get("date") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    try:
+        qty = float(body.get("quantity", 1) or 1)
+    except (TypeError, ValueError):
+        qty = 1.0
+    meal = {
+        "meal_id": f"m_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "type": meal_type,
+        "date": date,
+        "items": [{
+            "name": recipe["name"],
+            "calories": round(recipe["calories"] * qty, 1),
+            "protein": round(recipe["protein"] * qty, 1),
+            "carbs": round(recipe["carbs"] * qty, 1),
+            "fat": round(recipe["fat"] * qty, 1),
+            "from_recipe": recipe["recipe_id"],
+            "quantity": qty,
+            "serving": recipe.get("serving", "1 porção"),
+        }],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.meals.insert_one(meal)
+    meal.pop("_id", None)
+    return meal
+
 
 
 # ===== TRAINING TIME ANALYSIS (Análise de horário de treino) =====

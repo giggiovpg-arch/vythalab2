@@ -28,7 +28,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
-    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode', 'templates', 'onboarding', 'recipe-generator', 'meal-planner', 'records', 'calendar', 'weekly-goals', 'training-time'].includes(segments[0] || '');
+    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode', 'templates', 'onboarding', 'recipe-generator', 'meal-planner', 'records', 'calendar', 'weekly-goals', 'training-time', 'my-recipes'].includes(segments[0] || '');
     const isPublic = ['privacy', 'terms', 'account-deletion'].includes(segments[0] || '');
     // Redirect logged-in users that haven't onboarded
     if (user && !user.has_onboarded && segments[0] !== 'onboarding' && !isPublic) {
@@ -120,6 +120,7 @@ export default function RootLayout() {
             <Stack.Screen name="macros-coach" options={{ presentation: 'modal' }} />
             <Stack.Screen name="weekly-goals" options={{ presentation: 'modal' }} />
             <Stack.Screen name="training-time" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="my-recipes" options={{ presentation: 'modal' }} />
           </Stack>
       </ToastProvider>
     </AuthContext.Provider>

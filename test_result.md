@@ -2417,3 +2417,146 @@ agent_communication:
 
         Test user remained FREE. Favorites list cleaned at end. No data modified.
         No blocking issues. Main agent can finalize.
+
+
+#====================================================================================================
+# Test run 2026-05-11: Persistent Weekly Goals + My Recipes endpoints
+#====================================================================================================
+recipes_and_persistent_goals:
+  - task: "Persistent Weekly Goals + /weekly-goals/{id}/complete endpoint"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 10 REVIEW SCENARIOS PASS (29 assertions on the weekly-goals block).
+            Test suite: /app/backend_test_recipes_and_goals.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123)
+
+            A1. GET /api/weekly-goals initial → 200 with FULL shape
+                {week_start, week_end, goals:[], completed_goals:[],
+                 limit:1, is_pro:false}. Both `goals` AND new `completed_goals`
+                arrays present (even when empty). ✓
+            A2. POST /api/weekly-goals {type:"workouts_count", target:4} → 200.
+                Returned goal includes goal_id (wg_*), completed_at=null. ✓
+            A3. GET /api/weekly-goals → goals has 1 entry, completed_goals empty. ✓
+            A4. POST /api/weekly-goals {type:"volume_kg", target:5000} (free user,
+                1 active already) → 403 (WEEKLY_GOAL_LIMIT_REACHED). ✓
+            A5. POST /api/weekly-goals/{goal_id}/complete → 200
+                {ok:true, completed_at:<iso>, final_progress:<number>}. ✓
+            A6. GET /api/weekly-goals → goals empty, completed_goals has 1 entry
+                with completed=true and percent=100. ✓
+            A7. POST /api/weekly-goals {type:"new_prs", target:2} → 200 (free user
+                can now create again because previous was completed, freeing the
+                1-active slot). ✓
+            A8. POST /api/weekly-goals/{goal_id}/complete a SECOND time → 200
+                {ok:true, already_completed:true}. ✓
+            A9. DELETE /api/weekly-goals/{goal_id} for completed goal → 200.
+                Follow-up GET shows completed_goals empty. ✓
+            A10. DELETE remaining active goal → 200. Final state: goals=[] and
+                completed_goals=[]. ✓
+
+            Auto-complete on target-hit was not force-exercised (per review note)
+            but the underlying logic in server.py list_weekly_goals() is in place
+            (L772-788). Manual complete path is fully verified.
+
+  - task: "My Recipes — GET/POST/PATCH/DELETE + POST /recipes/{id}/log"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 14 REVIEW SCENARIOS PASS (45 assertions on the recipes block).
+            Test suite: /app/backend_test_recipes_and_goals.py
+
+            B1. GET /api/recipes initial → 200 {recipes:[]}. ✓
+            B2. POST /api/recipes {name:"Frango com batata doce", calories:450,
+                protein:38, carbs:52, fat:8, serving:"200g + 150g"} → 200 with
+                {recipe_id (r_*), user_id, name, calories:450, protein:38,
+                 carbs:52, fat:8, serving:"200g + 150g", notes:"" (default),
+                 created_at}. All fields match spec exactly. ✓
+            B3. POST /api/recipes {name:""} → 400 "Nome obrigatório". ✓
+            B4. POST /api/recipes {name:"X", calories:-5} → 400
+                "Macros não podem ser negativos". ✓
+            B5. POST /api/recipes {name:"Y", calories:"abc"} → 400
+                "Macros devem ser numéricos". ✓
+            B6. GET /api/recipes → list contains the recipe with all fields. ✓
+            B7. PATCH /api/recipes/{recipe_id} {calories:500, protein:40} → 200
+                {ok:true}. Subsequent GET confirms calories=500, protein=40. ✓
+            B8. PATCH /api/recipes/INVALID → 404 "Receita não encontrada". ✓
+            B9. POST /api/recipes/{recipe_id}/log {meal_type:"lunch", quantity:2}
+                → 200 meal entry. items[0] macros computed correctly:
+                calories=1000 (500*2), protein=80 (40*2), carbs=104 (52*2),
+                fat=16 (8*2), from_recipe=recipe_id, quantity=2. ✓
+            B10. POST /api/recipes/{recipe_id}/log {} (empty body) → 200 with
+                defaults: type="lunch", items[0].quantity=1, date=today. ✓
+            B11. POST /api/recipes/INVALID/log → 404. ✓
+            B12. GET /api/meals?date=<today> → includes both meals logged from
+                the recipe, with items[0].from_recipe equal to recipe_id. ✓
+            B13. DELETE /api/recipes/{recipe_id} → 200 {ok:true}. GET returns
+                empty list. ✓
+            B14. DELETE /api/recipes/INVALID → 404. ✓
+
+  - task: "Regression: /api/streak, /api/insights/training-time, /api/auth/me"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /api/streak → 200. GET /api/insights/training-time?weeks=8
+            → 200 (still works after server reload). GET /api/auth/me → 200 with
+            is_pro:false. No regressions after weekly-goals/recipes changes.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        PERSISTENT WEEKLY GOALS + MY RECIPES BACKEND TEST COMPLETE — 83/83 ASSERTIONS PASS.
+        Test suite: /app/backend_test_recipes_and_goals.py
+        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+         Bearer test_session_fitpulse_123).
+
+        ✅ A) PERSISTENT WEEKLY GOALS (10/10 scenarios):
+          - Shape change verified: GET now returns `completed_goals` array in
+            addition to `goals` (both present even when empty).
+          - New endpoint POST /api/weekly-goals/{id}/complete:
+            - First call: 200 {ok:true, completed_at, final_progress}.
+            - Second call: 200 {ok:true, already_completed:true}.
+          - Free user 1-active-goal limit correctly enforced (403).
+          - After completing the only active goal, free user can create a new
+            active goal (slot frees up). ✓
+          - DELETE works for both active and completed goals. Final state empty.
+
+        ✅ B) MY RECIPES (14/14 scenarios):
+          - CRUD: POST/GET/PATCH/DELETE all work with proper 400/404 validation.
+          - Validation: empty name → 400, negative macros → 400, non-numeric
+            macros → 400.
+          - POST /api/recipes/{id}/log creates meal with macros correctly
+            multiplied by quantity; items[0].from_recipe is set to recipe_id;
+            empty body yields defaults (lunch / quantity 1 / today). Integration
+            with GET /api/meals?date=<today> verified.
+
+        ✅ C) REGRESSION: /streak 200, /insights/training-time?weeks=8 200,
+            /auth/me is_pro=false.
+
+        ✅ CLEANUP: test user is FREE, weekly_goals empty (both active and
+            completed), recipes empty. All meals created from the log endpoint
+            were deleted via DELETE /api/meals/{id}.
+
+        No critical issues. Endpoints are production-ready and match the review
+        spec exactly.

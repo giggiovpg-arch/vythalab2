@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, TextInput, Alert, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Modal, TextInput, Alert, RefreshControl, ActivityIndicator, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
@@ -34,8 +35,10 @@ interface Goal {
 
 export default function WeeklyGoalsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [goals, setGoals] = useState<Goal[]>([]);
+  const [completedGoals, setCompletedGoals] = useState<Goal[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [weekRange, setWeekRange] = useState({ start: '', end: '' });
@@ -58,6 +61,7 @@ export default function WeeklyGoalsScreen() {
       if (gRes.ok) {
         const j = await gRes.json();
         setGoals(j.goals || []);
+        setCompletedGoals(j.completed_goals || []);
         setWeekRange({ start: j.week_start, end: j.week_end });
         setLimit(j.limit);
         setIsPro(j.is_pro);
@@ -158,97 +162,145 @@ export default function WeeklyGoalsScreen() {
     );
   };
 
+  const completeGoal = async (goal: Goal) => {
+    haptic.success();
+    try {
+      const t = await AsyncStorage.getItem('session_token');
+      await fetch(`${BACKEND_URL}/api/weekly-goals/${goal.goal_id}/complete`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      fetchGoals();
+    } catch {}
+  };
+
   return (
     <SafeScreen>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
-        <Text style={styles.title}>Metas Semanais</Text>
+        <Text style={styles.title}>Metas</Text>
         <TouchableOpacity testID="add-goal-btn" onPress={openCreate} style={styles.addBtn}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
       </View>
 
       <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
+        contentContainerStyle={{ padding: 16, paddingBottom: 80 + insets.bottom }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
       >
         <View style={styles.weekBanner}>
-          <Ionicons name="calendar" size={16} color="#A1A1AA" />
-          <Text style={styles.weekText}>Semana: {weekRange.start} → {weekRange.end}</Text>
+          <Ionicons name="flag" size={16} color="#A1A1AA" />
+          <Text style={styles.weekText}>Suas metas continuam até você concluir</Text>
           {!isPro && (
             <View style={styles.limitPill}>
-              <Text style={styles.limitText}>{goals.length}/{limit}</Text>
+              <Text style={styles.limitText}>{goals.length}/{limit} ativas</Text>
             </View>
           )}
         </View>
 
         {loading ? (
           <ListSkeleton rows={2} height={120} />
-        ) : goals.length === 0 ? (
+        ) : goals.length === 0 && completedGoals.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyEmoji}>🎯</Text>
-            <Text style={styles.emptyTitle}>Sem metas esta semana</Text>
-            <Text style={styles.emptyDesc}>Defina objetivos semanais para se manter focado</Text>
+            <Text style={styles.emptyTitle}>Sem metas ainda</Text>
+            <Text style={styles.emptyDesc}>Defina objetivos para se manter focado</Text>
             <TouchableOpacity testID="empty-create-btn" style={styles.emptyBtn} onPress={openCreate}>
               <Ionicons name="add" size={16} color="#000" />
               <Text style={styles.emptyBtnText}>Criar Primeira Meta</Text>
             </TouchableOpacity>
           </View>
         ) : (
-          goals.map((g) => (
-            <View key={g.goal_id} style={[styles.goalCard, g.completed && styles.goalCardDone]}>
-              <View style={styles.goalHead}>
-                <Text style={styles.goalIcon}>{g.icon}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.goalLabel}>{g.label}</Text>
-                  <Text style={styles.goalNumbers}>
-                    <Text style={styles.goalProgress}>{g.progress}</Text>
-                    <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
-                  </Text>
-                </View>
-                {g.completed ? (
-                  <View style={styles.doneBadge}>
-                    <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+          <>
+            {goals.length > 0 && (
+              <Text style={styles.sectHeader}>Ativas · {goals.length}</Text>
+            )}
+            {goals.map((g) => (
+              <View key={g.goal_id} style={styles.goalCard}>
+                <View style={styles.goalHead}>
+                  <Text style={styles.goalIcon}>{g.icon}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.goalLabel}>{g.label}</Text>
+                    <Text style={styles.goalNumbers}>
+                      <Text style={styles.goalProgress}>{g.progress}</Text>
+                      <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
+                    </Text>
                   </View>
-                ) : (
                   <TouchableOpacity testID={`delete-goal-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
                     <Ionicons name="trash-outline" size={16} color="#71717A" />
                   </TouchableOpacity>
-                )}
+                </View>
+                <View style={styles.barBg}>
+                  <View
+                    style={[
+                      styles.barFill,
+                      { width: `${Math.min(g.percent, 100)}%`, backgroundColor: '#FFD400' },
+                    ]}
+                  />
+                </View>
+                <View style={styles.cardFooter}>
+                  <Text style={styles.percentText}>{g.percent}% · {g.progress}/{g.target}</Text>
+                  <TouchableOpacity
+                    testID={`complete-goal-${g.goal_id}`}
+                    onPress={() => completeGoal(g)}
+                    style={styles.doneBtn}
+                  >
+                    <Ionicons name="checkmark" size={14} color="#10B981" />
+                    <Text style={styles.doneBtnText}>Concluir</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.barBg}>
-                <View
-                  style={[
-                    styles.barFill,
-                    { width: `${Math.min(g.percent, 100)}%`, backgroundColor: g.completed ? '#10B981' : '#FFD400' },
-                  ]}
-                />
-              </View>
-              <Text style={[styles.percentText, g.completed && { color: '#10B981' }]}>
-                {g.completed ? '🎉 Concluída!' : `${g.percent}% concluído`}
-              </Text>
-            </View>
-          ))
-        )}
+            ))}
 
-        {!isPro && goals.length >= 1 && (
-          <TouchableOpacity testID="upgrade-banner" style={styles.upgradeBanner} onPress={() => router.push('/paywall')}>
-            <Ionicons name="flash" size={18} color="#000" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.upTitle}>Quer mais metas?</Text>
-              <Text style={styles.upSub}>Pro tem metas ilimitadas + Coach AI</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#000" />
-          </TouchableOpacity>
+            {completedGoals.length > 0 && (
+              <>
+                <Text style={[styles.sectHeader, { marginTop: 22 }]}>
+                  Concluídas · {completedGoals.length}
+                </Text>
+                {completedGoals.map((g) => (
+                  <View key={g.goal_id} style={[styles.goalCard, styles.goalCardDone]}>
+                    <View style={styles.goalHead}>
+                      <Text style={styles.goalIcon}>{g.icon}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.goalLabel}>{g.label}</Text>
+                        <Text style={styles.goalNumbers}>
+                          <Text style={[styles.goalProgress, { color: '#10B981' }]}>{g.progress}</Text>
+                          <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
+                        </Text>
+                      </View>
+                      <TouchableOpacity testID={`delete-completed-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
+                        <Ionicons name="close" size={14} color="#52525B" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.doneRow}>
+                      <Ionicons name="checkmark-circle" size={14} color="#10B981" />
+                      <Text style={styles.donePercent}>Concluída</Text>
+                    </View>
+                  </View>
+                ))}
+              </>
+            )}
+
+            {!isPro && goals.length >= 1 && (
+              <TouchableOpacity testID="upgrade-banner" style={styles.upgradeBanner} onPress={() => router.push('/paywall')}>
+                <Ionicons name="flash" size={18} color="#000" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.upTitle}>Quer mais metas ativas?</Text>
+                  <Text style={styles.upSub}>Pro tem metas ilimitadas + Coach AI</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#000" />
+              </TouchableOpacity>
+            )}
+          </>
         )}
       </ScrollView>
 
       {/* Create Modal */}
       <Modal visible={showCreate} animationType="slide" transparent onRequestClose={() => setShowCreate(false)}>
         <View style={styles.overlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, { paddingBottom: 18 + Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 0) }]}>
             <View style={styles.modalHead}>
               <Text style={styles.modalTitle}>Nova Meta Semanal</Text>
               <TouchableOpacity testID="close-create-modal" onPress={() => setShowCreate(false)}>
@@ -325,7 +377,13 @@ const styles = StyleSheet.create({
   emptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFF', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
   emptyBtnText: { color: '#000', fontWeight: '800', fontSize: 13 },
   goalCard: { backgroundColor: '#0a0a0a', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
-  goalCardDone: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: '#0c1f0a' },
+  goalCardDone: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: '#0c1f0a', opacity: 0.85 },
+  sectHeader: { color: '#A1A1AA', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 },
+  cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  doneBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', backgroundColor: 'rgba(16,185,129,0.1)' },
+  doneBtnText: { color: '#10B981', fontSize: 11, fontWeight: '800' },
+  doneRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
+  donePercent: { color: '#10B981', fontSize: 11, fontWeight: '700' },
   goalHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   goalIcon: { fontSize: 28 },
   goalLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },

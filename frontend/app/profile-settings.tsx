@@ -226,35 +226,6 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
-        {/* Recipe Generator (Pro) */}
-        <TouchableOpacity
-          testID="recipe-generator-link"
-          style={styles.calcRow}
-          onPress={() => {
-            if (!user?.is_pro) { router.push('/paywall'); return; }
-            router.push('/recipe-generator');
-          }}
-        >
-          <View style={styles.calcIconBox}>
-            <Ionicons name="restaurant" size={20} color="#FFF" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Gerador de Receitas IA</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro ? 'Crie receitas com seus ingredientes' : 'Disponível no FitKeep Pro'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
         {/* Meal Planner (Pro) */}
         <TouchableOpacity
           testID="meal-planner-link"
@@ -284,11 +255,14 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
-        {/* Lean Body Mass + TDEE Calculator (Katch-McArdle) — FREE */}
+        {/* Lean Body Mass + TDEE Calculator (Katch-McArdle) — PRO */}
         <TouchableOpacity
           testID="open-lbm-calc-btn"
           style={styles.calcRow}
-          onPress={() => setShowLBM(true)}
+          onPress={() => {
+            if (!user?.is_pro) { router.push('/paywall'); return; }
+            setShowLBM(true);
+          }}
           activeOpacity={0.85}
         >
           <View style={styles.calcIconBox}>
@@ -297,9 +271,16 @@ export default function ProfileScreen() {
           <View style={{ flex: 1 }}>
             <View style={styles.calcTitleRow}>
               <Text style={styles.calcTitle}>Massa Magra & TDEE</Text>
-              <View style={styles.freePill}><Text style={styles.freePillText}>GRÁTIS</Text></View>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
             </View>
-            <Text style={styles.calcSub}>Fórmula Katch-McArdle (mais precisa)</Text>
+            <Text style={styles.calcSub}>
+              {user?.is_pro ? 'Fórmula Katch-McArdle (mais precisa)' : 'Disponível no FitKeep Pro'}
+            </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
@@ -398,12 +379,12 @@ export default function ProfileScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Metas Semanais</Text>
+              <Text style={styles.calcTitle}>Minhas Metas</Text>
               {!user?.is_pro && (
-                <View style={styles.freeLimitPill}><Text style={styles.freeLimitText}>1 grátis</Text></View>
+                <View style={styles.freeLimitPill}><Text style={styles.freeLimitText}>1 ativa</Text></View>
               )}
             </View>
-            <Text style={styles.calcSub}>{user?.is_pro ? 'Defina objetivos ilimitados por semana' : 'Free: 1 meta · Pro: ilimitadas'}</Text>
+            <Text style={styles.calcSub}>{user?.is_pro ? 'Metas ilimitadas, sem prazo' : 'Free: 1 meta ativa · Pro: ilimitadas'}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
