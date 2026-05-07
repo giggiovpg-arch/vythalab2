@@ -636,14 +636,28 @@ Inclua 3-4 insights cobrindo: aderência calórica, proteína, padrões problem�
 # ===== WEEKLY GOALS (Free: 1 active max | Pro: unlimited) =====
 
 GOAL_TYPES_INFO = {
-    "workouts_count": {"label": "Treinos", "unit": "treinos", "default": 4, "icon": "🏋️"},
-    "volume_kg": {"label": "Volume Total", "unit": "kg", "default": 10000, "icon": "📊"},
-    "water_cups_avg": {"label": "Média de Água/dia", "unit": "copos", "default": 7, "icon": "💧"},
-    "kcal_avg": {"label": "Média Kcal/dia", "unit": "kcal", "default": 2000, "icon": "🍎"},
-    "protein_avg": {"label": "Média Proteína/dia", "unit": "g", "default": 150, "icon": "🥩"},
-    "cardio_minutes": {"label": "Minutos de Cardio", "unit": "min", "default": 60, "icon": "🏃"},
-    "new_prs": {"label": "Novos Recordes (PRs)", "unit": "PRs", "default": 1, "icon": "🏆"},
-    "streak_days": {"label": "Dias Seguidos", "unit": "dias", "default": 7, "icon": "🔥"},
+    "workouts_count": {"label": "Treinos", "unit": "treinos", "default": 4, "icon": "🏋️", "category": "training"},
+    "volume_kg": {"label": "Volume Total", "unit": "kg", "default": 10000, "icon": "📊", "category": "training"},
+    "water_cups_avg": {"label": "Média de Água/dia", "unit": "copos", "default": 7, "icon": "💧", "category": "nutrition"},
+    "kcal_avg": {"label": "Média Kcal/dia", "unit": "kcal", "default": 2000, "icon": "🍎", "category": "nutrition"},
+    "protein_avg": {"label": "Média Proteína/dia", "unit": "g", "default": 150, "icon": "🥩", "category": "nutrition"},
+    "cardio_minutes": {"label": "Minutos de Cardio", "unit": "min", "default": 60, "icon": "🏃", "category": "running"},
+    "new_prs": {"label": "Novos Recordes (PRs)", "unit": "PRs", "default": 1, "icon": "🏆", "category": "training"},
+    "streak_days": {"label": "Dias Seguidos", "unit": "dias", "default": 7, "icon": "🔥", "category": "training"},
+    # Body composition (target = absolute value to reach)
+    "weight_target": {"label": "Atingir Peso", "unit": "kg", "default": 75, "icon": "⚖️", "category": "body", "absolute": True},
+    "body_fat_target": {"label": "Atingir % Gordura", "unit": "%", "default": 15, "icon": "💪", "category": "body", "absolute": True},
+    "muscle_mass_target": {"label": "Atingir Massa Muscular", "unit": "kg", "default": 40, "icon": "🦾", "category": "body", "absolute": True},
+    # Muscle measurements (cm)
+    "biceps_target": {"label": "Atingir Bíceps", "unit": "cm", "default": 40, "icon": "💪", "category": "body", "absolute": True},
+    "chest_target": {"label": "Atingir Peito", "unit": "cm", "default": 105, "icon": "🫁", "category": "body", "absolute": True},
+    "shoulders_target": {"label": "Atingir Ombros", "unit": "cm", "default": 120, "icon": "🦴", "category": "body", "absolute": True},
+    "waist_target": {"label": "Atingir Cintura", "unit": "cm", "default": 80, "icon": "📏", "category": "body", "absolute": True},
+    "thighs_target": {"label": "Atingir Coxas", "unit": "cm", "default": 65, "icon": "🦵", "category": "body", "absolute": True},
+    "calves_target": {"label": "Atingir Panturrilha", "unit": "cm", "default": 40, "icon": "🦶", "category": "body", "absolute": True},
+    # Running performance
+    "distance_total_km": {"label": "Distância Total", "unit": "km", "default": 30, "icon": "🏃", "category": "running"},
+    "best_pace_min_km": {"label": "Pace (atingir min/km)", "unit": "min/km", "default": 5.5, "icon": "⏱️", "category": "running", "absolute": True, "lower_better": True},
 }
 
 
@@ -728,6 +742,57 @@ async def _compute_goal_progress(user_id: str, goal_type: str, week_start: str, 
             elif d < cursor_date.isoformat():
                 break
         return float(streak)
+    # Body composition (use latest measurement)
+    if goal_type in ("weight_target", "body_fat_target", "muscle_mass_target",
+                     "biceps_target", "chest_target", "shoulders_target",
+                     "waist_target", "thighs_target", "calves_target"):
+        field_map = {
+            "weight_target": "weight",
+            "body_fat_target": "body_fat",
+            "muscle_mass_target": "muscle_mass",
+            "biceps_target": "biceps",
+            "chest_target": "chest",
+            "shoulders_target": "shoulders",
+            "waist_target": "waist",
+            "thighs_target": "thighs",
+            "calves_target": "calves",
+        }
+        field = field_map[goal_type]
+        latest = await db.body_measurements.find_one(
+            {"user_id": user_id, field: {"$gt": 0}},
+            {"_id": 0},
+            sort=[("date", -1)],
+        )
+        if not latest:
+            return 0.0
+        return float(latest.get(field, 0) or 0)
+    # Running performance
+    if goal_type == "distance_total_km":
+        cursor = db.run_sessions.find({
+            "user_id": user_id,
+            "date": {"$gte": week_start, "$lte": week_end},
+        })
+        total = 0.0
+        async for r in cursor:
+            total += float(r.get("distance_km", 0) or 0)
+        return round(total, 2)
+    if goal_type == "best_pace_min_km":
+        # Best (lowest) pace across runs in user's history
+        cursor = db.run_sessions.find({"user_id": user_id})
+        best_pace = None
+        async for r in cursor:
+            pace_str = r.get("avg_pace") or ""
+            try:
+                if ":" in pace_str:
+                    parts = pace_str.split(":")
+                    pace = float(parts[0]) + float(parts[1]) / 60
+                else:
+                    pace = float(pace_str)
+                if pace > 0 and (best_pace is None or pace < best_pace):
+                    best_pace = pace
+            except Exception:
+                pass
+        return round(best_pace, 2) if best_pace is not None else 0.0
     return 0.0
 
 
@@ -767,9 +832,24 @@ async def list_weekly_goals(request: Request):
             continue
         # Active goal: compute live progress
         progress = await _compute_goal_progress(user["user_id"], g["type"], g["week_start"], g["week_end"])
-        pct = min(progress / target, 1.0) if target > 0 else 0.0
-        # Auto-complete on hitting target
-        if progress >= target and target > 0:
+        # For "lower_better" goals (e.g. pace), progress is reaching <= target
+        lower_better = bool(info.get("lower_better"))
+        # "absolute" goals (body composition, single-value targets) should NOT auto-complete
+        # because the user defines whether they're cutting/bulking and knows when satisfied.
+        absolute_goal = bool(info.get("absolute"))
+        if lower_better:
+            # If user has not run yet (progress=0), pct=0. Else compare.
+            if progress > 0:
+                pct = min(target / progress, 1.0) if progress > 0 else 0.0
+                hit_target = progress <= target
+            else:
+                pct = 0.0
+                hit_target = False
+        else:
+            pct = min(progress / target, 1.0) if target > 0 else 0.0
+            hit_target = progress >= target and target > 0
+        # Auto-complete on hitting target (skip for absolute body goals)
+        if hit_target and not absolute_goal:
             now_iso = datetime.now(timezone.utc).isoformat()
             await db.weekly_goals.update_one(
                 {"goal_id": g["goal_id"]},
@@ -785,6 +865,8 @@ async def list_weekly_goals(request: Request):
                 "label": info.get("label", g["type"]),
                 "unit": info.get("unit", ""),
                 "icon": info.get("icon", "🎯"),
+                "category": info.get("category", "training"),
+                "lower_better": lower_better,
             })
         else:
             active.append({
@@ -795,6 +877,8 @@ async def list_weekly_goals(request: Request):
                 "label": info.get("label", g["type"]),
                 "unit": info.get("unit", ""),
                 "icon": info.get("icon", "🎯"),
+                "category": info.get("category", "training"),
+                "lower_better": lower_better,
             })
 
     return {

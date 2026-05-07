@@ -2592,3 +2592,150 @@ agent_communication:
 
         No critical issues. Endpoints are production-ready and match the review
         spec exactly.
+
+
+#====================================================================================================
+# Test run 2026-05-12: New goal types (body & running) + absolute-goal behavior
+#====================================================================================================
+new_goal_types_body_running:
+  - task: "GET /api/weekly-goals/types — new body & running types"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. GET /api/weekly-goals/types → 200 with 20 entries (>= 19
+            required). All new types present with correct metadata:
+              - weight_target / body_fat_target / muscle_mass_target
+                (category=body, absolute=True) ✓
+              - biceps_target / chest_target / shoulders_target / waist_target
+                / thighs_target / calves_target (category=body, absolute=True) ✓
+              - distance_total_km (category=running) ✓
+              - best_pace_min_km (category=running, absolute=True,
+                lower_better=True) ✓
+
+  - task: "Absolute body goals do NOT auto-complete"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. POST {type:weight_target, target:75} → 200 with completed_at:null.
+            Test user has body_measurements with weight=82.4 (latest), 82.4 >= 75
+            so auto-complete logic would normally kick in for non-absolute goals,
+            but because absolute=True the goal correctly stays in `goals` array
+            (NOT `completed_goals`). Computed fields verified: progress=82.4,
+            lower_better=False, category="body". Manual POST /complete then
+            successfully moves it into `completed_goals` (ok:true, completed_at
+            set). DELETE removes it. All assertions pass.
+
+  - task: "biceps_target progress reads latest body_measurements.biceps"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. POST {type:biceps_target, target:40} → 200. GET shows
+            progress=0.0 (test user has no biceps measurement >0; field_map
+            uses {"$gt":0} filter, returns 0 when none). category=body. Numeric.
+            DELETE works.
+
+  - task: "distance_total_km progress = sum of run_sessions.distance_km this week"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. POST {type:distance_total_km, target:30} → 200 (allowed —
+            previous body goal deleted, FREE limit allows 1 active again).
+            GET shows progress=6.83 km (sum of distance_km across run_sessions
+            in current ISO week). category=running. Numeric, >=0. DELETE works.
+
+  - task: "best_pace_min_km uses lower_better with min(target/progress,1)*100"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. POST {type:best_pace_min_km, target:5.5} → 200. GET shows
+            lower_better=True, category=running, progress=5.58 (best/lowest pace
+            across user's run history, parsed from "MM:SS" or numeric avg_pace),
+            percent=98.6. Formula confirmed: round(min(5.5/5.58, 1.0)*100, 1) =
+            98.6. If user had no runs (progress=0), branch returns percent=0
+            (verified via code at server.py L840-847). DELETE works.
+
+  - task: "Final clean state + regression"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Final GET /api/weekly-goals → goals:[], completed_goals:[]
+            (clean). GET /api/auth/me → 200 is_pro=false (FREE preserved).
+            GET /api/streak → 200. Cleanup successful.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        NEW GOAL TYPES (body & running) + ABSOLUTE BEHAVIOR — ALL TESTS PASS.
+        Test suite: /app/backend_test_new_goal_types.py
+        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+         Bearer test_session_fitpulse_123).
+
+        ✅ T1 GET /weekly-goals/types: 20 entries, all 11 new types present
+           with correct category/absolute/lower_better metadata.
+        ✅ T2 POST weight_target target=75: 200, completed_at:null.
+        ✅ T3 GET: weight goal in `goals` (NOT auto-completed even though
+           progress=82.4 >= 75) because absolute=True. Fields: progress=82.4,
+           lower_better=false, category=body.
+        ✅ T4 POST /complete: 200, moves to completed_goals.
+        ✅ T5 DELETE completed goal: 200.
+        ✅ T6 POST biceps_target target=40: 200; progress=0.0 (no biceps data),
+           category=body.
+        ✅ T7 DELETE: 200.
+        ✅ T8 POST distance_total_km target=30: 200; progress=6.83 km
+           (sum of run_sessions.distance_km this week), category=running.
+        ✅ T9 DELETE: 200.
+        ✅ T10 POST best_pace_min_km target=5.5: 200; progress=5.58 (best pace
+           in history), percent=98.6 = round(5.5/5.58*100, 1), lower_better=true,
+           category=running.
+        ✅ T11 DELETE: 200.
+        ✅ T12 Final state: goals=[], completed_goals=[].
+        ✅ Regression: /auth/me is_pro=false, /streak 200.
+
+        FINAL STATE VERIFIED: test user FREE, weekly_goals empty (active and
+        completed). Cleanup matches review spec exactly.
+
+        No critical or minor issues. New body & running goal types and
+        absolute-goal logic are production-ready.
+

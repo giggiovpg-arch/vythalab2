@@ -17,6 +17,9 @@ interface GoalType {
   unit: string;
   default: number;
   icon: string;
+  category?: string;
+  absolute?: boolean;
+  lower_better?: boolean;
 }
 
 interface Goal {
@@ -310,19 +313,29 @@ export default function WeeklyGoalsScreen() {
 
             <ScrollView style={{ maxHeight: 480 }} keyboardShouldPersistTaps="handled">
               <Text style={styles.fieldLabel}>Tipo de Meta</Text>
-              <View style={styles.typeGrid}>
-                {types.map((t) => (
-                  <TouchableOpacity
-                    key={t.id}
-                    testID={`type-${t.id}`}
-                    onPress={() => { haptic.light(); setSelectedType(t); if (!target) setTarget(String(t.default)); }}
-                    style={[styles.typePill, selectedType?.id === t.id && styles.typePillActive]}
-                  >
-                    <Text style={styles.typeEmoji}>{t.icon}</Text>
-                    <Text style={[styles.typeLabel, selectedType?.id === t.id && styles.typeLabelActive]}>{t.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              {(['training', 'nutrition', 'body', 'running'] as const).map((cat) => {
+                const catTypes = types.filter((t) => (t.category || 'training') === cat);
+                if (catTypes.length === 0) return null;
+                const catLabels: Record<string, string> = { training: '🏋️ Treino', nutrition: '🥗 Nutrição', body: '📏 Corpo', running: '🏃 Corrida' };
+                return (
+                  <View key={cat} style={{ marginBottom: 8 }}>
+                    <Text style={styles.catSub}>{catLabels[cat]}</Text>
+                    <View style={styles.typeGrid}>
+                      {catTypes.map((t) => (
+                        <TouchableOpacity
+                          key={t.id}
+                          testID={`type-${t.id}`}
+                          onPress={() => { haptic.light(); setSelectedType(t); if (!target) setTarget(String(t.default)); }}
+                          style={[styles.typePill, selectedType?.id === t.id && styles.typePillActive]}
+                        >
+                          <Text style={styles.typeEmoji}>{t.icon}</Text>
+                          <Text style={[styles.typeLabel, selectedType?.id === t.id && styles.typeLabelActive]}>{t.label}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
 
               {selectedType && (
                 <>
@@ -403,6 +416,7 @@ const styles = StyleSheet.create({
   modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   modalTitle: { color: '#FFF', fontSize: 18, fontWeight: '900' },
   fieldLabel: { color: '#71717A', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8, marginTop: 8 },
+  catSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '800', marginTop: 6, marginBottom: 6 },
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   typePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#000' },
   typePillActive: { backgroundColor: '#FFF', borderColor: '#FFF' },

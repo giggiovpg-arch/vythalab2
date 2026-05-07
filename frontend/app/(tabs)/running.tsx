@@ -5,6 +5,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../../context/ThemeContext';
 
 import * as Location from 'expo-location';
 
@@ -17,6 +18,7 @@ interface RoutePoint {
 
 export default function RunTrackerScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const [activeTab, setActiveTab] = useState<'start' | 'history'>('start');
   const [isRunning, setIsRunning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -249,19 +251,19 @@ export default function RunTrackerScreen() {
       {/* Controls */}
       <View style={styles.controls}>
         {!isRunning ? (
-          <TouchableOpacity testID="start-run-btn" style={styles.startBtn} onPress={startRun}>
+          <TouchableOpacity testID="start-run-btn" style={[styles.startBtn, { backgroundColor: theme.accent }]} onPress={startRun}>
             <Ionicons name="play" size={32} color="#000000" />
             <Text style={styles.startBtnText}>Iniciar Corrida</Text>
           </TouchableOpacity>
         ) : (
           <View style={styles.runningControls}>
             {isPaused ? (
-              <TouchableOpacity testID="resume-run-btn" style={styles.resumeBtn} onPress={resumeRun}>
+              <TouchableOpacity testID="resume-run-btn" style={[styles.resumeBtn, { backgroundColor: theme.accent }]} onPress={resumeRun}>
                 <Ionicons name="play" size={28} color="#000" />
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity testID="pause-run-btn" style={styles.pauseBtn} onPress={pauseRun}>
-                <Ionicons name="pause" size={28} color="#FFF" />
+              <TouchableOpacity testID="pause-run-btn" style={[styles.pauseBtn, { borderColor: theme.accent }]} onPress={pauseRun}>
+                <Ionicons name="pause" size={28} color={theme.accent} />
               </TouchableOpacity>
             )}
             <TouchableOpacity testID="stop-run-btn" style={styles.stopBtn} onPress={stopRun}>

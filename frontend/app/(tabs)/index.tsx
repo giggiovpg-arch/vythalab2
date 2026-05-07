@@ -2,6 +2,8 @@ import { View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity, M
 import SafeScreen from '../../components/SafeScreen';
 import UpgradeBanner from '../../components/UpgradeBanner';
 import StreakCard from '../../components/StreakCard';
+import ActiveGoalsCard from '../../components/ActiveGoalsCard';
+import { useTheme } from '../../context/ThemeContext';
 import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
 import TodaysTraining from '../../components/TodaysTraining';
@@ -40,6 +42,7 @@ interface Supplement {
 }
 
 export default function DashboardScreen() {
+  const { theme } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -201,6 +204,8 @@ export default function DashboardScreen() {
 
         <StreakCard />
 
+        <ActiveGoalsCard />
+
         {/* Quick Actions (moved to top) */}
         <Text style={styles.sectionTitle}>Ações Rápidas</Text>
         <View style={styles.actionsGridTop}>
@@ -270,7 +275,7 @@ export default function DashboardScreen() {
             <Text style={styles.levelName}>{data?.level_name || 'Novato'}</Text>
             <Text style={styles.levelNumber}>Nível {data?.level || 1}</Text>
           </View>
-          <View style={styles.barBg}><View style={[styles.barFill, { width: `${xpProgress * 100}%` }]} /></View>
+          <View style={styles.barBg}><View style={[styles.barFill, { width: `${xpProgress * 100}%`, backgroundColor: theme.accent }]} /></View>
           <Text style={styles.xpText}>{data?.xp || 0} / {data?.xp_to_next_level || 500} XP</Text>
         </View>
 

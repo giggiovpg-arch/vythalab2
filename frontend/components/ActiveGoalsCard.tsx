@@ -1,0 +1,189 @@
+import { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { useTheme } from '../context/ThemeContext';
+import { haptic } from '../lib/haptic';
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
+interface Goal {
+  goal_id: string;
+  type: string;
+  target: number;
+  progress: number;
+  percent: number;
+  label: string;
+  unit: string;
+  icon: string;
+  category?: string;
+  lower_better?: boolean;
+}
+
+export default function ActiveGoalsCard() {
+  const router = useRouter();
+  const { theme } = useTheme();
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [completedCount, setCompletedCount] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+
+  const fetchGoals = async () => {
+    try {
+      const t = await AsyncStorage.getItem('session_token');
+      const r = await fetch(`${BACKEND_URL}/api/weekly-goals`, {
+        headers: { Authorization: `Bearer ${t}` },
+      });
+      if (r.ok) {
+        const j = await r.json();
+        setGoals(j.goals || []);
+        setCompletedCount((j.completed_goals || []).length);
+      }
+    } catch {}
+    setLoaded(true);
+  };
+
+  useEffect(() => { fetchGoals(); }, []);
+  useFocusEffect(useCallback(() => { fetchGoals(); }, []));
+
+  if (!loaded || goals.length === 0) {
+    if (loaded && goals.length === 0 && completedCount === 0) {
+      // No goals at all → show CTA to create
+      return (
+        <TouchableOpacity
+          testID="create-goals-cta"
+          style={styles.emptyCard}
+          onPress={() => { haptic.light(); router.push('/weekly-goals'); }}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.emptyIcon, { backgroundColor: theme.accentSoft }]}>
+            <Ionicons name="flag-outline" size={20} color={theme.accent} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.emptyTitle}>Defina uma meta</Text>
+            <Text style={styles.emptySub}>Tenha objetivos claros para se manter focado</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+      );
+    }
+    return null;
+  }
+
+  return (
+    <View style={styles.card}>
+      <TouchableOpacity
+        testID="active-goals-header"
+        style={styles.header}
+        onPress={() => { haptic.light(); router.push('/weekly-goals'); }}
+        activeOpacity={0.85}
+      >
+        <View style={[styles.iconBox, { backgroundColor: theme.accentSoft }]}>
+          <Ionicons name="flag" size={16} color={theme.accent} />
+        </View>
+        <Text style={styles.title}>Metas Ativas</Text>
+        <View style={styles.countPill}>
+          <Text style={styles.countText}>{goals.length}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={16} color="#71717A" />
+      </TouchableOpacity>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 12, gap: 8, paddingTop: 8, paddingBottom: 4 }}
+      >
+        {goals.map((g) => {
+          const pct = Math.min(g.percent, 100);
+          return (
+            <TouchableOpacity
+              key={g.goal_id}
+              testID={`active-goal-${g.goal_id}`}
+              style={styles.goalCard}
+              onPress={() => router.push('/weekly-goals')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.goalHead}>
+                <Text style={styles.goalIcon}>{g.icon}</Text>
+                <Text style={styles.goalPct}>{Math.round(pct)}%</Text>
+              </View>
+              <Text style={styles.goalLabel} numberOfLines={1}>{g.label}</Text>
+              <Text style={styles.goalNumbers} numberOfLines={1}>
+                <Text style={styles.goalProg}>{fmtNum(g.progress)}</Text>
+                <Text style={styles.goalTarget}> / {fmtNum(g.target)} {g.unit}</Text>
+              </Text>
+              <View style={styles.barBg}>
+                <View
+                  style={[
+                    styles.barFill,
+                    { width: `${pct}%`, backgroundColor: pct >= 100 ? '#10B981' : theme.accent },
+                  ]}
+                />
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+        {/* Add new goal button */}
+        <TouchableOpacity
+          testID="add-goal-mini"
+          style={styles.addCard}
+          onPress={() => { haptic.light(); router.push('/weekly-goals'); }}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.addIcon, { borderColor: theme.accent }]}>
+            <Ionicons name="add" size={20} color={theme.accent} />
+          </View>
+          <Text style={[styles.addText, { color: theme.accent }]}>Nova{'\n'}meta</Text>
+        </TouchableOpacity>
+      </ScrollView>
+
+      {completedCount > 0 && (
+        <TouchableOpacity
+          testID="view-completed-link"
+          style={styles.completedRow}
+          onPress={() => router.push('/weekly-goals')}
+        >
+          <Ionicons name="checkmark-circle" size={12} color="#10B981" />
+          <Text style={styles.completedText}>
+            {completedCount} concluída{completedCount !== 1 ? 's' : ''}
+          </Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+function fmtNum(n: number): string {
+  if (!Number.isFinite(n)) return '—';
+  if (Math.abs(n) >= 100) return Math.round(n).toString();
+  if (Math.abs(n) >= 10) return (Math.round(n * 10) / 10).toString();
+  return (Math.round(n * 100) / 100).toString();
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: '#0a0a0a', borderColor: '#1F1F22', borderWidth: 1, borderRadius: 16, marginVertical: 8, paddingTop: 12, paddingBottom: 6, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: 4 },
+  iconBox: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  title: { color: '#FFF', fontSize: 14, fontWeight: '900', flex: 1, letterSpacing: -0.2 },
+  countPill: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: '#1F1F22' },
+  countText: { color: '#FFF', fontSize: 11, fontWeight: '900' },
+  goalCard: { width: 160, backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 12, padding: 10, gap: 4 },
+  goalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  goalIcon: { fontSize: 20 },
+  goalPct: { color: '#A1A1AA', fontSize: 11, fontWeight: '900' },
+  goalLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 2 },
+  goalNumbers: { marginTop: 2 },
+  goalProg: { color: '#FFF', fontSize: 16, fontWeight: '900' },
+  goalTarget: { color: '#71717A', fontSize: 11, fontWeight: '600' },
+  barBg: { height: 5, backgroundColor: '#1F1F22', borderRadius: 3, overflow: 'hidden', marginTop: 6 },
+  barFill: { height: '100%', borderRadius: 3 },
+  addCard: { width: 96, backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 12, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  addIcon: { width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  addText: { fontSize: 11, fontWeight: '800', textAlign: 'center', lineHeight: 14 },
+  completedRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 6, marginTop: 4 },
+  completedText: { color: '#10B981', fontSize: 11, fontWeight: '700' },
+  emptyCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, marginVertical: 8, backgroundColor: '#0a0a0a', borderColor: '#1F1F22', borderWidth: 1, borderRadius: 14 },
+  emptyIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  emptySub: { color: '#A1A1AA', fontSize: 11, marginTop: 2, fontWeight: '600' },
+});
