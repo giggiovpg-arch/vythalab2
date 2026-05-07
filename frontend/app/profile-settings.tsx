@@ -2,6 +2,7 @@ import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, RefreshControl, 
 import SafeScreen from '../components/SafeScreen';
 import MacroCalculator from '../components/MacroCalculator';
 import LeanMassCalculator from '../components/LeanMassCalculator';
+import { useTheme as useThemeCtx } from '../context/ThemeContext';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
@@ -33,6 +34,8 @@ export default function ProfileScreen() {
   const [showGoals, setShowGoals] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showLBM, setShowLBM] = useState(false);
+  const { theme } = useThemeCtx();
+  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
   const [goalCal, setGoalCal] = useState('');
   const [goalProt, setGoalProt] = useState('');
   const [goalCarbs, setGoalCarbs] = useState('');
@@ -194,7 +197,7 @@ export default function ProfileScreen() {
         {/* Macro Calculator (visible to all, Pro-only to use) */}
         <TouchableOpacity
           testID="open-calculator-btn"
-          style={styles.calcCard}
+          style={[styles.calcCard, cardTheme]}
           activeOpacity={0.85}
           onPress={() => {
             if (!user?.is_pro) {
@@ -229,7 +232,7 @@ export default function ProfileScreen() {
         {/* Meal Planner (Pro) */}
         <TouchableOpacity
           testID="meal-planner-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => {
             if (!user?.is_pro) { router.push('/paywall'); return; }
             router.push('/meal-planner');
@@ -258,7 +261,7 @@ export default function ProfileScreen() {
         {/* Lean Body Mass + TDEE Calculator (Katch-McArdle) — PRO */}
         <TouchableOpacity
           testID="open-lbm-calc-btn"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => {
             if (!user?.is_pro) { router.push('/paywall'); return; }
             setShowLBM(true);
@@ -291,7 +294,7 @@ export default function ProfileScreen() {
         {/* Weekly Summary — FREE */}
         <TouchableOpacity
           testID="weekly-summary-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => router.push('/weekly-summary')}
           activeOpacity={0.85}
         >
@@ -310,7 +313,7 @@ export default function ProfileScreen() {
         {/* TDEE Auto-Recalc — PRO */}
         <TouchableOpacity
           testID="tdee-recalc-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => {
             if (!user?.is_pro) { router.push('/paywall'); return; }
             router.push('/tdee-recalc');
@@ -340,7 +343,7 @@ export default function ProfileScreen() {
         {/* Macros Coach — PRO */}
         <TouchableOpacity
           testID="macros-coach-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => {
             if (!user?.is_pro) { router.push('/paywall'); return; }
             router.push('/macros-coach');
@@ -370,7 +373,7 @@ export default function ProfileScreen() {
         {/* Weekly Goals — FREE (limit 1) / PRO (unlimited) */}
         <TouchableOpacity
           testID="weekly-goals-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => router.push('/weekly-goals')}
           activeOpacity={0.85}
         >
@@ -392,7 +395,7 @@ export default function ProfileScreen() {
         {/* Training Time Analysis — FREE */}
         <TouchableOpacity
           testID="training-time-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => router.push('/training-time')}
           activeOpacity={0.85}
         >
@@ -412,7 +415,7 @@ export default function ProfileScreen() {
         {/* Theme color picker — PRO themes */}
         <TouchableOpacity
           testID="theme-settings-link"
-          style={styles.calcRow}
+          style={[styles.calcRow, cardTheme]}
           onPress={() => router.push('/theme-settings')}
           activeOpacity={0.85}
         >

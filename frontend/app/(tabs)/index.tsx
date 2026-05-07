@@ -43,6 +43,7 @@ interface Supplement {
 
 export default function DashboardScreen() {
   const { theme } = useTheme();
+  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
   const { user } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -207,19 +208,19 @@ export default function DashboardScreen() {
         {/* Quick Actions (moved to top) */}
         <Text style={styles.sectionTitle}>Ações Rápidas</Text>
         <View style={styles.actionsGridTop}>
-          <TouchableOpacity testID="quick-action-measure" style={styles.actionCard} onPress={() => setShowMeasurement(true)}>
+          <TouchableOpacity testID="quick-action-measure" style={[styles.actionCard, cardTheme]} onPress={() => setShowMeasurement(true)}>
             <Ionicons name="body-outline" size={24} color="#FFF" />
             <Text style={styles.actionText}>Medidas</Text>
           </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-profile" style={styles.actionCard} onPress={() => router.push('/profile-settings')}>
+          <TouchableOpacity testID="quick-action-profile" style={[styles.actionCard, cardTheme]} onPress={() => router.push('/profile-settings')}>
             <Ionicons name="person-outline" size={24} color="#FFF" />
             <Text style={styles.actionText}>Perfil</Text>
           </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-calendar" style={styles.actionCard} onPress={() => router.push('/calendar')}>
+          <TouchableOpacity testID="quick-action-calendar" style={[styles.actionCard, cardTheme]} onPress={() => router.push('/calendar')}>
             <Ionicons name="calendar-outline" size={24} color="#FFF" />
             <Text style={styles.actionText}>Calendário</Text>
           </TouchableOpacity>
-          <TouchableOpacity testID="quick-action-notifications" style={styles.actionCard} onPress={() => router.push('/notifications')}>
+          <TouchableOpacity testID="quick-action-notifications" style={[styles.actionCard, cardTheme]} onPress={() => router.push('/notifications')}>
             <Ionicons name="notifications-outline" size={24} color="#FFF" />
             <Text style={styles.actionText}>Lembretes</Text>
           </TouchableOpacity>
@@ -279,8 +280,8 @@ export default function DashboardScreen() {
 
         {/* Stats */}
         <View style={styles.statsGrid}>
-          <View style={styles.statCard}><Ionicons name="barbell-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.workouts_this_week || 0}</Text><Text style={styles.statLabel}>Treinos</Text></View>
-          <View style={styles.statCard}><Ionicons name="trending-up-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.total_volume_week ? `${Math.round(data.total_volume_week)}` : '0'}kg</Text><Text style={styles.statLabel}>Volume</Text></View>
+          <View style={[styles.statCard, cardTheme]}><Ionicons name="barbell-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.workouts_this_week || 0}</Text><Text style={styles.statLabel}>Treinos</Text></View>
+          <View style={[styles.statCard, cardTheme]}><Ionicons name="trending-up-outline" size={22} color="#FFF" /><Text style={styles.statValue}>{data?.total_volume_week ? `${Math.round(data.total_volume_week)}` : '0'}kg</Text><Text style={styles.statLabel}>Volume</Text></View>
         </View>
 
         {/* Water Intake */}

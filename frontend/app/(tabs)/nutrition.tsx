@@ -43,6 +43,7 @@ interface DailyNutrition {
 export default function NutritionScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [loading, setLoading] = useState(true);
@@ -330,7 +331,7 @@ export default function NutritionScreen() {
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
 
         {/* Macro Summary */}
-        <View style={styles.macroCard}>
+        <View style={[styles.macroCard, cardTheme]}>
           <View style={styles.calorieHeader}>
             <Text style={styles.calorieValue}>{Math.round(daily?.totals.calories || 0)}</Text>
             <Text style={styles.calorieGoal}>/ {daily?.goals.calories || 2000} kcal</Text>
@@ -399,7 +400,7 @@ export default function NutritionScreen() {
           </View>
         ) : (
           daily.meals.map((meal) => (
-            <View key={meal.meal_id} style={styles.mealCard}>
+            <View key={meal.meal_id} style={[styles.mealCard, cardTheme]}>
               <View style={styles.mealHeader}>
                 <Text style={styles.mealType}>{meal.meal_type === 'breakfast' ? 'Café' : meal.meal_type === 'lunch' ? 'Almoço' : meal.meal_type === 'dinner' ? 'Jantar' : 'Lanche'}</Text>
                 <View style={styles.mealHeaderRight}>

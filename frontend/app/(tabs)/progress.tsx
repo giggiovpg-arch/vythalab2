@@ -194,6 +194,7 @@ export default function ProgressScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { theme } = useTheme();
+  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
   const isPro = !!user?.is_pro;
   const [nutritionData, setNutritionData] = useState<any[]>([]);
   const [volumeData, setVolumeData] = useState<any[]>([]);
@@ -276,61 +277,61 @@ export default function ProgressScreen() {
         <MuscleHeatmap days={period} />
 
         {/* Body Measurements */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={weightData} label="Peso" unit="kg" color={theme.accent} />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={fatData} label="Gordura Corporal" unit="%" color="#A1A1AA" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={muscleData} label="Massa Muscular" unit="kg" color="#FFFFFF" />
         </View>
 
         {/* Water Intake */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={waterChartData} label="Água" unit="copos/dia" color="#3B82F6" />
         </View>
 
         {/* Muscle Sizes */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={bicepsData} label="Bíceps" unit="cm" color="#FFFFFF" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={chestData} label="Peito" unit="cm" color="#A1A1AA" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={shouldersData} label="Ombros" unit="cm" color="#FFFFFF" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={thighsData} label="Coxas" unit="cm" color="#A1A1AA" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={calvesData} label="Panturrilha" unit="cm" color="#FFFFFF" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={waistData} label="Cintura" unit="cm" color="#A1A1AA" />
         </View>
 
         {/* Calories Chart */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={calData} label="Calorias" unit="kcal" color="#FFFFFF" />
         </View>
 
         {/* Protein Chart */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={protData} label="Proteína" unit="g" color="#A1A1AA" />
         </View>
 
         {/* Volume Chart */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={volChartData} label="Volume de Treino" unit="kg" color={theme.accent} />
         </View>
 
         {/* Running Distance */}
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={distData} label="Corrida · Distância" unit="km" color="#A1A1AA" />
         </View>
-        <View style={styles.chartCard}>
+        <View style={[styles.chartCard, cardTheme]}>
           <MiniChart data={paceData} label="Corrida · Pace" unit="min/km" color="#FFFFFF" />
         </View>
       </ScrollView>

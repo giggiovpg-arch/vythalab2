@@ -183,6 +183,7 @@ interface Workout {
 export default function WorkoutsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -412,7 +413,7 @@ export default function WorkoutsScreen() {
           </View>
         ) : (
           workouts.map((w) => (
-            <View key={w.workout_id} style={styles.workoutCard}>
+            <View key={w.workout_id} style={[styles.workoutCard, cardTheme]}>
               <View style={styles.workoutHeader}>
                 <Text style={styles.workoutName}>{w.name}</Text>
                 <View style={styles.workoutHeaderActions}>
