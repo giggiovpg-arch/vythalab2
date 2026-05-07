@@ -29,7 +29,7 @@ export default function RootLayout() {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
     const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode'].includes(segments[0] || '');
-    const isPublic = ['privacy', 'terms'].includes(segments[0] || '');
+    const isPublic = ['privacy', 'terms', 'account-deletion'].includes(segments[0] || '');
     if (user && !inTabs && !isModal && !isPublic) {
       router.replace('/(tabs)');
     } else if (!user && inTabs) {
@@ -105,6 +105,7 @@ export default function RootLayout() {
             <Stack.Screen name="scan-barcode" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="privacy" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="terms" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="account-deletion" options={{ presentation: 'fullScreenModal' }} />
           </Stack>
       </ToastProvider>
     </AuthContext.Provider>
