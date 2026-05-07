@@ -329,6 +329,23 @@ export default function DashboardScreen() {
 
         {/* Active Goals Card — always visible, last element */}
         <ActiveGoalsCard />
+
+        {/* Coach AI CTA */}
+        <TouchableOpacity
+          testID="coach-chat-cta"
+          style={[styles.coachCta, { borderColor: theme.borderColor, backgroundColor: theme.bgCard }]}
+          onPress={() => router.push('/coach-chat')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.coachIcon, { backgroundColor: theme.accent }]}>
+            <Ionicons name="sparkles" size={20} color="#000" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.coachTitle}>Coach AI</Text>
+            <Text style={styles.coachSub}>Pergunte qualquer coisa sobre seu treino</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#71717A" />
+        </TouchableOpacity>
       </ScrollView>
 
       {/* Measurement Modal */}
@@ -402,6 +419,11 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 100 },
+  // Coach AI CTA
+  coachCta: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginVertical: 8, borderWidth: 1, borderRadius: 14 },
+  coachIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  coachTitle: { color: '#FFF', fontSize: 14, fontWeight: '900', letterSpacing: -0.2 },
+  coachSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '600', marginTop: 2 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   avatar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#27272A' },

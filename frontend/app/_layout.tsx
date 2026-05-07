@@ -124,6 +124,7 @@ export default function RootLayout() {
             <Stack.Screen name="training-time" options={{ presentation: 'modal' }} />
             <Stack.Screen name="my-recipes" options={{ presentation: 'modal' }} />
             <Stack.Screen name="theme-settings" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="coach-chat" options={{ presentation: 'modal' }} />
           </Stack>
         </ToastProvider>
       </ThemeProvider>

@@ -2768,3 +2768,55 @@ agent_communication:
         - Dashboard widget shows simplified goal name correctly.
 
         Status: COMPLETE. No backend changes needed (already accepted {name}).
+
+    - agent: "main"
+      message: |
+        AI PERSONAL TRAINER CHAT (Coach FitKeep) — IMPLEMENTED (Phase 1 + 2).
+
+        BACKEND (/app/backend/server.py):
+        - New endpoints (placed BEFORE app.include_router):
+          • GET /api/ai/coach/quota — daily message count + remaining
+          • GET /api/ai/coach/history — last 50 messages, oldest first
+          • DELETE /api/ai/coach/history — clear chat
+          • POST /api/ai/coach/chat — send message, get AI reply
+        - GPT-5.2 via emergentintegrations (LlmChat) using EMERGENT_LLM_KEY.
+        - _build_coach_context() injects user data into system prompt:
+          profile (weight/height/age/BF/level/goal), workouts last 7d
+          (count + total volume + recent), nutrition today (consumed vs
+          goal kcal/macros), active goals, water cups, streak.
+        - Free quota: 3 user messages/day. Pro: unlimited.
+        - Conversational memory: last 6 messages included in prompt.
+        - On LLM failure, the just-inserted user message is rolled back
+          to avoid wasting quota.
+        - All messages stored in `coach_chats` collection.
+
+        FRONTEND:
+        - /app/frontend/app/coach-chat.tsx (NEW): full chat UI with
+          • Header showing "Coach FitKeep" + quota indicator (X/3 hoje
+            or "Pro · ilimitado").
+          • Welcome screen with 5 quick suggestion chips.
+          • User bubbles (accent bg) + AI bubbles (card bg).
+          • RichText component renders **bold** and bullet lists (•).
+          • Typewriter streaming effect after reply received.
+          • Per-AI-message actions: 🔊 Ouvir (expo-speech TTS in pt-BR)
+            and 📋 Copiar (expo-clipboard).
+          • 3-dot animated loading indicator while AI thinks.
+          • Quota-exceeded → Alert with paywall CTA.
+          • Trash icon in header to clear chat (with confirm).
+        - /app/frontend/app/(tabs)/index.tsx: added Coach AI CTA card at
+          bottom of dashboard scroll.
+        - /app/frontend/app/_layout.tsx: registered coach-chat route.
+        - New deps: expo-speech@55.0.13, expo-clipboard@55.0.13.
+
+        Verified end-to-end via screenshot tool:
+        ✅ Welcome screen displays 5 suggestion chips.
+        ✅ Tap suggestion → user bubble + AI 3-dot loading.
+        ✅ AI returns personalized reply citing real data
+           (e.g., "0/2822 kcal", "0/165g proteína", "0 copos / 3L meta").
+        ✅ Markdown bold + bullets render correctly in AI bubble.
+        ✅ Ouvir + Copiar action buttons present below AI messages.
+        ✅ Quota counter updates from "0/3" → "3/3".
+        ✅ Backend POST /api/ai/coach/chat → 200 OK in ~5s.
+
+        Status: PRODUCTION-READY. Test user (free) sees 3-message limit;
+        Pro users get unlimited.
