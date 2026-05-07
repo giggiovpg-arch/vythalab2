@@ -1,5 +1,6 @@
 import { View, Text, StyleSheet, Platform, StatusBar } from 'react-native';
 import { ReactNode } from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 interface Props {
   children: ReactNode;
@@ -15,11 +16,12 @@ export const SAFE_TOP = ANDROID_STATUS_BAR;
 export const SAFE_BOTTOM = ANDROID_NAV_BAR;
 
 export default function SafeScreen({ children, title, includeBottom = false, headerRight }: Props) {
+  const { theme } = useTheme();
   return (
-    <View style={[styles.container, includeBottom && { paddingBottom: SAFE_BOTTOM }]}>
-      <View style={[styles.statusBarSpace, { height: SAFE_TOP }]} />
+    <View style={[styles.container, { backgroundColor: theme.bgTint }, includeBottom && { paddingBottom: SAFE_BOTTOM }]}>
+      <View style={[styles.statusBarSpace, { height: SAFE_TOP, backgroundColor: theme.bgTint }]} />
       {title && (
-        <View style={styles.header}>
+        <View style={[styles.header, { backgroundColor: theme.bgTint, borderBottomColor: theme.borderColor }]}>
           <Text style={styles.headerTitle}>{title}</Text>
           {headerRight && <View>{headerRight}</View>}
         </View>
@@ -32,22 +34,15 @@ export default function SafeScreen({ children, title, includeBottom = false, hea
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  statusBarSpace: {
-    backgroundColor: '#000000',
-  },
+  container: { flex: 1 },
+  statusBarSpace: {},
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 12,
-    backgroundColor: '#000000',
     borderBottomWidth: 1,
-    borderBottomColor: '#27272A',
   },
   headerTitle: {
     fontSize: 20,
@@ -55,7 +50,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     letterSpacing: -0.5,
   },
-  content: {
-    flex: 1,
-  },
+  content: { flex: 1 },
 });

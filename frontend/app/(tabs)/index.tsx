@@ -204,8 +204,6 @@ export default function DashboardScreen() {
 
         <StreakCard />
 
-        <ActiveGoalsCard />
-
         {/* Quick Actions (moved to top) */}
         <Text style={styles.sectionTitle}>Ações Rápidas</Text>
         <View style={styles.actionsGridTop}>
@@ -327,6 +325,9 @@ export default function DashboardScreen() {
             </View>
           )}
         </View>
+
+        {/* Active Goals Card — always visible, last element */}
+        <ActiveGoalsCard />
       </ScrollView>
 
       {/* Measurement Modal */}

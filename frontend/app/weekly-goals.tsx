@@ -222,38 +222,25 @@ export default function WeeklyGoalsScreen() {
             )}
             {goals.map((g) => (
               <View key={g.goal_id} style={styles.goalCard}>
-                <View style={styles.goalHead}>
-                  <Text style={styles.goalIcon}>{g.icon}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.goalLabel}>{g.label}</Text>
-                    <Text style={styles.goalNumbers}>
-                      <Text style={styles.goalProgress}>{g.progress}</Text>
-                      <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
-                    </Text>
-                  </View>
-                  <TouchableOpacity testID={`delete-goal-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
-                    <Ionicons name="trash-outline" size={16} color="#71717A" />
-                  </TouchableOpacity>
+                <TouchableOpacity
+                  testID={`complete-goal-${g.goal_id}`}
+                  onPress={() => completeGoal(g)}
+                  style={styles.checkBox}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.checkInner} />
+                </TouchableOpacity>
+                <Text style={styles.goalIcon}>{g.icon}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.goalLabel}>{g.label}</Text>
+                  <Text style={styles.goalNumbers}>
+                    <Text style={styles.goalProgress}>{g.progress}</Text>
+                    <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
+                  </Text>
                 </View>
-                <View style={styles.barBg}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      { width: `${Math.min(g.percent, 100)}%`, backgroundColor: '#FFD400' },
-                    ]}
-                  />
-                </View>
-                <View style={styles.cardFooter}>
-                  <Text style={styles.percentText}>{g.percent}% · {g.progress}/{g.target}</Text>
-                  <TouchableOpacity
-                    testID={`complete-goal-${g.goal_id}`}
-                    onPress={() => completeGoal(g)}
-                    style={styles.doneBtn}
-                  >
-                    <Ionicons name="checkmark" size={14} color="#10B981" />
-                    <Text style={styles.doneBtnText}>Concluir</Text>
-                  </TouchableOpacity>
-                </View>
+                <TouchableOpacity testID={`delete-goal-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
+                  <Ionicons name="trash-outline" size={16} color="#71717A" />
+                </TouchableOpacity>
               </View>
             ))}
 
@@ -264,23 +251,20 @@ export default function WeeklyGoalsScreen() {
                 </Text>
                 {completedGoals.map((g) => (
                   <View key={g.goal_id} style={[styles.goalCard, styles.goalCardDone]}>
-                    <View style={styles.goalHead}>
-                      <Text style={styles.goalIcon}>{g.icon}</Text>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.goalLabel}>{g.label}</Text>
-                        <Text style={styles.goalNumbers}>
-                          <Text style={[styles.goalProgress, { color: '#10B981' }]}>{g.progress}</Text>
-                          <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
-                        </Text>
-                      </View>
-                      <TouchableOpacity testID={`delete-completed-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
-                        <Ionicons name="close" size={14} color="#52525B" />
-                      </TouchableOpacity>
+                    <View style={[styles.checkBox, styles.checkBoxDone]}>
+                      <Ionicons name="checkmark" size={14} color="#000" />
                     </View>
-                    <View style={styles.doneRow}>
-                      <Ionicons name="checkmark-circle" size={14} color="#10B981" />
-                      <Text style={styles.donePercent}>Concluída</Text>
+                    <Text style={styles.goalIcon}>{g.icon}</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.goalLabel}>{g.label}</Text>
+                      <Text style={styles.goalNumbers}>
+                        <Text style={[styles.goalProgress, { color: '#10B981' }]}>{g.progress}</Text>
+                        <Text style={styles.goalTarget}> / {g.target} {g.unit}</Text>
+                      </Text>
                     </View>
+                    <TouchableOpacity testID={`delete-completed-${g.goal_id}`} onPress={() => deleteGoal(g)} style={styles.delBtn}>
+                      <Ionicons name="trash-outline" size={14} color="#71717A" />
+                    </TouchableOpacity>
                   </View>
                 ))}
               </>
@@ -305,7 +289,7 @@ export default function WeeklyGoalsScreen() {
         <View style={styles.overlay}>
           <View style={[styles.modalCard, { paddingBottom: 18 + Math.max(insets.bottom, Platform.OS === 'android' ? 16 : 0) }]}>
             <View style={styles.modalHead}>
-              <Text style={styles.modalTitle}>Nova Meta Semanal</Text>
+              <Text style={styles.modalTitle}>Nova Meta</Text>
               <TouchableOpacity testID="close-create-modal" onPress={() => setShowCreate(false)}>
                 <Ionicons name="close" size={22} color="#FFF" />
               </TouchableOpacity>
@@ -339,7 +323,7 @@ export default function WeeklyGoalsScreen() {
 
               {selectedType && (
                 <>
-                  <Text style={styles.fieldLabel}>Alvo Semanal ({selectedType.unit})</Text>
+                  <Text style={styles.fieldLabel}>Alvo ({selectedType.unit})</Text>
                   <TextInput
                     testID="target-input"
                     style={styles.input}
@@ -389,8 +373,11 @@ const styles = StyleSheet.create({
   emptyDesc: { color: '#A1A1AA', fontSize: 13, textAlign: 'center', marginBottom: 16 },
   emptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFF', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
   emptyBtnText: { color: '#000', fontWeight: '800', fontSize: 13 },
-  goalCard: { backgroundColor: '#0a0a0a', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 10 },
+  goalCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0a0a0a', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 10 },
   goalCardDone: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: '#0c1f0a', opacity: 0.85 },
+  checkBox: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#52525B', alignItems: 'center', justifyContent: 'center' },
+  checkBoxDone: { backgroundColor: '#10B981', borderColor: '#10B981' },
+  checkInner: { width: 0, height: 0 },
   sectHeader: { color: '#A1A1AA', fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 8 },
   cardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   doneBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)', backgroundColor: 'rgba(16,185,129,0.1)' },
