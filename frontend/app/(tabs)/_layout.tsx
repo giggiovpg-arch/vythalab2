@@ -1,10 +1,12 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Platform, StatusBar, View } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 
 const BOTTOM_TAB_PADDING = Platform.OS === 'android' ? 48 : 0;
 
 export default function TabLayout() {
+  const { theme } = useTheme();
   return (
     <Tabs
       screenOptions={{
@@ -18,7 +20,7 @@ export default function TabLayout() {
           height: 60 + BOTTOM_TAB_PADDING,
           elevation: 0,
         },
-        tabBarActiveTintColor: '#FFFFFF',
+        tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: '#71717A',
         tabBarLabelStyle: {
           fontSize: 10,

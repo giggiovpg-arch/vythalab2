@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { handleProGate } from '../../lib/proGate';
 import { ListSkeleton, Skeleton } from '../../components/Skeleton';
 import FrequentMealsBar from '../../components/FrequentMealsBar';
+import { useTheme } from '../../context/ThemeContext';
 import { haptic } from '../../lib/haptic';
 
 
@@ -41,6 +42,7 @@ interface DailyNutrition {
 
 export default function NutritionScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [loading, setLoading] = useState(true);
@@ -317,10 +319,10 @@ export default function NutritionScreen() {
         <TouchableOpacity testID="scan-barcode-btn" style={styles.headerIconBtn} onPress={() => router.push('/scan-barcode')}>
           <Ionicons name="barcode-outline" size={20} color="#FFFFFF" />
         </TouchableOpacity>
-        <TouchableOpacity testID="ai-meal-calc-btn" style={styles.aiBtn} onPress={() => setShowAICalc(true)}>
+        <TouchableOpacity testID="ai-meal-calc-btn" style={[styles.aiBtn, { backgroundColor: theme.accent }]} onPress={() => setShowAICalc(true)}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
-        <TouchableOpacity testID="add-meal-btn" style={styles.addBtn} onPress={() => setShowAddMeal(true)}>
+        <TouchableOpacity testID="add-meal-btn" style={[styles.addBtn, { backgroundColor: theme.accent }]} onPress={() => setShowAddMeal(true)}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
       </View>

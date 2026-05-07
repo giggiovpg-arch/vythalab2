@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { handleProGate } from '../../lib/proGate';
 import { haptic } from '../../lib/haptic';
+import { useTheme } from '../../context/ThemeContext';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -181,6 +182,7 @@ interface Workout {
 
 export default function WorkoutsScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
@@ -384,10 +386,10 @@ export default function WorkoutsScreen() {
         <TouchableOpacity testID="templates-btn" style={styles.templatesBtn} onPress={() => { haptic.light(); router.push('/templates'); }}>
           <Ionicons name="library" size={16} color="#FFF" />
         </TouchableOpacity>
-        <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => { haptic.light(); setShowAI(true); }}>
+        <TouchableOpacity testID="ai-workout-btn" style={[styles.aiBtn, { backgroundColor: theme.accent }]} onPress={() => { haptic.light(); setShowAI(true); }}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
-        <TouchableOpacity testID="create-workout-btn" style={styles.addBtn} onPress={() => { haptic.light(); setShowCreate(true); }}>
+        <TouchableOpacity testID="create-workout-btn" style={[styles.addBtn, { backgroundColor: theme.accent }]} onPress={() => { haptic.light(); setShowCreate(true); }}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
       </View>
@@ -719,7 +721,7 @@ export default function WorkoutsScreen() {
               ))}
             </View>
 
-            <TouchableOpacity testID="generate-ai-workout-btn" style={[styles.generateBtn, aiLoading && { opacity: 0.5 }]} onPress={generateAIWorkout} disabled={aiLoading}>
+            <TouchableOpacity testID="generate-ai-workout-btn" style={[styles.generateBtn, { backgroundColor: theme.accent }, aiLoading && { opacity: 0.5 }]} onPress={generateAIWorkout} disabled={aiLoading}>
               <Ionicons name="sparkles" size={20} color="#000" />
               <Text style={styles.generateBtnText}>{aiLoading ? 'Gerando...' : 'Gerar Treino'}</Text>
             </TouchableOpacity>

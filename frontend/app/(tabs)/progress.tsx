@@ -5,65 +5,182 @@ import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
 
-import Svg, { Polyline, Rect, Text as SvgText, Line } from 'react-native-svg';
+import Svg, { Polyline, Polygon, Circle, Text as SvgText, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import MuscleHeatmap from '../../components/MuscleHeatmap';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
-const CHART_WIDTH = Dimensions.get('window').width - 72;
-const CHART_HEIGHT = 140;
+const SCREEN_W = Dimensions.get('window').width;
+const CHART_WIDTH = SCREEN_W - 80; // card padding 16 each side + 24 left for axis
+const CHART_HEIGHT = 160;
+const CHART_PAD_TOP = 24;
+const CHART_PAD_BOTTOM = 28;
+const CHART_PAD_LEFT = 28;
+const CHART_PLOT_W = CHART_WIDTH - CHART_PAD_LEFT;
 
 interface DataPoint {
   date: string;
   value: number;
 }
 
-function MiniChart({ data, color = '#FFFFFF', label }: { data: DataPoint[], color?: string, label: string }) {
-  const hasData = data && data.length > 0 && data.some(d => d.value > 0);
-  const maxVal = hasData ? Math.max(...data.map(d => d.value), 1) : 100;
-  const displayData = data && data.length > 0 ? data : [];
+// Format value with appropriate decimal precision (avoid trailing zeros)
+function fmt(n: number, dec = 1): string {
+  if (!Number.isFinite(n)) return '—';
+  if (Math.abs(n) >= 100) return n.toFixed(0);
+  if (Math.abs(n) >= 10) return (Math.round(n * 10) / 10).toString();
+  return (Math.round(n * 100) / 100).toString();
+}
 
-  const points = displayData.length > 1
-    ? displayData.map((d, i) => {
-        const x = (i / Math.max(displayData.length - 1, 1)) * CHART_WIDTH;
-        const y = CHART_HEIGHT - 24 - ((d.value / maxVal) * (CHART_HEIGHT - 44));
-        return `${x},${y}`;
-      }).join(' ')
+function MiniChart({ data, color = '#FFFFFF', label, unit = '' }: { data: DataPoint[], color?: string, label: string, unit?: string }) {
+  const validData = (data || []).filter((d) => Number.isFinite(d.value) && d.value > 0);
+  const hasData = validData.length > 0;
+  // Smart Y-domain: padding above max & below min (or 0)
+  const values = validData.map((d) => d.value);
+  const dataMax = hasData ? Math.max(...values) : 100;
+  const dataMin = hasData ? Math.min(...values) : 0;
+  const range = Math.max(dataMax - dataMin, dataMax * 0.05, 1);
+  const yMax = dataMax + range * 0.15;
+  const yMin = Math.max(0, dataMin - range * 0.15);
+  const yRange = yMax - yMin || 1;
+
+  const plotH = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
+
+  const xFor = (i: number, total: number) => {
+    if (total <= 1) return CHART_PAD_LEFT + CHART_PLOT_W / 2;
+    return CHART_PAD_LEFT + (i / (total - 1)) * CHART_PLOT_W;
+  };
+  const yFor = (v: number) => CHART_PAD_TOP + plotH - ((v - yMin) / yRange) * plotH;
+
+  const points = hasData
+    ? validData.map((d, i) => `${xFor(i, validData.length)},${yFor(d.value)}`).join(' ')
     : '';
+  const areaPoints = hasData
+    ? `${CHART_PAD_LEFT},${CHART_PAD_TOP + plotH} ${points} ${xFor(validData.length - 1, validData.length)},${CHART_PAD_TOP + plotH}`
+    : '';
+
+  // Compute trend (% change)
+  const first = validData[0]?.value || 0;
+  const last = validData[validData.length - 1]?.value || 0;
+  const trendPct = first > 0 ? ((last - first) / first) * 100 : 0;
+  const trendUp = trendPct > 0.5;
+  const trendDown = trendPct < -0.5;
+
+  const gradId = `g_${label.replace(/\W/g, '')}`;
 
   return (
     <View style={chartStyles.container}>
       <View style={chartStyles.header}>
-        <Text style={chartStyles.label}>{label}</Text>
-        <Text style={chartStyles.currentVal}>{hasData ? Math.round(displayData[displayData.length - 1]?.value || 0) : '—'}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={chartStyles.label}>{label}</Text>
+          {hasData && (
+            <View style={chartStyles.metaRow}>
+              <Text style={chartStyles.minMax}>min {fmt(dataMin)} · max {fmt(dataMax)}</Text>
+              {validData.length > 1 && (
+                <View style={[
+                  chartStyles.trendPill,
+                  trendUp && chartStyles.trendUp,
+                  trendDown && chartStyles.trendDown,
+                ]}>
+                  <Ionicons
+                    name={trendUp ? 'arrow-up' : trendDown ? 'arrow-down' : 'remove'}
+                    size={9}
+                    color={trendUp ? '#10B981' : trendDown ? '#EF4444' : '#A1A1AA'}
+                  />
+                  <Text style={[
+                    chartStyles.trendText,
+                    trendUp && { color: '#10B981' },
+                    trendDown && { color: '#EF4444' },
+                  ]}>{Math.abs(trendPct).toFixed(1)}%</Text>
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={[chartStyles.currentVal, { color }]}>{hasData ? fmt(last) : '—'}</Text>
+          {!!unit && hasData && <Text style={chartStyles.unit}>{unit}</Text>}
+        </View>
       </View>
+
       <Svg width={CHART_WIDTH} height={CHART_HEIGHT}>
+        <Defs>
+          <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={color} stopOpacity="0.45" />
+            <Stop offset="0.6" stopColor={color} stopOpacity="0.12" />
+            <Stop offset="1" stopColor={color} stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+
         {/* Y-axis labels */}
-        <SvgText x="0" y="14" fill="#71717A" fontSize="9">{Math.round(maxVal)}</SvgText>
-        <SvgText x="0" y={CHART_HEIGHT / 2} fill="#71717A" fontSize="9">{Math.round(maxVal / 2)}</SvgText>
-        <SvgText x="0" y={CHART_HEIGHT - 24} fill="#71717A" fontSize="9">0</SvgText>
+        <SvgText x="0" y={CHART_PAD_TOP + 4} fill="#52525B" fontSize="9" fontWeight="600">{fmt(yMax)}</SvgText>
+        <SvgText x="0" y={CHART_PAD_TOP + plotH / 2 + 3} fill="#52525B" fontSize="9" fontWeight="600">{fmt((yMax + yMin) / 2)}</SvgText>
+        <SvgText x="0" y={CHART_PAD_TOP + plotH + 3} fill="#52525B" fontSize="9" fontWeight="600">{fmt(yMin)}</SvgText>
+
         {/* Grid lines */}
-        <Line x1="24" y1={20} x2={CHART_WIDTH} y2={20} stroke="#27272A" strokeWidth="0.5" />
-        <Line x1="24" y1={CHART_HEIGHT / 2} x2={CHART_WIDTH} y2={CHART_HEIGHT / 2} stroke="#27272A" strokeWidth="0.5" />
-        <Line x1="24" y1={CHART_HEIGHT - 24} x2={CHART_WIDTH} y2={CHART_HEIGHT - 24} stroke="#27272A" strokeWidth="0.5" />
-        {/* Data line */}
-        {hasData && points && <Polyline points={points} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />}
-        {/* Data points with value labels */}
-        {hasData && displayData.map((d, i) => {
-          const x = (i / Math.max(displayData.length - 1, 1)) * CHART_WIDTH;
-          const y = CHART_HEIGHT - 24 - ((d.value / maxVal) * (CHART_HEIGHT - 44));
-          return d.value > 0 ? (
-            <SvgText key={`v${i}`} x={x} y={y - 8} fill={color} fontSize="9" textAnchor="middle" fontWeight="bold">{Math.round(d.value)}</SvgText>
-          ) : null;
+        <Line x1={CHART_PAD_LEFT} y1={CHART_PAD_TOP} x2={CHART_WIDTH} y2={CHART_PAD_TOP} stroke="#1F1F22" strokeWidth="1" strokeDasharray="2 4" />
+        <Line x1={CHART_PAD_LEFT} y1={CHART_PAD_TOP + plotH / 2} x2={CHART_WIDTH} y2={CHART_PAD_TOP + plotH / 2} stroke="#1F1F22" strokeWidth="1" strokeDasharray="2 4" />
+        <Line x1={CHART_PAD_LEFT} y1={CHART_PAD_TOP + plotH} x2={CHART_WIDTH} y2={CHART_PAD_TOP + plotH} stroke="#27272A" strokeWidth="1" />
+
+        {/* Area fill under line */}
+        {hasData && validData.length > 1 && (
+          <Polygon points={areaPoints} fill={`url(#${gradId})`} />
+        )}
+
+        {/* Line */}
+        {hasData && validData.length > 1 && (
+          <Polyline points={points} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        )}
+
+        {/* Data points */}
+        {hasData && validData.map((d, i) => {
+          const cx = xFor(i, validData.length);
+          const cy = yFor(d.value);
+          const isLast = i === validData.length - 1;
+          return (
+            <Circle
+              key={`p${i}`}
+              cx={cx}
+              cy={cy}
+              r={isLast ? 4 : 2.5}
+              fill={isLast ? color : '#000'}
+              stroke={color}
+              strokeWidth={isLast ? 2 : 1.5}
+            />
+          );
         })}
-        {!hasData && <SvgText x={CHART_WIDTH / 2} y={CHART_HEIGHT / 2} fill="#71717A" fontSize="12" textAnchor="middle">Sem dados registrados</SvgText>}
+
+        {/* Last value tooltip */}
+        {hasData && validData.length > 0 && (() => {
+          const i = validData.length - 1;
+          const cx = xFor(i, validData.length);
+          const cy = yFor(validData[i].value);
+          const valStr = fmt(validData[i].value);
+          const tipW = Math.max(34, valStr.length * 7);
+          const tipX = Math.min(Math.max(cx - tipW / 2, 4), CHART_WIDTH - tipW - 4);
+          const tipY = Math.max(cy - 22, CHART_PAD_TOP - 4);
+          return (
+            <SvgText
+              key="tip"
+              x={tipX + tipW / 2}
+              y={tipY + 12}
+              fill={color}
+              fontSize="11"
+              fontWeight="900"
+              textAnchor="middle"
+            >{valStr}</SvgText>
+          );
+        })()}
+
+        {!hasData && <SvgText x={CHART_WIDTH / 2} y={CHART_HEIGHT / 2} fill="#52525B" fontSize="11" textAnchor="middle">Sem dados registrados</SvgText>}
       </Svg>
+
       <View style={chartStyles.dateRow}>
-        {displayData.length > 0 ? (
+        {validData.length > 0 ? (
           <>
-            <Text style={chartStyles.dateText}>{displayData[0]?.date?.slice(5)}</Text>
-            {displayData.length > 2 && <Text style={chartStyles.dateText}>{displayData[Math.floor(displayData.length / 2)]?.date?.slice(5)}</Text>}
-            <Text style={chartStyles.dateText}>{displayData[displayData.length - 1]?.date?.slice(5)}</Text>
+            <Text style={chartStyles.dateText}>{validData[0]?.date?.slice(5)}</Text>
+            {validData.length > 2 && <Text style={chartStyles.dateText}>{validData[Math.floor(validData.length / 2)]?.date?.slice(5)}</Text>}
+            <Text style={chartStyles.dateText}>{validData[validData.length - 1]?.date?.slice(5)}</Text>
           </>
         ) : (
           <Text style={chartStyles.dateText}>Nenhum registro</Text>
@@ -76,6 +193,7 @@ function MiniChart({ data, color = '#FFFFFF', label }: { data: DataPoint[], colo
 export default function ProgressScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { theme } = useTheme();
   const isPro = !!user?.is_pro;
   const [nutritionData, setNutritionData] = useState<any[]>([]);
   const [volumeData, setVolumeData] = useState<any[]>([]);
@@ -118,7 +236,7 @@ export default function ProgressScreen() {
   const distData: DataPoint[] = runData.map(d => ({ date: d.date, value: d.distance_km }));
   const paceData: DataPoint[] = runData.map(d => {
     const parts = (d.avg_pace || '0:00').split(':');
-    return { date: d.date, value: parseInt(parts[0] || '0') + parseInt(parts[1] || '0') / 60 };
+    return { date: d.date, value: parseFloat(parts[0] || '0') + parseFloat(parts[1] || '0') / 60 };
   });
   const weightData: DataPoint[] = measurementData.filter(d => d.weight).map(d => ({ date: d.date, value: d.weight }));
   const fatData: DataPoint[] = measurementData.filter(d => d.body_fat).map(d => ({ date: d.date, value: d.body_fat }));
@@ -140,10 +258,10 @@ export default function ProgressScreen() {
             <TouchableOpacity
               key={d}
               testID={`period-${d}-btn`}
-              style={[styles.periodPill, period === d && styles.periodPillActive]}
+              style={[styles.periodPill, period === d && [styles.periodPillActive, { backgroundColor: theme.accent, borderColor: theme.accent }]]}
               onPress={() => locked ? router.push('/paywall') : setPeriod(d)}
             >
-              <Text style={[styles.periodText, period === d && styles.periodTextActive]}>
+              <Text style={[styles.periodText, period === d && [styles.periodTextActive, { color: '#000' }]]}>
                 {d === 365 ? '1A' : `${d}d`}
               </Text>
               {locked ? <Ionicons name="lock-closed" size={9} color="#71717A" style={{ marginLeft: 2 }} /> : null}
@@ -159,61 +277,61 @@ export default function ProgressScreen() {
 
         {/* Body Measurements */}
         <View style={styles.chartCard}>
-          <MiniChart data={weightData} label="Peso (kg)" color="#FFFFFF" />
+          <MiniChart data={weightData} label="Peso" unit="kg" color={theme.accent} />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={fatData} label="Gordura Corporal (%)" color="#A1A1AA" />
+          <MiniChart data={fatData} label="Gordura Corporal" unit="%" color="#A1A1AA" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={muscleData} label="Massa Muscular (kg)" color="#FFFFFF" />
+          <MiniChart data={muscleData} label="Massa Muscular" unit="kg" color="#FFFFFF" />
         </View>
 
         {/* Water Intake */}
         <View style={styles.chartCard}>
-          <MiniChart data={waterChartData} label="Água (copos/dia)" color="#3B82F6" />
+          <MiniChart data={waterChartData} label="Água" unit="copos/dia" color="#3B82F6" />
         </View>
 
         {/* Muscle Sizes */}
         <View style={styles.chartCard}>
-          <MiniChart data={bicepsData} label="Bíceps (cm)" color="#FFFFFF" />
+          <MiniChart data={bicepsData} label="Bíceps" unit="cm" color="#FFFFFF" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={chestData} label="Peito (cm)" color="#A1A1AA" />
+          <MiniChart data={chestData} label="Peito" unit="cm" color="#A1A1AA" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={shouldersData} label="Ombros (cm)" color="#FFFFFF" />
+          <MiniChart data={shouldersData} label="Ombros" unit="cm" color="#FFFFFF" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={thighsData} label="Coxas (cm)" color="#A1A1AA" />
+          <MiniChart data={thighsData} label="Coxas" unit="cm" color="#A1A1AA" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={calvesData} label="Panturrilha (cm)" color="#FFFFFF" />
+          <MiniChart data={calvesData} label="Panturrilha" unit="cm" color="#FFFFFF" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={waistData} label="Cintura (cm)" color="#A1A1AA" />
+          <MiniChart data={waistData} label="Cintura" unit="cm" color="#A1A1AA" />
         </View>
 
         {/* Calories Chart */}
         <View style={styles.chartCard}>
-          <MiniChart data={calData} label="Calorias (kcal)" color="#FFFFFF" />
+          <MiniChart data={calData} label="Calorias" unit="kcal" color="#FFFFFF" />
         </View>
 
         {/* Protein Chart */}
         <View style={styles.chartCard}>
-          <MiniChart data={protData} label="Proteína (g)" color="#A1A1AA" />
+          <MiniChart data={protData} label="Proteína" unit="g" color="#A1A1AA" />
         </View>
 
         {/* Volume Chart */}
         <View style={styles.chartCard}>
-          <MiniChart data={volChartData} label="Volume de Treino (kg)" color="#FFFFFF" />
+          <MiniChart data={volChartData} label="Volume de Treino" unit="kg" color={theme.accent} />
         </View>
 
         {/* Running Distance */}
         <View style={styles.chartCard}>
-          <MiniChart data={distData} label="Corrida - Distância (km)" color="#A1A1AA" />
+          <MiniChart data={distData} label="Corrida · Distância" unit="km" color="#A1A1AA" />
         </View>
         <View style={styles.chartCard}>
-          <MiniChart data={paceData} label="Corrida - Pace (min/km)" color="#FFFFFF" />
+          <MiniChart data={paceData} label="Corrida · Pace" unit="min/km" color="#FFFFFF" />
         </View>
       </ScrollView>
     </SafeScreen>
@@ -230,16 +348,23 @@ const styles = StyleSheet.create({
   periodPillActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   periodText: { fontSize: 13, color: '#A1A1AA', fontWeight: '600' },
   periodTextActive: { color: '#000000', fontWeight: '700' },
-  chartCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, marginBottom: 16, borderWidth: 1, borderColor: '#27272A' },
+  chartCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#1F1F22' },
 });
 
 const chartStyles = StyleSheet.create({
-  container: { gap: 8 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  label: { fontSize: 13, color: '#71717A', fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  currentVal: { fontSize: 20, fontWeight: '800', color: '#FFFFFF' },
-  dateRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
-  dateText: { fontSize: 10, color: '#71717A' },
+  container: { gap: 6 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 4 },
+  label: { fontSize: 11, color: '#A1A1AA', fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  minMax: { fontSize: 10, color: '#52525B', fontWeight: '600' },
+  trendPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 8, backgroundColor: '#1F1F22' },
+  trendUp: { backgroundColor: 'rgba(16,185,129,0.12)' },
+  trendDown: { backgroundColor: 'rgba(239,68,68,0.12)' },
+  trendText: { fontSize: 9, color: '#A1A1AA', fontWeight: '800' },
+  currentVal: { fontSize: 26, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5, lineHeight: 30 },
+  unit: { fontSize: 10, color: '#71717A', fontWeight: '700', marginTop: -2 },
+  dateRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 2, paddingHorizontal: 4 },
+  dateText: { fontSize: 10, color: '#52525B', fontWeight: '600' },
   empty: { height: 80, justifyContent: 'center', alignItems: 'center' },
   emptyText: { fontSize: 12, color: '#71717A' },
 });

@@ -334,11 +334,11 @@ export default function DashboardScreen() {
           </View>
           <ScrollView style={styles.modalBody}>
             <Text style={styles.inputLabel}>Peso (kg)</Text>
-            <TextInput style={styles.input} placeholder="Ex: 75.5" placeholderTextColor="#71717A" keyboardType="numeric" value={weight} onChangeText={setWeight} />
+            <TextInput style={styles.input} placeholder="Ex: 75.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={weight} onChangeText={setWeight} />
             <Text style={styles.inputLabel}>Gordura Corporal (%)</Text>
-            <TextInput style={styles.input} placeholder="Ex: 15" placeholderTextColor="#71717A" keyboardType="numeric" value={bodyFat} onChangeText={setBodyFat} />
+            <TextInput style={styles.input} placeholder="Ex: 15.3" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={bodyFat} onChangeText={setBodyFat} />
             <Text style={styles.inputLabel}>Massa Muscular (kg)</Text>
-            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={muscle} onChangeText={setMuscle} />
+            <TextInput style={styles.input} placeholder="Ex: 35.2" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={muscle} onChangeText={setMuscle} />
             <Text style={[styles.inputLabel, { marginTop: 20, fontSize: 14, color: '#FFF' }]}>Medidas Musculares (cm)</Text>
             {!user?.is_pro && (
               <TouchableOpacity onPress={() => { setShowMeasurement(false); router.push('/paywall'); }} style={styles.proLockBox} activeOpacity={0.85}>
@@ -350,17 +350,17 @@ export default function DashboardScreen() {
             )}
             <View style={!user?.is_pro && { opacity: 0.4 }} pointerEvents={!user?.is_pro ? 'none' : 'auto'}>
             <Text style={styles.inputLabel}>Bíceps</Text>
-            <TextInput style={styles.input} placeholder="Ex: 35" placeholderTextColor="#71717A" keyboardType="numeric" value={biceps} onChangeText={setBiceps} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 35.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={biceps} onChangeText={setBiceps} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Peito</Text>
-            <TextInput style={styles.input} placeholder="Ex: 100" placeholderTextColor="#71717A" keyboardType="numeric" value={chest} onChangeText={setChest} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 100.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={chest} onChangeText={setChest} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Ombros</Text>
-            <TextInput style={styles.input} placeholder="Ex: 115" placeholderTextColor="#71717A" keyboardType="numeric" value={shoulders} onChangeText={setShoulders} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 115.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={shoulders} onChangeText={setShoulders} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Cintura</Text>
-            <TextInput style={styles.input} placeholder="Ex: 80" placeholderTextColor="#71717A" keyboardType="numeric" value={waist} onChangeText={setWaist} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 80.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={waist} onChangeText={setWaist} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Coxas</Text>
-            <TextInput style={styles.input} placeholder="Ex: 60" placeholderTextColor="#71717A" keyboardType="numeric" value={thighs} onChangeText={setThighs} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 60.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={thighs} onChangeText={setThighs} editable={!!user?.is_pro} />
             <Text style={styles.inputLabel}>Panturrilha</Text>
-            <TextInput style={styles.input} placeholder="Ex: 38" placeholderTextColor="#71717A" keyboardType="numeric" value={calves} onChangeText={setCalves} editable={!!user?.is_pro} />
+            <TextInput style={styles.input} placeholder="Ex: 38.5" placeholderTextColor="#71717A" keyboardType="decimal-pad" value={calves} onChangeText={setCalves} editable={!!user?.is_pro} />
             </View>
             <View style={{ height: 40 }} />
           </ScrollView>
