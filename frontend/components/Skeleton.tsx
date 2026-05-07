@@ -67,7 +67,7 @@ export function DashboardSkeleton() {
  */
 export function ListSkeleton({ rows = 4, height = 70 }: { rows?: number; height?: number }) {
   return (
-    <View style={{ gap: 8 }}>
+    <View testID="skeleton-loader" style={{ gap: 8 }}>
       {Array.from({ length: rows }).map((_, i) => (
         <Skeleton key={i} width="100%" height={height} borderRadius={14} />
       ))}
