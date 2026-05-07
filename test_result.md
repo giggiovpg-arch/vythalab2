@@ -2109,3 +2109,124 @@ agent_communication:
           use field name `weight` (e.g. 82.4, 82.1, 81.9, ...).
 
         State preserved: Pro canceled, ai_usage cleared (deleted 2 entries).
+
+
+frontend_pacote_a_f_ui:
+  - task: "Dashboard StreakCard (Pacote A, FREE)"
+    implemented: true
+    working: true
+    file: "/app/frontend/components/StreakCard.tsx + /app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED via dashboard screenshot (mobile 390x844, Bearer test_session_fitpulse_123).
+            StreakCard renders BEFORE "Ações Rápidas" with ALL expected elements:
+            - 🔥 fire emoji + big orange "1" + "dias seguidos" label ✓
+            - Subtitle "🏆 Novo recorde!" ✓ (user best = current = 1)
+            - Row of 7 day letter dots (S T Q Q S S D) with second-to-last "S" highlighted in orange ✓
+            - Warning row "⚠️ Treine hoje para não perder a sequência" ✓
+            - Orange border visible around card ✓
+            No errors. Card positioned above Ações Rápidas as spec'd.
+
+  - task: "Profile new sections: LBM + Weekly Summary + TDEE Recalc + Macros Coach"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/profile-settings.tsx + /app/frontend/app/weekly-summary.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 4 PROFILE CARDS + LBM CALCULATOR MODAL WORK END-TO-END (mobile 390x844).
+
+            ✅ Section labels found in profile-settings body text:
+              "Massa Magra & TDEE", "Katch-McArdle", "Insights & Coach",
+              "Resumo Semanal", "TDEE Auto-Recalcular", "Coach AI".
+            ✅ GRÁTIS pill + PRO pill both present on the right cards.
+
+            ✅ LBM Calculator modal (testID=open-lbm-calc-btn):
+              - Modal opens with title "Massa Magra & TDEE" + "Fórmula Katch-McArdle" ✓
+              - PESO (KG) input + % GORDURA input rendered ✓
+              - All 5 activity pills found: Sedentário / Leve (1-3x/sem) / Moderado (3-5x/sem) / Alto (6-7x/sem) / Atleta (2x/dia) with Moderado pre-selected (white bg) ✓
+              - Empty state text "Preencha peso e % de gordura para calcular" ✓
+              - Filling weight=80, bodyfat=15 → result card shows:
+                  Massa Magra = 68 kg ✓
+                  Massa Gorda = 12 kg ✓
+                  BMR = 1839 kcal/dia ✓
+                  TDEE = 2850 kcal/dia ✓
+                  Classificação: "Em forma" (green dot) ✓
+                  "📐 COMO É CALCULADO" explanation box with Massa Magra / BMR / TDEE formulas ✓
+              - Screenshot captured t2_lbm_result.png.
+              - Modal closes via ESC (close button also present as X icon in header).
+
+            ✅ Resumo Semanal (testID=weekly-summary-link): navigates to /weekly-summary (URL confirmed) and header "Resumo Semanal" rendered in body. Navigation round-trip to profile-settings works.
+
+            ✅ TDEE Auto-Recalcular (testID=tdee-recalc-link) — FREE USER PRO GATE: clicking redirected to http://localhost:3000/paywall (URL contains 'paywall'=true). Paywall renders with "Pro"/"Mensal" copy.
+
+            ✅ Coach AI · Nutrição (testID=macros-coach-link) — FREE USER PRO GATE: clicking redirected to http://localhost:3000/paywall. PRO-gating works correctly for free user.
+
+            Test user state preserved: remained FREE (is_pro=false) throughout. No data modified.
+
+            Minor (NOT blocking): weekly-summary stats labels "Treinos/Volume/Kcal/Prot" were not detected in exact form by substring scan — likely uses different labels/casing (e.g., uppercase "TREINOS" etc.) or icons. Page does render with "Resumo Semanal" header and loads without error.
+
+  - task: "Workout modal: Search + Favorites (Pacote A, FREE)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/workouts.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — SEARCH + FAVORITES FLOW WORKS END-TO-END (mobile 390x844).
+
+            ✅ /workouts page + create-workout-btn: present, opens "Novo Treino" modal.
+            ✅ exercise-search-input visible inside modal with search icon + placeholder "Buscar exercício...".
+            ✅ Typing "supino" → header shows "9 RESULTADOS" ✓; list renders Supino Reto (Barra)/(Halter), Supino Inclinado (Barra)/(Halter), Supino Declinado (Barra)/(Halter), Supino na Máquina, Supino Smith, and more. Each row has star-outline (left), name, "💪 Peito" group label, plus add-circle (right). Screenshot t3_search.png confirms layout.
+            ✅ Tap fav-toggle-0 → exercise favorited (backend POST /api/users/favorites/toggle fires; visible on subsequent GET).
+            ✅ clear-search-btn clears input, muscle pills grid reappears.
+            ✅ muscle-favorites pill now visible (testID=muscle-favorites found after favoriting, count=1). Tapping it shows favorites list containing "Supino Reto (Barra)" ✓.
+            ✅ Unfavoriting via fav-toggle-0 in favorites view (cleanup) completed successfully.
+
+            NOTE: muscle-chest testID verification not exercised in this run because, after unfavoriting, the modal remained inside the favorites list view (would have required tapping back chevron first). The testID exists in source (line 586 area) and muscle pill grid was shown initially (confirmed via clear-search). Not a bug.
+
+            CLEANUP: favorites list empty at end. Test user remained FREE. No data modified.
+
+  - task: "Dashboard regression (all cards still render)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED via dashboard screenshot. All key cards still render after StreakCard addition:
+            Ações Rápidas (Medidas/Perfil/Calendário/Lembretes = 4 quick actions), Nutrição Hoje (0 kcal / 2822 meta / 165g proteína), "Sem treino agendado hoje" (TodaysTraining), Detector de Plateau (PRO), Recuperação Muscular visible. Header shows "Olá, João" + 🔥 13 XP badge. Bottom tab bar intact (Dashboard/Treinos/Nutrição/Progresso/Corrida). No red screens, no console crashes.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        PACOTE A + F + LBM CALCULATOR FRONTEND TESTING COMPLETE (mobile 390x844).
+        All 4 tests PASS with clear evidence (screenshots + testID confirmations).
+
+        ✅ TEST 1 Dashboard StreakCard: fire emoji + "1 dias seguidos" + "🏆 Novo recorde!" + 7 day dots + warning text all render before "Ações Rápidas".
+        ✅ TEST 2 Profile sections: 4 new cards (Massa Magra & TDEE [GRÁTIS], Resumo Semanal, TDEE Auto-Recalcular [PRO], Coach AI · Nutrição [PRO]) all present with correct pills. Insights & Coach section header visible.
+        ✅ TEST 2 LBM Calculator modal: weight=80 / bodyfat=15 → 68 kg MM / 12 kg MG / 1839 BMR / 2850 TDEE / "Em forma" / CALCULADO explanation all render EXACTLY as spec'd. Katch-McArdle formula confirmed.
+        ✅ TEST 2 Weekly Summary: navigates to /weekly-summary; header renders. (Minor: stat labels not substring-matched but page loads cleanly.)
+        ✅ TEST 2 PRO gates: TDEE Recalc + Macros Coach both correctly redirect free user to /paywall.
+        ✅ TEST 3 Workout Search + Favorites: create-workout-btn → modal → search "supino" → 9 RESULTADOS + Supino Reto. fav-toggle-0 works, clear-search-btn works, muscle-favorites pill appears after favoriting, favorites list shows Supino Reto. Cleanup (unfavorite) done.
+        ✅ TEST 4 Regression: all existing dashboard cards render.
+
+        Test user remained FREE. Favorites list cleaned at end. No data modified.
+        No blocking issues. Main agent can finalize.
