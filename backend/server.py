@@ -174,6 +174,160 @@ async def delete_account(request: Request):
     logger.info(f"Account deleted for user {user_id}: {deletion_summary}")
     return {"message": "Account deleted successfully", "deleted": deletion_summary}
 
+@api_router.patch("/auth/onboarding")
+async def complete_onboarding(request: Request):
+    """Save onboarding data and mark user as onboarded."""
+    user = await get_current_user(request)
+    body = await request.json()
+    update_fields = {"has_onboarded": True, "onboarded_at": datetime.now(timezone.utc).isoformat()}
+    for k in ["primary_goal", "training_frequency", "experience_level", "weight_kg", "height_cm", "age", "sex", "body_fat"]:
+        if k in body and body[k] is not None:
+            update_fields[k] = body[k]
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": update_fields})
+    return {"ok": True, "saved": update_fields}
+
+# ===== AI RECIPE GENERATOR (PRO) =====
+
+@api_router.post("/ai/recipe")
+async def generate_recipe(data: AIRecipeRequest, request: Request):
+    """Generate a recipe with full nutrition breakdown via GPT-5.2. PRO ONLY."""
+    user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI module not available: {e}")
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="EMERGENT_LLM_KEY missing")
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"recipe-{user['user_id']}-{uuid.uuid4().hex[:6]}",
+        system_message="You are a Brazilian nutrition expert. Generate concise, practical recipes in Portuguese (pt-BR) with realistic macros."
+    ).with_model("openai", "gpt-5.2")
+    target = ""
+    if data.target_calories:
+        target += f"~{int(data.target_calories)} kcal totais. "
+    if data.target_protein:
+        target += f"~{int(data.target_protein)}g de proteína. "
+    pref = f"Restrições/preferências: {data.dietary_preferences}. " if data.dietary_preferences else ""
+    prompt = f"""Crie uma receita brasileira simples usando estes ingredientes: {', '.join(data.ingredients)}.
+{target}{pref}
+
+Responda APENAS com JSON válido neste formato exato (sem texto extra, sem markdown):
+{{"name": "Nome da Receita", "prep_time_min": 15, "servings": 2, "ingredients": [{{"item": "Frango grelhado", "amount": "300g"}}], "instructions": ["Passo 1...", "Passo 2..."], "totals_per_serving": {{"calories": 450, "protein": 38, "carbs": 30, "fat": 12}}}}"""
+    try:
+        resp = await chat.send_message(UserMessage(text=prompt))
+        text = resp.strip()
+        if text.startswith("```"):
+            text = text.split("```")[1]
+            if text.startswith("json"):
+                text = text[4:].strip()
+        import json as _json
+        data_out = _json.loads(text)
+        return data_out
+    except Exception as e:
+        logger.error(f"Recipe generation failed: {e}")
+        raise HTTPException(status_code=500, detail=f"Recipe generation failed: {e}")
+
+# ===== MEAL PLANNER (PRO) =====
+
+@api_router.get("/meal-plans")
+async def get_meal_plans(request: Request):
+    user = await get_current_user(request)
+    plans = await db.meal_plans.find({"user_id": user["user_id"]}, {"_id": 0}).sort("week_start", -1).limit(10).to_list(10)
+    return plans
+
+@api_router.post("/meal-plans")
+async def create_meal_plan(request: Request):
+    user = await get_current_user(request)
+    if not user.get("is_pro", False):
+        raise HTTPException(status_code=403, detail="PRO_ONLY")
+    body = await request.json()
+    plan = {
+        "plan_id": f"mp_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "week_start": body.get("week_start"),
+        "name": body.get("name", "Plano Semanal"),
+        "days": body.get("days", []),  # [{date, meals: [{type, items: [{name, calories, ...}]}]}]
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.meal_plans.insert_one(plan)
+    plan.pop("_id", None)
+    return plan
+
+@api_router.delete("/meal-plans/{plan_id}")
+async def delete_meal_plan(plan_id: str, request: Request):
+    user = await get_current_user(request)
+    res = await db.meal_plans.delete_one({"plan_id": plan_id, "user_id": user["user_id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    return {"ok": True}
+
+@api_router.get("/meal-plans/{plan_id}/shopping-list")
+async def get_shopping_list(plan_id: str, request: Request):
+    """Aggregate all unique meal items across the week into a shopping list."""
+    user = await get_current_user(request)
+    plan = await db.meal_plans.find_one({"plan_id": plan_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not plan:
+        raise HTTPException(status_code=404, detail="Plan not found")
+    counter = {}
+    for day in plan.get("days", []):
+        for meal in day.get("meals", []):
+            for item in meal.get("items", []):
+                name = item.get("name", "").strip()
+                if not name:
+                    continue
+                counter[name] = counter.get(name, 0) + 1
+    items = [{"name": k, "count": v} for k, v in sorted(counter.items(), key=lambda x: -x[1])]
+    return {"plan_id": plan_id, "items": items, "total": len(items)}
+
+# ===== FREQUENT / RECENT MEALS =====
+
+@api_router.get("/meals/frequent")
+async def get_frequent_meals(request: Request, limit: int = 10):
+    """Top N most frequently logged meal items in the last 30 days."""
+    user = await get_current_user(request)
+    since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    pipeline = [
+        {"$match": {"user_id": user["user_id"], "created_at": {"$gte": since}}},
+        {"$unwind": "$items"},
+        {"$group": {
+            "_id": "$items.name",
+            "count": {"$sum": 1},
+            "last_calories": {"$last": "$items.calories"},
+            "last_protein": {"$last": "$items.protein"},
+            "last_carbs": {"$last": "$items.carbs"},
+            "last_fat": {"$last": "$items.fat"},
+        }},
+        {"$sort": {"count": -1}},
+        {"$limit": limit},
+    ]
+    results = await db.meals.aggregate(pipeline).to_list(limit)
+    return [
+        {
+            "name": r["_id"],
+            "count": r["count"],
+            "calories": r.get("last_calories", 0),
+            "protein": r.get("last_protein", 0),
+            "carbs": r.get("last_carbs", 0),
+            "fat": r.get("last_fat", 0),
+        }
+        for r in results if r["_id"]
+    ]
+
+@api_router.get("/meals/yesterday")
+async def get_yesterday_meals(request: Request):
+    """Yesterday's meals — for the 'Repeat yesterday' feature."""
+    user = await get_current_user(request)
+    yesterday = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+    meals = await db.meals.find(
+        {"user_id": user["user_id"], "date": yesterday},
+        {"_id": 0}
+    ).to_list(20)
+    return meals
+
 # ===== WORKOUT ROUTES =====
 
 @api_router.get("/workouts")

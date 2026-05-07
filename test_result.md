@@ -424,10 +424,97 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Privacy/Terms links + Delete Account modal + AI Foco selector + Expanded exercise DB + Sua Semana removal + Skeletons"
+    - "7 new features: Templates, Onboarding, Recipe Gen, Meal Planner, Frequent Meals, Share PR"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+backend_v8_changes:
+  - task: "PATCH /api/auth/onboarding"
+    implemented: true
+    working: true
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. PATCH /api/auth/onboarding with body {primary_goal:hypertrophy,
+            training_frequency:4, experience_level:intermediate, weight_kg:75,
+            height_cm:175, age:28, sex:male} returned HTTP 200 with
+            {ok:true, saved:{has_onboarded:true, onboarded_at:..., primary_goal:
+            hypertrophy, training_frequency:4, experience_level:intermediate,
+            weight_kg:75, height_cm:175, age:28, sex:male}}. Direct Mongo
+            verification: db.users.find_one({user_id:"test-user-fitpulse"})
+            now contains has_onboarded=true, primary_goal=hypertrophy,
+            training_frequency=4, experience_level=intermediate, weight_kg=75,
+            height_cm=175, age=28, sex=male. All 11/11 assertions pass.
+  - task: "POST /api/ai/recipe (PRO-gated, GPT-5.2)"
+    implemented: true
+    working: true
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — FULL PASS (13/13 assertions).
+            - FREE user call with body {ingredients:[frango,arroz,brócolis],
+              target_calories:600, target_protein:40, dietary_preferences:null}
+              → HTTP 403 detail="PRO_ONLY" ✓
+            - After flipping is_pro=true (then restored), same body → HTTP 200
+              with real GPT-5.2 JSON. Shape validated:
+                name="Bowl de Frango, Arroz e Brócolis"
+                prep_time_min=15 (int)
+                servings=1 (int)
+                ingredients=[{item:"Peito de frango em cubos", amount:"150g"},
+                             {item:"Arroz branco cozido", amount:"120g"},
+                             {item:"Brócolis (floretes)", amount:"150g"}, ...]
+                instructions=[list[str] with cooking steps in pt-BR]
+                totals_per_serving={calories:602, protein:52, carbs:45, fat:19}
+              All keys item/amount in ingredients, all macros numeric. Response
+              completed in ~5-6s well under 30s timeout. ONE call only as
+              requested to conserve LLM tokens.
+  - task: "GET/POST/DELETE /api/meal-plans + shopping-list"
+    implemented: true
+    working: true
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — FULL PASS (10/10 assertions).
+            - GET /api/meal-plans (auth only) → 200, returns list (empty initially). ✓
+            - POST /api/meal-plans as FREE → 403 detail="PRO_ONLY" ✓
+            - POST /api/meal-plans as PRO with body {name:"Plano Test",
+              week_start:"2025-06-09", days:[{date:2025-06-09, meals:[{type:lunch,
+              items:[{name:Frango},{name:Arroz}]}]},{date:2025-06-10, meals:[
+              {type:dinner, items:[{name:Frango}]}]}]} → 200 with
+              plan_id="mp_5d323eb1ce" (mp_* prefix). ✓
+            - GET /api/meal-plans/{plan_id}/shopping-list → 200 with
+              {plan_id, items:[{name:"Frango", count:2}, {name:"Arroz", count:1}],
+              total:2}. Aggregation correct: Frango count=2 (appears lunch+dinner
+              across 2 days), Arroz count=1. Sorted desc by count. ✓
+            - DELETE /api/meal-plans/{plan_id} → 200 {ok:true}. ✓
+            Cleanup: plan successfully removed.
+  - task: "GET /api/meals/frequent + /api/meals/yesterday"
+    implemented: true
+    working: true
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — FULL PASS (14/14 assertions). Seeded 3 meals directly via
+            motor (2 today + 1 yesterday) with "Frango grelhado" repeated 3 times
+            across all 3 meals plus singletons "Arroz" and "Batata".
+            - GET /api/meals/frequent?limit=5 → 200. Returns array of
+              {name, count, calories, protein, carbs, fat} sorted desc by count.
+              Top: {name:"Frango grelhado", count:3, calories:330, protein:62,
+              carbs:0, fat:7}. All 5 entries returned sorted [3,1,1,1,1]. ✓
+            - GET /api/meals/yesterday → 200. Returns only yesterday's meal
+              (date="2026-05-06" filter correct). Seeded ml_v8t_3 returned with
+              correct items (Frango grelhado + Batata). ✓
+            Cleanup: all 3 seeded meals purged via delete_many({_seed_tag:"v8test"}).
+            Aggregation works correctly with 30-day lookback window.
 
 frontend_v7_privacy_delete_focus:
   - task: "Privacy & Terms public routes + login footer links"

@@ -28,8 +28,13 @@ export default function RootLayout() {
   useEffect(() => {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
-    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode'].includes(segments[0] || '');
+    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode', 'templates', 'onboarding', 'recipe-generator', 'meal-planner', 'records', 'calendar'].includes(segments[0] || '');
     const isPublic = ['privacy', 'terms', 'account-deletion'].includes(segments[0] || '');
+    // Redirect logged-in users that haven't onboarded
+    if (user && !user.has_onboarded && segments[0] !== 'onboarding' && !isPublic) {
+      router.replace('/onboarding');
+      return;
+    }
     if (user && !inTabs && !isModal && !isPublic) {
       router.replace('/(tabs)');
     } else if (!user && inTabs) {
@@ -106,6 +111,10 @@ export default function RootLayout() {
             <Stack.Screen name="privacy" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="terms" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="account-deletion" options={{ presentation: 'fullScreenModal' }} />
+            <Stack.Screen name="templates" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+            <Stack.Screen name="recipe-generator" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="meal-planner" options={{ presentation: 'modal' }} />
           </Stack>
       </ToastProvider>
     </AuthContext.Provider>

@@ -341,6 +341,9 @@ export default function WorkoutsScreen() {
   return (
     <SafeScreen title="Treinos" headerRight={
       <View style={styles.headerActions}>
+        <TouchableOpacity testID="templates-btn" style={styles.templatesBtn} onPress={() => { haptic.light(); router.push('/templates'); }}>
+          <Ionicons name="library" size={16} color="#FFF" />
+        </TouchableOpacity>
         <TouchableOpacity testID="ai-workout-btn" style={styles.aiBtn} onPress={() => { haptic.light(); setShowAI(true); }}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
@@ -600,6 +603,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
   title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5 },
   headerActions: { flexDirection: 'row', gap: 8 },
+  templatesBtn: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', alignItems: 'center', justifyContent: 'center' },
   aiBtn: { backgroundColor: '#FFFFFF', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   addBtn: { backgroundColor: '#FFFFFF', borderRadius: 20, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', paddingVertical: 60, gap: 12 },

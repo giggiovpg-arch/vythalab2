@@ -224,7 +224,63 @@ export default function ProfileScreen() {
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
-        {/* Nutrition Goals */}
+        {/* Recipe Generator (Pro) */}
+        <TouchableOpacity
+          testID="recipe-generator-link"
+          style={styles.calcRow}
+          onPress={() => {
+            if (!user?.is_pro) { router.push('/paywall'); return; }
+            router.push('/recipe-generator');
+          }}
+        >
+          <View style={styles.calcIconBox}>
+            <Ionicons name="restaurant" size={20} color="#FFF" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Gerador de Receitas IA</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>
+              {user?.is_pro ? 'Crie receitas com seus ingredientes' : 'Disponível no FitKeep Pro'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
+
+        {/* Meal Planner (Pro) */}
+        <TouchableOpacity
+          testID="meal-planner-link"
+          style={styles.calcRow}
+          onPress={() => {
+            if (!user?.is_pro) { router.push('/paywall'); return; }
+            router.push('/meal-planner');
+          }}
+        >
+          <View style={styles.calcIconBox}>
+            <Ionicons name="calendar" size={20} color="#FFF" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={styles.calcTitleRow}>
+              <Text style={styles.calcTitle}>Planejador Semanal</Text>
+              {!user?.is_pro && (
+                <View style={styles.proPill}>
+                  <Ionicons name="lock-closed" size={9} color="#000" />
+                  <Text style={styles.proPillText}>PRO</Text>
+                </View>
+              )}
+            </View>
+            <Text style={styles.calcSub}>
+              {user?.is_pro ? 'Planeje refeições e gere lista de compras' : 'Disponível no FitKeep Pro'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#71717A" />
+        </TouchableOpacity>
         <View style={styles.section}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.sectionTitle}>Metas Nutricionais</Text>

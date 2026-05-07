@@ -1,4 +1,4 @@
-import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
+import { Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView, Share, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect } from 'react';
 import Confetti from './Confetti';
@@ -68,9 +68,31 @@ export default function PRCelebrationModal({ visible, prs, onClose }: Props) {
             })}
           </ScrollView>
 
-          <TouchableOpacity testID="pr-celebrate-close" onPress={onClose} style={styles.btn}>
-            <Text style={styles.btnText}>Continuar evoluindo</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8, width: '100%', marginTop: 18 }}>
+            <TouchableOpacity testID="pr-share-btn" onPress={async () => {
+              haptic.success();
+              const lines = prs.map(pr => `\u{1F3CB}\u{FE0F} ${pr.exercise_name}: ${pr.type === 'weight' ? `${pr.new_value}kg \u00D7 ${pr.reps} reps` : `1RM ${pr.new_value}kg`}`).join('\n');
+              const text = `\u{1F3C6} NOVO RECORDE PESSOAL!\n\n${lines}\n\n\u{1F4AA} Treinando com FitKeep`;
+              try {
+                if (Platform.OS === 'web') {
+                  if ((navigator as any).share) {
+                    await (navigator as any).share({ text, title: 'Meu PR no FitKeep' });
+                  } else {
+                    await navigator.clipboard.writeText(text);
+                    alert('Texto copiado! Cole no Instagram, WhatsApp ou onde quiser.');
+                  }
+                } else {
+                  await Share.share({ message: text, title: 'Meu PR no FitKeep' });
+                }
+              } catch {}
+            }} style={[styles.btn, { flex: 1, backgroundColor: '#27272A', flexDirection: 'row', justifyContent: 'center', gap: 6 }]}>
+              <Ionicons name="share-social" size={16} color="#FFF" />
+              <Text style={[styles.btnText, { color: '#FFF' }]}>Compartilhar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="pr-celebrate-close" onPress={onClose} style={[styles.btn, { flex: 1, marginTop: 0 }]}>
+              <Text style={styles.btnText}>Continuar</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>

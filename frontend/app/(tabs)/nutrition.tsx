@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { handleProGate } from '../../lib/proGate';
 import { ListSkeleton, Skeleton } from '../../components/Skeleton';
+import FrequentMealsBar from '../../components/FrequentMealsBar';
 import { haptic } from '../../lib/haptic';
 
 
@@ -354,6 +355,19 @@ export default function NutritionScreen() {
             </View>
           </View>
         </View>
+
+        {/* Quick Add: Frequent Meals */}
+        <FrequentMealsBar onAdd={async (item, mealType) => {
+          try {
+            const token = await AsyncStorage.getItem('session_token');
+            await fetch(`${BACKEND_URL}/api/meals`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ meal_type: mealType, items: [item] }),
+            });
+            fetchDaily();
+          } catch {}
+        }} />
 
         {/* Meals List */}
         <Text style={styles.sectionTitle}>Refeições de Hoje</Text>
