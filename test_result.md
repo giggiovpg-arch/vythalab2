@@ -1652,3 +1652,173 @@ agent_communication:
         Cleanup performed: POST /api/subscription/cancel called; schedule cleared via PUT /api/schedule with all-null payload.
 
         No red screens or console crash errors. Only the pre-existing benign 401-on-mount.
+
+#====================================================================================================
+# Test run 2026-05-07: 6 NEW features (Templates, Onboarding, Recipe Gen, Meal Planner, Frequent Meals, AI Foco)
+#====================================================================================================
+frontend_v8_new_features:
+  - task: "Onboarding 4-step flow (/onboarding)"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/onboarding.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED end-to-end (mobile 390x844). All 4 steps work:
+              Step 0: Welcome screen with 👋 + "Bem-vindo ao FitKeep!" + 4 feature bullets renders. next-onboarding-btn advances.
+              Step 1: 5 goal options visible. goal-strength clicked successfully.
+              Step 2: Frequency 5x and Avançado selectable (testIDs not exposed for these — used text fallback). next-onboarding-btn advances.
+              Step 3: sex-male, age-input, weight-input, height-input all work; finish-onboarding-btn redirects to "/" (Dashboard).
+            Flow finishes within ~4s and PATCH /api/auth/onboarding returns 200 with has_onboarded=true persisted in Mongo (verified via curl).
+
+  - task: "CRITICAL BLOCKER — /api/auth/me does NOT expose has_onboarded"
+    implemented: false
+    working: false
+    file: "/app/backend/server.py + /app/backend/models.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: false
+          agent: "testing"
+          comment: |
+            ROOT CAUSE FOUND for ALL feature redirect failures.
+
+            PATCH /api/auth/onboarding {primary_goal:strength,...} → 200 with
+            saved.has_onboarded=true; Mongo db.users record contains
+            has_onboarded=true.
+
+            GET /api/auth/me with Bearer test_session_fitpulse_123 returns:
+              {"user_id","email","name","picture","created_at","is_pro","pro_expiry_date"}
+            ❌ The has_onboarded field is MISSING from the UserOut response.
+
+            Frontend impact: _layout.tsx route guard reads user.has_onboarded.
+            Because it's always undefined, every protected route (/templates,
+            /recipe-generator, /meal-planner, /(tabs)/nutrition, /(tabs)/workouts)
+            redirects back to /onboarding, even though the user just completed it.
+
+            FIX REQUIRED: add has_onboarded (and onboarded_at) to UserOut Pydantic
+            model in /app/backend/models.py, and ensure the /auth/me handler in
+            server.py serializes those fields from the users document.
+
+            Until this is fixed, all 6 of the new freemium-flow features cannot
+            be reached/tested via the UI by a logged-in user (post-onboarding).
+
+  - task: "Workout Templates browser (/templates) — 35 templates"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/templates.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            BLOCKED by has_onboarded redirect bug. Direct navigation to /templates
+            ends on /onboarding screen (auth-gate redirect). Categories
+            (cat-all/cat-ppl/etc.), free imports (import-t_free_*), and pro lock
+            buttons could not be exercised.
+            File exists at /app/frontend/app/templates.tsx — code path is in place
+            and the templates-btn (testID) is rendered on the workouts tab header
+            (verified by file structure).
+            Once backend fix lands, this can be re-tested.
+
+  - task: "Recipe Generator (/recipe-generator) — Pro-gated"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/recipe-generator.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            BLOCKED by has_onboarded redirect bug. testIDs ingredient-input and
+            generate-recipe-btn could not be located (page never reached).
+            Backend POST /api/ai/recipe is already verified (free=403 PRO_ONLY,
+            pro=200 with full recipe JSON).
+
+  - task: "Meal Planner (/meal-planner) — Pro-gated"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/meal-planner.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            BLOCKED. add-0-lunch / meal-input / shopping-list-btn / save-plan-btn
+            unreachable due to onboarding redirect. Backend meal-plan endpoints
+            already verified (POST PRO-only, GET shopping-list, DELETE).
+
+  - task: "Frequent Meals quick bar in Nutrition tab"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/nutrition.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            BLOCKED by redirect. RÁPIDO label, freq-* chips, and
+            repeat-yesterday-btn could not be detected. Backend
+            /api/meals/frequent and /api/meals/yesterday are verified.
+
+  - task: "Workouts tab — templates-btn icon + AI Foco entry"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/workouts.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            BLOCKED by redirect. templates-btn (testID) and ai-workout-btn
+            could not be exercised on the live page. AI Foco backend already
+            verified.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ## Test run 2026-05-07 — 6 NEW features post-onboarding redirect
+
+        🚨 CRITICAL BACKEND BUG (root cause of all UI failures):
+           GET /api/auth/me does NOT include has_onboarded in the JSON response,
+           even though the field is correctly persisted in Mongo by
+           PATCH /api/auth/onboarding. The frontend _layout.tsx auth guard
+           therefore treats every authenticated user as "not yet onboarded" on
+           every page load and redirects them to /onboarding. This blocks
+           end-to-end UI verification of ALL 6 new features:
+             - Templates (/templates)
+             - Recipe Generator (/recipe-generator)
+             - Meal Planner (/meal-planner)
+             - Frequent Meals bar in /(tabs)/nutrition
+             - Workouts header templates-btn / AI Foco
+           …because each route bounces back to /onboarding.
+
+        ✅ FEATURE 5 — Onboarding 4-step flow: VERIFIED working (4 steps reach
+           finish-onboarding-btn → "/" redirect, PATCH endpoint persists 200
+           OK, has_onboarded=true in DB).
+
+        ⚠️ All other features need re-test after backend fix.
+
+        ### ACTION ITEMS FOR MAIN AGENT
+        1. Fix UserOut Pydantic model in /app/backend/models.py: add
+           `has_onboarded: bool = False` (and optionally `onboarded_at`).
+        2. Update /api/auth/me handler in /app/backend/server.py to read
+           has_onboarded from the users doc and include it in the response.
+        3. Re-run frontend tests for the 5 blocked features after the fix.
+
+        Do NOT touch the onboarding flow itself — it works correctly.
