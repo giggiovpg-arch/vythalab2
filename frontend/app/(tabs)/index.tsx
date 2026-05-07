@@ -226,6 +226,23 @@ export default function DashboardScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Coach AI CTA — right below Quick Actions */}
+        <TouchableOpacity
+          testID="coach-chat-cta"
+          style={[styles.coachCta, { borderColor: theme.borderColor, backgroundColor: theme.bgCard }]}
+          onPress={() => router.push('/coach-chat')}
+          activeOpacity={0.85}
+        >
+          <View style={[styles.coachIcon, { backgroundColor: theme.accent }]}>
+            <Ionicons name="sparkles" size={20} color="#000" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.coachTitle}>Coach AI</Text>
+            <Text style={styles.coachSub}>Pergunte qualquer coisa sobre seu treino</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color="#71717A" />
+        </TouchableOpacity>
+
         {/* Nutrition (2nd element on Dashboard) */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Nutrição Hoje</Text>
@@ -329,23 +346,6 @@ export default function DashboardScreen() {
 
         {/* Active Goals Card — always visible, last element */}
         <ActiveGoalsCard />
-
-        {/* Coach AI CTA */}
-        <TouchableOpacity
-          testID="coach-chat-cta"
-          style={[styles.coachCta, { borderColor: theme.borderColor, backgroundColor: theme.bgCard }]}
-          onPress={() => router.push('/coach-chat')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.coachIcon, { backgroundColor: theme.accent }]}>
-            <Ionicons name="sparkles" size={20} color="#000" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.coachTitle}>Coach AI</Text>
-            <Text style={styles.coachSub}>Pergunte qualquer coisa sobre seu treino</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color="#71717A" />
-        </TouchableOpacity>
       </ScrollView>
 
       {/* Measurement Modal */}
