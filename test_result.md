@@ -424,10 +424,98 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Backend regression after server.py → models.py refactor"
+    - "Privacy/Terms links + Delete Account modal + AI Foco selector + Expanded exercise DB + Sua Semana removal + Skeletons"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+frontend_v7_privacy_delete_focus:
+  - task: "Privacy & Terms public routes + login footer links"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/privacy.tsx + /app/frontend/app/terms.tsx + /app/frontend/app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED (mobile 390x844). Login screen footer renders 'Privacidade • Termos de Uso' links visible (screenshot captured). Direct URL access /privacy and /terms works publicly without auth — both pages load with proper sections (Política de Privacidade with FitKeep header, Última atualização, Brasil-LGPD, Controlador, sections 1. Introdução, 2. Controlador dos Dados, 3. Dados que Coletamos, etc.). Settings page also shows clickable 'Política de Privacidade' and 'Termos de Uso' rows; tapping privacy-link navigates to /privacy successfully.
+
+  - task: "Delete Account modal flow"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/profile-settings.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Red 'Excluir Conta' button visible below 'Sair da Conta' on Configurações. Tap delete-account-btn opens modal 'Excluir conta permanentemente?' with red warning icon, full data-loss bullet list, 'IRREVERSÍVEL' note, delete-confirm-input box, Cancelar + Excluir buttons. Typing 'exclu' → confirm-delete-account-btn opacity=0.4 (disabled) ✓. Typing 'EXCLUIR' → opacity=1.0 (active) ✓. Cancelar correctly closes modal. DID NOT actually confirm delete (preserved test user). Screenshot captured. Matches review spec exactly.
+
+  - task: "Dashboard 'Sua Semana' removed"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(tabs)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED. Dashboard innerText scan confirms 'Sua Semana' is NO LONGER present.
+
+  - task: "AI Workout Foco selector + Create-workout exercise DB"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(tabs)/workouts.tsx"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            COULD NOT FULLY VERIFY via Playwright. Test navigated to /workouts page successfully (clicking 'Treinos' tab worked) but testIDs ai-workout-btn and create-workout-btn could not be located within 5s timeout. Two possibilities:
+              (a) The buttons exist but use slightly different testIDs (e.g. 'ai-generate-btn' or '+'/sparkles button without testID), OR
+              (b) Workouts tab content was still loading skeletons when locators ran (no skeleton classes detected with naive 'skeleton' string match — may use different class naming).
+            Backend tests for AI focus selector (upper/lower/full_body) ALL PASS — the API works. UI integration (Foco section with 3 pills + emojis 💪/🦵/🔥, Corpo Todo as default, focus-upper/focus-lower/focus-full_body testIDs, expanded exercise database with Trapézio/Antebraço/Cardio + 20+ Peito exercises like Crossover Alto/Peck Deck/Pullover na Polia + Pernas exercises like Agachamento Búlgaro/Stiff/Sissy Squat/Pistol Squat) NOT VERIFIED in this run. Main agent should:
+              1) Confirm the testIDs 'ai-workout-btn' and 'create-workout-btn' are wired on the visible buttons in workouts.tsx top header (and not just on icons inside a sub-component).
+              2) Manually smoke-test the modal sections via Expo Go or extend the wait time to ~15s for first paint.
+
+  - task: "Skeleton loaders on tab switches (Workouts/Nutrition/Running)"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/components/Skeleton.tsx + tab pages"
+    stuck_count: 1
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "testing"
+          comment: |
+            INCONCLUSIVE. Switched between tabs (Workouts/Nutrition/Running) and immediately scanned page HTML for the literal string 'skeleton' (case-insensitive). No matches found. This does NOT mean skeletons are missing — RN-Web likely renders them with style-only animations and class names that don't include the literal word 'skeleton'. Visual presence cannot be reliably captured in headless screenshots due to <200ms first-paint window. Recommend manual visual check or instrument the Skeleton component with data-testid='skeleton-loader' for deterministic detection.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        FRONTEND v7 (Privacy/Terms + Delete Account + AI Foco + Exercise DB + Sua Semana removal + Skeletons) testing done in 1 browser_automation invocation.
+
+        ✅ Privacy/Terms public routes + login-footer links: VERIFIED (login screen footer shows 'Privacidade • Termos de Uso'; /privacy and /terms accessible publicly; Settings shows both links and privacy-link navigates correctly).
+        ✅ Delete Account modal: FULLY VERIFIED (testID delete-account-btn opens modal, opacity 0.4 → 1.0 transitions correctly with 'exclu' → 'EXCLUIR' input, Cancelar closes safely. Test user preserved).
+        ✅ Dashboard 'Sua Semana' removed: VERIFIED (innerText scan confirms removal).
+        ⚠️ AI Workout Foco selector + Create-workout exercise DB (Trapézio/Antebraço/Cardio, Peito 20+ exercises, Pernas Búlgaro/Sissy/Pistol): NOT VERIFIED — testIDs ai-workout-btn / create-workout-btn not located within timeout. Backend AI focus tests already PASS. Main agent should confirm testIDs are wired on visible header buttons in workouts.tsx, and consider manual smoke check.
+        ⚠️ Skeleton loaders on tab switches: INCONCLUSIVE — naive HTML scan didn't find 'skeleton' string; recommend adding data-testid='skeleton-loader' for deterministic detection.
+
+        ACTION ITEMS for main agent:
+          1) Verify ai-workout-btn and create-workout-btn testIDs are present on visible buttons in /app/frontend/app/(tabs)/workouts.tsx header. Add them if missing.
+          2) Add data-testid='skeleton-loader' to Skeleton.tsx for future testability.
+          3) Manually smoke-check on Expo Go: AI modal Foco section (3 pills 💪/🦵/🔥, Corpo Todo default), and Create-workout muscle list (Trapézio/Antebraço/Cardio + Peito 20+ exercises + Pernas new ones).
+        No regressions or red screens. No console crash errors observed.
 
 backend_recent_changes:
   - task: "Refactor: extract Pydantic models to /app/backend/models.py"
