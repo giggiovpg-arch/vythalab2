@@ -19,10 +19,13 @@ Notifications.setNotificationHandler({
 interface NotifPrefs {
   workout_reminder: boolean;
   workout_time: string;
+  workout_dismissed?: boolean;
   meal_reminder: boolean;
   meal_times: string[];
+  meal_dismissed?: boolean;
   streak_reminder: boolean;
   streak_time: string;
+  streak_dismissed?: boolean;
 }
 
 interface CustomReminder {
@@ -43,10 +46,13 @@ export default function NotificationsScreen() {
   const [prefs, setPrefs] = useState<NotifPrefs>({
     workout_reminder: true,
     workout_time: '07:00',
+    workout_dismissed: false,
     meal_reminder: true,
     meal_times: ['08:00', '12:00', '19:00'],
+    meal_dismissed: false,
     streak_reminder: true,
     streak_time: '20:00',
+    streak_dismissed: false,
   });
   const [reminders, setReminders] = useState<CustomReminder[]>([]);
   const [hasPermission, setHasPermission] = useState(false);
@@ -107,6 +113,43 @@ export default function NotificationsScreen() {
         body: JSON.stringify(newPrefs),
       });
       await scheduleAll(newPrefs, reminders);
+    } catch (e) { console.log(e); }
+  };
+
+  const dismissDefault = (which: 'workout' | 'meal' | 'streak') => {
+    const labels = { workout: 'Treino', meal: 'Refeição', streak: 'Streak' } as const;
+    Alert.alert(
+      'Excluir lembrete padrão?',
+      `O lembrete "${labels[which]}" será removido. Você pode restaurar depois.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: () => {
+            const updated: NotifPrefs = { ...prefs };
+            if (which === 'workout') { updated.workout_dismissed = true; updated.workout_reminder = false; }
+            if (which === 'meal') { updated.meal_dismissed = true; updated.meal_reminder = false; }
+            if (which === 'streak') { updated.streak_dismissed = true; updated.streak_reminder = false; }
+            updatePrefs(updated);
+          },
+        },
+      ],
+    );
+  };
+
+  const restoreDefaults = async () => {
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const res = await fetch(`${BACKEND_URL}/api/notifications/restore-defaults`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setPrefs(data);
+        await scheduleAll(data, reminders);
+      }
     } catch (e) { console.log(e); }
   };
 
@@ -308,74 +351,98 @@ export default function NotificationsScreen() {
         )}
 
         {/* System Reminders */}
-        <Text style={[styles.sectionTitleBig, { marginTop: 24 }]}>Lembretes do Sistema</Text>
+        {(!prefs.workout_dismissed || !prefs.meal_dismissed || !prefs.streak_dismissed) && (
+          <Text style={[styles.sectionTitleBig, { marginTop: 24 }]}>Lembretes do Sistema</Text>
+        )}
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIcon}>
-              <Ionicons name="barbell-outline" size={18} color="#FFFFFF" />
+        {!prefs.workout_dismissed && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Ionicons name="barbell-outline" size={18} color="#FFFFFF" />
+              </View>
+              <Text style={styles.sectionTitle}>Treino</Text>
+              <Switch
+                testID="workout-reminder-switch"
+                value={prefs.workout_reminder}
+                onValueChange={(v) => updatePrefs({ ...prefs, workout_reminder: v })}
+                trackColor={{ false: '#27272A', true: '#FFFFFF' }}
+                thumbColor={prefs.workout_reminder ? '#000000' : '#71717A'}
+              />
+              <TouchableOpacity testID="workout-dismiss-btn" onPress={() => dismissDefault('workout')} style={styles.dismissBtn}>
+                <Ionicons name="trash-outline" size={16} color="#71717A" />
+              </TouchableOpacity>
             </View>
-            <Text style={styles.sectionTitle}>Treino</Text>
-            <Switch
-              testID="workout-reminder-switch"
-              value={prefs.workout_reminder}
-              onValueChange={(v) => updatePrefs({ ...prefs, workout_reminder: v })}
-              trackColor={{ false: '#27272A', true: '#FFFFFF' }}
-              thumbColor={prefs.workout_reminder ? '#000000' : '#71717A'}
-            />
+            {prefs.workout_reminder && (
+              <View style={styles.timeRow}>
+                {['06:00', '07:00', '08:00', '09:00'].map((t) => (
+                  <TouchableOpacity key={t} style={[styles.timePill, prefs.workout_time === t && styles.timePillActive]} onPress={() => updatePrefs({ ...prefs, workout_time: t })}>
+                    <Text style={[styles.timeText, prefs.workout_time === t && styles.timeTextActive]}>{t}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
-          {prefs.workout_reminder && (
-            <View style={styles.timeRow}>
-              {['06:00', '07:00', '08:00', '09:00'].map((t) => (
-                <TouchableOpacity key={t} style={[styles.timePill, prefs.workout_time === t && styles.timePillActive]} onPress={() => updatePrefs({ ...prefs, workout_time: t })}>
-                  <Text style={[styles.timeText, prefs.workout_time === t && styles.timeTextActive]}>{t}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-        </View>
+        )}
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIcon}>
-              <Ionicons name="nutrition-outline" size={18} color="#FFFFFF" />
+        {!prefs.meal_dismissed && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Ionicons name="nutrition-outline" size={18} color="#FFFFFF" />
+              </View>
+              <Text style={styles.sectionTitle}>Refeição</Text>
+              <Switch
+                testID="meal-reminder-switch"
+                value={prefs.meal_reminder}
+                onValueChange={(v) => updatePrefs({ ...prefs, meal_reminder: v })}
+                trackColor={{ false: '#27272A', true: '#FFFFFF' }}
+                thumbColor={prefs.meal_reminder ? '#000000' : '#71717A'}
+              />
+              <TouchableOpacity testID="meal-dismiss-btn" onPress={() => dismissDefault('meal')} style={styles.dismissBtn}>
+                <Ionicons name="trash-outline" size={16} color="#71717A" />
+              </TouchableOpacity>
             </View>
-            <Text style={styles.sectionTitle}>Refeição</Text>
-            <Switch
-              testID="meal-reminder-switch"
-              value={prefs.meal_reminder}
-              onValueChange={(v) => updatePrefs({ ...prefs, meal_reminder: v })}
-              trackColor={{ false: '#27272A', true: '#FFFFFF' }}
-              thumbColor={prefs.meal_reminder ? '#000000' : '#71717A'}
-            />
+            {prefs.meal_reminder && <Text style={styles.mealTimesText}>Lembretes: {prefs.meal_times.join(', ')}</Text>}
           </View>
-          {prefs.meal_reminder && <Text style={styles.mealTimesText}>Lembretes: {prefs.meal_times.join(', ')}</Text>}
-        </View>
+        )}
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIcon}>
-              <Ionicons name="flame-outline" size={18} color="#FFFFFF" />
+        {!prefs.streak_dismissed && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Ionicons name="flame-outline" size={18} color="#FFFFFF" />
+              </View>
+              <Text style={styles.sectionTitle}>Streak</Text>
+              <Switch
+                testID="streak-reminder-switch"
+                value={prefs.streak_reminder}
+                onValueChange={(v) => updatePrefs({ ...prefs, streak_reminder: v })}
+                trackColor={{ false: '#27272A', true: '#FFFFFF' }}
+                thumbColor={prefs.streak_reminder ? '#000000' : '#71717A'}
+              />
+              <TouchableOpacity testID="streak-dismiss-btn" onPress={() => dismissDefault('streak')} style={styles.dismissBtn}>
+                <Ionicons name="trash-outline" size={16} color="#71717A" />
+              </TouchableOpacity>
             </View>
-            <Text style={styles.sectionTitle}>Streak</Text>
-            <Switch
-              testID="streak-reminder-switch"
-              value={prefs.streak_reminder}
-              onValueChange={(v) => updatePrefs({ ...prefs, streak_reminder: v })}
-              trackColor={{ false: '#27272A', true: '#FFFFFF' }}
-              thumbColor={prefs.streak_reminder ? '#000000' : '#71717A'}
-            />
+            {prefs.streak_reminder && (
+              <View style={styles.timeRow}>
+                {['19:00', '20:00', '21:00'].map((t) => (
+                  <TouchableOpacity key={t} style={[styles.timePill, prefs.streak_time === t && styles.timePillActive]} onPress={() => updatePrefs({ ...prefs, streak_time: t })}>
+                    <Text style={[styles.timeText, prefs.streak_time === t && styles.timeTextActive]}>{t}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
-          {prefs.streak_reminder && (
-            <View style={styles.timeRow}>
-              {['19:00', '20:00', '21:00'].map((t) => (
-                <TouchableOpacity key={t} style={[styles.timePill, prefs.streak_time === t && styles.timePillActive]} onPress={() => updatePrefs({ ...prefs, streak_time: t })}>
-                  <Text style={[styles.timeText, prefs.streak_time === t && styles.timeTextActive]}>{t}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-        </View>
+        )}
+
+        {(prefs.workout_dismissed || prefs.meal_dismissed || prefs.streak_dismissed) && (
+          <TouchableOpacity testID="restore-defaults-btn" onPress={restoreDefaults} style={styles.restoreBtn}>
+            <Ionicons name="refresh-outline" size={16} color="#A1A1AA" />
+            <Text style={styles.restoreBtnText}>Restaurar lembretes padrão</Text>
+          </TouchableOpacity>
+        )}
       </ScrollView>
 
       {/* Create Reminder Modal */}
@@ -495,6 +562,9 @@ const styles = StyleSheet.create({
   reminderName: { color: '#FFF', fontSize: 13, fontWeight: '700' },
   reminderDays: { color: '#71717A', fontSize: 11, marginTop: 2 },
   delBtn: { padding: 4 },
+  dismissBtn: { padding: 6, marginLeft: 4 },
+  restoreBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A' },
+  restoreBtnText: { color: '#A1A1AA', fontSize: 13, fontWeight: '600' },
   dimmed: { opacity: 0.4 },
   dimmedText: { color: '#71717A' },
 

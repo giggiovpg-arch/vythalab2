@@ -2863,3 +2863,77 @@ agent_communication:
 
         Status: PRODUCTION-READY. Test user (free) sees 3-message limit;
         Pro users get unlimited.
+
+dismissable_default_reminders:
+  - task: "Dismissable default reminders (workout/meal/streak_dismissed) + restore-defaults"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — ALL 31/31 ASSERTIONS PASS. Test suite:
+            /app/backend_test_dismissable_reminders.py (external URL
+            https://fitness-dashboard-78.preview.emergentagent.com/api,
+            Bearer test_session_fitpulse_123).
+
+            ✅ Step 1) GET /api/notifications/preferences (no doc) → 200 returns
+               full default shape including workout_dismissed=false,
+               meal_dismissed=false, streak_dismissed=false. All 3 fields present
+               with bool False.
+
+            ✅ Step 2) PUT /api/notifications/preferences with payload
+               {workout_reminder:false, workout_time:"07:00",
+                workout_dismissed:true, meal_reminder:true,
+                meal_times:["08:00","12:00","19:00"], meal_dismissed:false,
+                streak_reminder:true, streak_time:"20:00", streak_dismissed:false}
+               → 200 returning {..., workout_dismissed:true,
+                meal_dismissed:false, streak_dismissed:false,
+                workout_reminder:false} ✓
+
+            ✅ Step 3) GET again → workout_dismissed=true persisted (mealg/streak
+               still false).
+
+            ✅ Step 4) PUT all 3 *_dismissed=true → 200; subsequent GET shows all
+               three true.
+
+            ✅ Step 5) POST /api/notifications/restore-defaults (no body) → 200
+               with full prefs doc; workout_dismissed=false, meal_dismissed=false,
+               streak_dismissed=false. Other fields (reminder bools, times)
+               unchanged.
+
+            ✅ Step 6) GET /api/notifications/preferences → all 3 *_dismissed=false.
+
+            ✅ Step 7) Backward-compat: directly inserted legacy doc into
+               db.notification_prefs WITHOUT *_dismissed fields (only
+               workout_reminder, workout_time:"06:30", meal_reminder,
+               meal_times:["07:00","13:00","19:30"], streak_reminder,
+               streak_time:"21:00"). GET → 200 with workout_dismissed=false,
+               meal_dismissed=false, streak_dismissed=false (added via
+               setdefault). Legacy values preserved (workout_time="06:30"
+               unchanged) ✓.
+
+            Cleanup: db.notification_prefs cleared for test-user-fitpulse at end.
+            No regressions observed. Endpoints production-ready.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        DISMISSABLE DEFAULT REMINDERS BACKEND TEST COMPLETE — 31/31 PASS.
+        Test suite: /app/backend_test_dismissable_reminders.py.
+        ✅ NotificationPrefs model includes workout_dismissed, meal_dismissed,
+           streak_dismissed (default False).
+        ✅ GET /api/notifications/preferences returns the 3 new fields
+           (initial empty user, after PUT, after restore, and for legacy doc
+           via setdefault back-compat).
+        ✅ PUT persists the 3 dismissed flags.
+        ✅ POST /api/notifications/restore-defaults sets all 3 *_dismissed=false
+           and returns the full prefs doc.
+        ✅ Backward-compat works: legacy notification_prefs documents without
+           *_dismissed fields get them auto-added as False on read.
+        No critical issues. Feature is production-ready.
+

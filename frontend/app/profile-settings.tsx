@@ -131,8 +131,14 @@ export default function ProfileScreen() {
 
   return (
     <SafeScreen includeBottom>
+      <View style={styles.headerBar}>
+        <TouchableOpacity testID="profile-back-btn" onPress={() => router.back()} style={styles.headerBtn}>
+          <Ionicons name="chevron-back" size={24} color="#FFF" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Perfil</Text>
+        <View style={styles.headerBtn} />
+      </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
-        <Text style={styles.title}>Perfil</Text>
 
         {/* User Info */}
         <View style={styles.userCard}>
@@ -624,7 +630,10 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
   scroll: { flex: 1 },
-  scrollContent: { padding: 24, paddingBottom: 100 },
+  scrollContent: { padding: 24, paddingTop: 16, paddingBottom: 100 },
+  headerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#27272A', backgroundColor: '#000000' },
+  headerBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5, marginBottom: 24 },
   userCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, marginBottom: 24, borderWidth: 1, borderColor: '#27272A', alignItems: 'center' },
   avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },

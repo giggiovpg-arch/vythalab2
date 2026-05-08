@@ -2667,10 +2667,13 @@ async def get_run_progress(request: Request, days: int = 30):
 class NotificationPrefs(BaseModel):
     workout_reminder: bool = True
     workout_time: str = "07:00"
+    workout_dismissed: bool = False
     meal_reminder: bool = True
     meal_times: List[str] = ["08:00", "12:00", "19:00"]
+    meal_dismissed: bool = False
     streak_reminder: bool = True
     streak_time: str = "20:00"
+    streak_dismissed: bool = False
 
 @api_router.get("/notifications/preferences")
 async def get_notification_prefs(request: Request):
@@ -2681,11 +2684,18 @@ async def get_notification_prefs(request: Request):
             "user_id": user["user_id"],
             "workout_reminder": True,
             "workout_time": "07:00",
+            "workout_dismissed": False,
             "meal_reminder": True,
             "meal_times": ["08:00", "12:00", "19:00"],
+            "meal_dismissed": False,
             "streak_reminder": True,
-            "streak_time": "20:00"
+            "streak_time": "20:00",
+            "streak_dismissed": False,
         }
+    # Backward-compat: ensure dismissed flags exist
+    prefs.setdefault("workout_dismissed", False)
+    prefs.setdefault("meal_dismissed", False)
+    prefs.setdefault("streak_dismissed", False)
     return prefs
 
 @api_router.put("/notifications/preferences")
@@ -2699,6 +2709,23 @@ async def update_notification_prefs(prefs: NotificationPrefs, request: Request):
         upsert=True
     )
     return prefs_dict
+
+
+@api_router.post("/notifications/restore-defaults")
+async def restore_default_reminders(request: Request):
+    """Restore all dismissed default reminders so they appear again in settings."""
+    user = await get_current_user(request)
+    await db.notification_prefs.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {
+            "workout_dismissed": False,
+            "meal_dismissed": False,
+            "streak_dismissed": False,
+        }},
+        upsert=True,
+    )
+    prefs = await db.notification_prefs.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    return prefs or {"ok": True}
 
 # ===== CUSTOM REMINDERS (user-created with name, time, days) =====
 
