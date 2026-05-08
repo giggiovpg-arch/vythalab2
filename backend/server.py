@@ -283,6 +283,118 @@ async def get_shopping_list(plan_id: str, request: Request):
     items = [{"name": k, "count": v} for k, v in sorted(counter.items(), key=lambda x: -x[1])]
     return {"plan_id": plan_id, "items": items, "total": len(items)}
 
+
+# ===== FIXED WEEKLY MEAL PLANNER (single doc per user) =====
+
+DEFAULT_PLANNER_PLAN = {str(d): {"breakfast": [], "snack": [], "lunch": [], "dinner": [], "pre_workout": [], "post_workout": []} for d in range(7)}
+
+@api_router.get("/meal-planner")
+async def get_meal_planner(request: Request):
+    """Get the user's persistent fixed-weekly meal planner."""
+    user = await get_current_user(request)
+    doc = await db.meal_planner.find_one({"user_id": user["user_id"]}, {"_id": 0})
+    if not doc:
+        return {"user_id": user["user_id"], "plan": DEFAULT_PLANNER_PLAN, "updated_at": None}
+    # Backfill missing meal types for backward-compat
+    plan = doc.get("plan") or {}
+    for d in range(7):
+        day = plan.setdefault(str(d), {})
+        for mt in ["breakfast", "snack", "lunch", "dinner", "pre_workout", "post_workout"]:
+            day.setdefault(mt, [])
+    doc["plan"] = plan
+    return doc
+
+class PlannerSlotItem(BaseModel):
+    slot_id: str
+    name: str
+    recipe_id: Optional[str] = None
+    calories: float = 0
+    protein: float = 0
+    carbs: float = 0
+    fat: float = 0
+    serving: Optional[str] = "1 porção"
+
+class PlannerUpdateRequest(BaseModel):
+    plan: dict  # {"0": {"breakfast": [{slot_id,name,...}], ...}, ...}
+
+@api_router.put("/meal-planner")
+async def update_meal_planner(data: PlannerUpdateRequest, request: Request):
+    user = await get_current_user(request)
+    plan = data.plan or {}
+    # Sanitize: only allow expected day keys (0-6) and slot keys
+    valid_slots = {"breakfast", "snack", "lunch", "dinner", "pre_workout", "post_workout"}
+    sanitized: dict = {}
+    for d in range(7):
+        day_in = plan.get(str(d), {}) or {}
+        sanitized[str(d)] = {k: (day_in.get(k) or []) for k in valid_slots}
+    await db.meal_planner.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {
+            "user_id": user["user_id"],
+            "plan": sanitized,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }},
+        upsert=True,
+    )
+    return {"ok": True, "plan": sanitized}
+
+class PlannerLogRequest(BaseModel):
+    slot_id: str
+    name: str
+    meal_type: str  # breakfast/snack/lunch/dinner/pre_workout/post_workout
+    calories: float = 0
+    protein: float = 0
+    carbs: float = 0
+    fat: float = 0
+    serving: Optional[str] = "1 porção"
+    recipe_id: Optional[str] = None
+    date: Optional[str] = None
+
+@api_router.post("/meal-planner/log")
+async def log_planner_slot(data: PlannerLogRequest, request: Request):
+    """Log a planner slot to today's meals. Creates a meal entry that counts toward daily totals."""
+    user = await get_current_user(request)
+    date = data.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # Map non-standard meal types to standard ones for compat with existing 'meal_type' field
+    meal_type_map = {"pre_workout": "pre_workout", "post_workout": "post_workout"}
+    meal_type = meal_type_map.get(data.meal_type, data.meal_type)
+    meal = {
+        "meal_id": f"ml_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        "meal_type": meal_type,
+        "type": meal_type,
+        "date": date,
+        "items": [{
+            "name": data.name,
+            "calories": data.calories,
+            "protein": data.protein,
+            "carbs": data.carbs,
+            "fat": data.fat,
+            "serving": data.serving or "1 porção",
+            "from_recipe": data.recipe_id,
+            "from_planner_slot": data.slot_id,
+        }],
+        "total_calories": data.calories,
+        "total_protein": data.protein,
+        "total_carbs": data.carbs,
+        "total_fat": data.fat,
+        "from_planner_slot": data.slot_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.meals.insert_one(meal)
+    meal.pop("_id", None)
+    return meal
+
+@api_router.get("/meal-planner/logged-today")
+async def get_planner_logged_today(request: Request, date: Optional[str] = None):
+    """Returns map { slot_id: meal_id } of today's planner-derived meals (so checkboxes persist)."""
+    user = await get_current_user(request)
+    date = date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    cur = db.meals.find({"user_id": user["user_id"], "date": date, "from_planner_slot": {"$exists": True}}, {"_id": 0, "from_planner_slot": 1, "meal_id": 1})
+    items = await cur.to_list(200)
+    return {sl: m for sl, m in [(it.get("from_planner_slot"), it.get("meal_id")) for it in items] if sl and m}
+
+
 # ===== FREQUENT / RECENT MEALS =====
 
 @api_router.get("/meals/frequent")

@@ -1,5 +1,5 @@
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput, Modal } from 'react-native';
-import { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, TextInput, Modal, ActivityIndicator, Platform, KeyboardAvoidingView } from 'react-native';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,16 +8,29 @@ import { handleProGate } from '../lib/proGate';
 import { haptic } from '../lib/haptic';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+
 const DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+const DAYS_LONG = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const MEAL_TYPES = [
-  { id: 'breakfast', label: 'Café' },
-  { id: 'lunch', label: 'Almoço' },
-  { id: 'snack', label: 'Lanche' },
-  { id: 'dinner', label: 'Jantar' },
+  { id: 'breakfast', label: 'Café da Manhã', emoji: '🌅' },
+  { id: 'snack', label: 'Lanche', emoji: '🥪' },
+  { id: 'lunch', label: 'Almoço', emoji: '🍽️' },
+  { id: 'dinner', label: 'Jantar', emoji: '🌙' },
+  { id: 'pre_workout', label: 'Pré-treino', emoji: '⚡' },
+  { id: 'post_workout', label: 'Pós-treino', emoji: '💪' },
 ];
 
-interface MealItem { name: string; from_recipe?: string; calories?: number; protein?: number; carbs?: number; fat?: number; }
-interface DayMeals { [key: string]: MealItem[] }
+interface SlotItem {
+  slot_id: string;
+  name: string;
+  recipe_id?: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  serving?: string;
+}
+
 interface SavedRecipe {
   recipe_id: string;
   name: string;
@@ -28,354 +41,399 @@ interface SavedRecipe {
   serving: string;
 }
 
+type Plan = { [day: string]: { [mealType: string]: SlotItem[] } };
+
 export default function MealPlannerScreen() {
   const router = useRouter();
-  const [planData, setPlanData] = useState<{ [day: number]: DayMeals }>({});
-  const [editing, setEditing] = useState<{ day: number; mealType: string } | null>(null);
-  const [input, setInput] = useState('');
-  const [shoppingOpen, setShoppingOpen] = useState(false);
-  const [shoppingList, setShoppingList] = useState<string[]>([]);
-  const [savedPlans, setSavedPlans] = useState<any[]>([]);
-  const [planName, setPlanName] = useState('Plano Semanal');
-  const [myRecipes, setMyRecipes] = useState<SavedRecipe[]>([]);
-  const [recipeSearch, setRecipeSearch] = useState('');
+  const todayIdx = (() => { const d = new Date().getDay(); return d === 0 ? 6 : d - 1; })(); // 0=Mon..6=Sun
+  const [activeDay, setActiveDay] = useState<number>(todayIdx);
+  const [plan, setPlan] = useState<Plan>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pickerSlot, setPickerSlot] = useState<{ day: number; meal: string } | null>(null);
+  const [recipes, setRecipes] = useState<SavedRecipe[]>([]);
+  const [search, setSearch] = useState('');
+  const [loggedToday, setLoggedToday] = useState<{ [slot_id: string]: string }>({}); // slot_id -> meal_id
+  const [busySlot, setBusySlot] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetchPlans();
-    fetchMyRecipes();
-  }, []);
+  const todayDate = new Date().toISOString().slice(0, 10);
 
-  const fetchMyRecipes = async () => {
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
     try {
-      const token = await AsyncStorage.getItem('session_token');
-      const r = await fetch(`${BACKEND_URL}/api/recipes`, { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) {
-        const j = await r.json();
-        setMyRecipes(j.recipes || []);
+      const t = await AsyncStorage.getItem('session_token');
+      const headers = { Authorization: `Bearer ${t}` };
+      const [pRes, rRes, lRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/meal-planner`, { headers }),
+        fetch(`${BACKEND_URL}/api/recipes`, { headers }),
+        fetch(`${BACKEND_URL}/api/meal-planner/logged-today?date=${todayDate}`, { headers }),
+      ]);
+      if (pRes.ok) {
+        const j = await pRes.json();
+        setPlan(j.plan || {});
       }
-    } catch {}
-  };
+      if (rRes.ok) {
+        const j = await rRes.json();
+        setRecipes(j.recipes || []);
+      }
+      if (lRes.ok) {
+        const j = await lRes.json();
+        setLoggedToday(j || {});
+      }
+    } catch (e) {
+      console.log('planner fetch error', e);
+    }
+    setLoading(false);
+  }, [todayDate]);
 
-  const fetchPlans = async () => {
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const persistPlan = async (newPlan: Plan) => {
+    setPlan(newPlan);
+    setSaving(true);
     try {
-      const token = await AsyncStorage.getItem('session_token');
-      const r = await fetch(`${BACKEND_URL}/api/meal-plans`, { headers: { Authorization: `Bearer ${token}` } });
-      if (r.ok) setSavedPlans(await r.json());
+      const t = await AsyncStorage.getItem('session_token');
+      await fetch(`${BACKEND_URL}/api/meal-planner`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ plan: newPlan }),
+      });
     } catch {}
+    setSaving(false);
   };
 
-  const addItem = () => {
-    if (!input.trim() || !editing) return;
+  const openPicker = (day: number, meal: string) => {
     haptic.light();
-    const dayData = planData[editing.day] || {};
-    const items = dayData[editing.mealType] || [];
-    setPlanData({
-      ...planData,
-      [editing.day]: { ...dayData, [editing.mealType]: [...items, { name: input.trim() }] },
-    });
-    setInput('');
+    setSearch('');
+    setPickerSlot({ day, meal });
   };
 
-  const addRecipeToSlot = (recipe: SavedRecipe) => {
-    if (!editing) return;
-    haptic.success();
-    const dayData = planData[editing.day] || {};
-    const items = dayData[editing.mealType] || [];
-    const newItem: MealItem = {
+  const addRecipeToSlot = async (recipe: SavedRecipe) => {
+    if (!pickerSlot) return;
+    const { day, meal } = pickerSlot;
+    const slot_id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const newItem: SlotItem = {
+      slot_id,
       name: recipe.name,
-      from_recipe: recipe.recipe_id,
+      recipe_id: recipe.recipe_id,
       calories: recipe.calories,
       protein: recipe.protein,
       carbs: recipe.carbs,
       fat: recipe.fat,
+      serving: recipe.serving,
     };
-    setPlanData({
-      ...planData,
-      [editing.day]: { ...dayData, [editing.mealType]: [...items, newItem] },
-    });
-    setEditing(null);
-    setRecipeSearch('');
-  };
-
-  const removeItem = (day: number, mealType: string, idx: number) => {
-    const dayData = planData[day] || {};
-    const items = (dayData[mealType] || []).filter((_, i) => i !== idx);
-    setPlanData({ ...planData, [day]: { ...dayData, [mealType]: items } });
-  };
-
-  const generateShopping = () => {
-    const counter: { [k: string]: number } = {};
-    Object.values(planData).forEach(day => {
-      Object.values(day).forEach(items => items.forEach(it => {
-        counter[it.name] = (counter[it.name] || 0) + 1;
-      }));
-    });
-    const list = Object.entries(counter).sort((a, b) => b[1] - a[1]).map(([name, count]) => `${name}${count > 1 ? ` (×${count})` : ''}`);
-    setShoppingList(list);
-    setShoppingOpen(true);
+    const dayKey = String(day);
+    const current = plan[dayKey]?.[meal] || [];
+    const updated: Plan = {
+      ...plan,
+      [dayKey]: { ...(plan[dayKey] || {}), [meal]: [...current, newItem] },
+    };
     haptic.success();
+    setPickerSlot(null);
+    await persistPlan(updated);
   };
 
-  const savePlan = async () => {
-    haptic.light();
+  const deleteSlotItem = (day: number, meal: string, slot_id: string) => {
+    Alert.alert('Remover refeição?', 'Esta refeição será removida do planejamento.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover',
+        style: 'destructive',
+        onPress: async () => {
+          haptic.medium();
+          const dayKey = String(day);
+          const current = plan[dayKey]?.[meal] || [];
+          const filtered = current.filter((it) => it.slot_id !== slot_id);
+          const updated: Plan = {
+            ...plan,
+            [dayKey]: { ...(plan[dayKey] || {}), [meal]: filtered },
+          };
+          // If it was logged today, also try to remove the meal log
+          const mealId = loggedToday[slot_id];
+          if (mealId) {
+            try {
+              const t = await AsyncStorage.getItem('session_token');
+              await fetch(`${BACKEND_URL}/api/meals/${mealId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } });
+              const newLogged = { ...loggedToday };
+              delete newLogged[slot_id];
+              setLoggedToday(newLogged);
+            } catch {}
+          }
+          await persistPlan(updated);
+        },
+      },
+    ]);
+  };
+
+  const toggleSlotChecked = async (item: SlotItem, mealType: string) => {
+    const isLogged = !!loggedToday[item.slot_id];
+    setBusySlot(item.slot_id);
     try {
-      const today = new Date();
-      const monday = new Date(today);
-      monday.setDate(today.getDate() - today.getDay() + 1);
-      const days = DAYS.map((_, idx) => {
-        const d = new Date(monday);
-        d.setDate(monday.getDate() + idx);
-        const dayMeals = planData[idx] || {};
-        return {
-          date: d.toISOString().split('T')[0],
-          meals: Object.entries(dayMeals).map(([type, items]) => ({ type, items })),
-        };
-      });
-      const token = await AsyncStorage.getItem('session_token');
-      const r = await fetch(`${BACKEND_URL}/api/meal-plans`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ name: planName, week_start: monday.toISOString().split('T')[0], days }),
-      });
-      if (r.ok) {
-        haptic.success();
-        Alert.alert('Salvo!', 'Plano semanal salvo com sucesso.');
-        fetchPlans();
-      } else if (r.status === 403) {
-        const j = await r.json().catch(() => ({}));
-        if (j.detail === 'PRO_ONLY') {
-          Alert.alert('Recurso Pro', 'O Planejador Semanal é exclusivo do FitKeep Pro.', [
-            { text: 'Cancelar', style: 'cancel' },
-            { text: 'Ver Pro', onPress: () => router.push('/paywall') },
-          ]);
-        } else {
-          Alert.alert('Erro', 'Acesso negado.');
-        }
+      const t = await AsyncStorage.getItem('session_token');
+      if (isLogged) {
+        // uncheck → delete meal
+        const mealId = loggedToday[item.slot_id];
+        await fetch(`${BACKEND_URL}/api/meals/${mealId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${t}` } });
+        const next = { ...loggedToday };
+        delete next[item.slot_id];
+        setLoggedToday(next);
+        haptic.light();
       } else {
-        Alert.alert('Erro', 'Falha ao salvar plano.');
+        // check → log meal for today
+        const r = await fetch(`${BACKEND_URL}/api/meal-planner/log`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+          body: JSON.stringify({
+            slot_id: item.slot_id,
+            name: item.name,
+            meal_type: mealType,
+            calories: item.calories,
+            protein: item.protein,
+            carbs: item.carbs,
+            fat: item.fat,
+            serving: item.serving,
+            recipe_id: item.recipe_id,
+            date: todayDate,
+          }),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          setLoggedToday((prev) => ({ ...prev, [item.slot_id]: j.meal_id }));
+          haptic.success();
+        } else {
+          Alert.alert('Erro', 'Não foi possível registrar.');
+        }
       }
     } catch {
       Alert.alert('Erro', 'Falha de conexão.');
     }
+    setBusySlot(null);
   };
 
-  const totalItems = Object.values(planData).reduce((s, d) => s + Object.values(d).reduce((ss, items) => ss + items.length, 0), 0);
+  const dayTotals = (dayIdx: number) => {
+    const day = plan[String(dayIdx)] || {};
+    let cal = 0, pro = 0, car = 0, fat = 0;
+    Object.values(day).forEach((items) => {
+      (items || []).forEach((it) => { cal += it.calories || 0; pro += it.protein || 0; car += it.carbs || 0; fat += it.fat || 0; });
+    });
+    return { cal: Math.round(cal), pro: Math.round(pro), car: Math.round(car), fat: Math.round(fat) };
+  };
+
+  const filteredRecipes = search.trim() ? recipes.filter((r) => r.name.toLowerCase().includes(search.toLowerCase())) : recipes;
+  const totals = dayTotals(activeDay);
 
   return (
     <SafeScreen>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color="#FFF" />
+        <TouchableOpacity testID="planner-back" onPress={() => router.back()} style={styles.iconBtn}>
+          <Ionicons name="chevron-back" size={22} color="#FFF" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Planejador Semanal</Text>
-          <Text style={styles.subtitle}>{totalItems} refeições planejadas</Text>
+          <Text style={styles.title}>Meal Planner</Text>
+          <Text style={styles.subtitle}>Planejamento semanal fixo</Text>
         </View>
-        <View style={styles.proBadge}><Text style={styles.proText}>PRO</Text></View>
+        {saving && <ActivityIndicator size="small" color="#FFD400" />}
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
-        <TextInput style={styles.nameInput} placeholder="Nome do plano" placeholderTextColor="#52525B" value={planName} onChangeText={setPlanName} />
+      {/* Day tabs */}
+      <View style={styles.dayTabs}>
+        {DAYS.map((d, i) => (
+          <TouchableOpacity
+            key={i}
+            testID={`day-tab-${i}`}
+            onPress={() => { haptic.light(); setActiveDay(i); }}
+            style={[styles.dayTab, activeDay === i && styles.dayTabActive]}
+          >
+            <Text style={[styles.dayTabText, activeDay === i && styles.dayTabTextActive]}>{d}</Text>
+            {i === todayIdx && <View style={styles.todayDot} />}
+          </TouchableOpacity>
+        ))}
+      </View>
 
-        {DAYS.map((day, idx) => {
-          const dayData = planData[idx] || {};
-          return (
-            <View key={idx} style={styles.dayCard}>
-              <Text style={styles.dayName}>{day}</Text>
-              {MEAL_TYPES.map(mt => {
-                const items = dayData[mt.id] || [];
-                return (
-                  <View key={mt.id} style={styles.mealRow}>
-                    <View style={styles.mealHead}>
-                      <Text style={styles.mealLabel}>{mt.label}</Text>
-                      <TouchableOpacity testID={`add-${idx}-${mt.id}`} onPress={() => { setEditing({ day: idx, mealType: mt.id }); setInput(''); }}>
-                        <Ionicons name="add-circle" size={20} color="#FFF" />
+      {loading ? (
+        <View style={styles.center}><ActivityIndicator size="large" color="#FFF" /></View>
+      ) : (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+          <View style={styles.dayHeaderCard}>
+            <Text style={styles.dayHeaderTitle}>{DAYS_LONG[activeDay]}</Text>
+            <View style={styles.totalsRow}>
+              <Text style={styles.totalsItem}><Text style={styles.totalsNum}>{totals.cal}</Text> kcal</Text>
+              <Text style={styles.totalsItem}><Text style={styles.totalsNum}>{totals.pro}</Text>g P</Text>
+              <Text style={styles.totalsItem}><Text style={styles.totalsNum}>{totals.car}</Text>g C</Text>
+              <Text style={styles.totalsItem}><Text style={styles.totalsNum}>{totals.fat}</Text>g G</Text>
+            </View>
+            {activeDay === todayIdx && (
+              <Text style={styles.tipText}>💡 Marque o checkbox para registrar a refeição no consumo de hoje</Text>
+            )}
+          </View>
+
+          {MEAL_TYPES.map((mt) => {
+            const items: SlotItem[] = plan[String(activeDay)]?.[mt.id] || [];
+            return (
+              <View key={mt.id} style={styles.mealSection}>
+                <View style={styles.mealHeader}>
+                  <Text style={styles.mealEmoji}>{mt.emoji}</Text>
+                  <Text style={styles.mealTitle}>{mt.label}</Text>
+                  <TouchableOpacity
+                    testID={`add-${activeDay}-${mt.id}`}
+                    onPress={() => openPicker(activeDay, mt.id)}
+                    style={styles.addBtn}
+                  >
+                    <Ionicons name="add" size={16} color="#000" />
+                    <Text style={styles.addBtnText}>Receita</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {items.length === 0 && (
+                  <Text style={styles.emptyText}>Nenhuma refeição planejada</Text>
+                )}
+
+                {items.map((it) => {
+                  const checked = !!loggedToday[it.slot_id];
+                  const busy = busySlot === it.slot_id;
+                  const canCheck = activeDay === todayIdx;
+                  return (
+                    <View key={it.slot_id} style={[styles.slotItem, checked && styles.slotItemChecked]}>
+                      <TouchableOpacity
+                        testID={`check-${it.slot_id}`}
+                        onPress={() => canCheck && !busy && toggleSlotChecked(it, mt.id)}
+                        disabled={!canCheck || busy}
+                        style={[styles.checkbox, checked && styles.checkboxChecked, !canCheck && { opacity: 0.4 }]}
+                      >
+                        {busy ? <ActivityIndicator size="small" color="#FFD400" /> : checked ? <Ionicons name="checkmark" size={16} color="#000" /> : null}
+                      </TouchableOpacity>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.slotName, checked && styles.slotNameChecked]} numberOfLines={1}>{it.name}</Text>
+                        <Text style={styles.slotMacros}>
+                          {Math.round(it.calories)} kcal · P{Math.round(it.protein)} · C{Math.round(it.carbs)} · G{Math.round(it.fat)}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        testID={`del-${it.slot_id}`}
+                        onPress={() => deleteSlotItem(activeDay, mt.id, it.slot_id)}
+                        style={styles.delBtn}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#71717A" />
                       </TouchableOpacity>
                     </View>
-                    {items.length > 0 && items.map((it, i) => (
-                      <TouchableOpacity key={i} style={styles.itemPill} onPress={() => removeItem(idx, mt.id, i)}>
-                        <Text style={styles.itemText}>{it.name}</Text>
-                        <Ionicons name="close" size={11} color="#A1A1AA" />
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                );
-              })}
-            </View>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity testID="shopping-list-btn" style={styles.btnSecondary} onPress={generateShopping}>
-          <Ionicons name="cart" size={16} color="#FFF" />
-          <Text style={styles.btnSecondaryText}>Lista</Text>
-        </TouchableOpacity>
-        <TouchableOpacity testID="save-plan-btn" style={styles.btnPrimary} onPress={savePlan}>
-          <Ionicons name="save" size={16} color="#000" />
-          <Text style={styles.btnPrimaryText}>Salvar Plano</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Add Item Modal */}
-      <Modal visible={!!editing} animationType="slide" transparent onRequestClose={() => { setEditing(null); setRecipeSearch(''); }}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
-            <Text style={styles.modalTitle}>Adicionar Refeição</Text>
-            <Text style={styles.modalSub}>{editing && DAYS[editing.day]} — {editing && MEAL_TYPES.find(m => m.id === editing.mealType)?.label}</Text>
-
-            {/* Picker: My Recipes */}
-            {myRecipes.length > 0 && (
-              <View style={styles.pickerSection}>
-                <View style={styles.pickerHead}>
-                  <Ionicons name="bookmark" size={14} color="#FFD400" />
-                  <Text style={styles.pickerTitle}>Minhas Receitas</Text>
-                  <Text style={styles.pickerCount}>{myRecipes.length}</Text>
-                </View>
-                <View style={styles.searchBox}>
-                  <Ionicons name="search" size={14} color="#71717A" style={{ marginLeft: 10 }} />
-                  <TextInput
-                    testID="recipe-picker-search"
-                    style={styles.searchInputPlanner}
-                    placeholder="Buscar receita..."
-                    placeholderTextColor="#52525B"
-                    value={recipeSearch}
-                    onChangeText={setRecipeSearch}
-                  />
-                </View>
-                <ScrollView style={{ maxHeight: 180 }} keyboardShouldPersistTaps="handled">
-                  {myRecipes
-                    .filter(r => !recipeSearch.trim() || r.name.toLowerCase().includes(recipeSearch.toLowerCase().trim()))
-                    .map((r) => (
-                      <TouchableOpacity
-                        key={r.recipe_id}
-                        testID={`pick-recipe-${r.recipe_id}`}
-                        style={styles.recipePick}
-                        onPress={() => addRecipeToSlot(r)}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.recipePickName}>{r.name}</Text>
-                          <Text style={styles.recipePickMacros}>
-                            {r.calories} kcal · P {r.protein}g · C {r.carbs}g · G {r.fat}g
-                          </Text>
-                        </View>
-                        <View style={styles.recipePickAdd}>
-                          <Ionicons name="add" size={16} color="#000" />
-                        </View>
-                      </TouchableOpacity>
-                    ))}
-                </ScrollView>
-                <TouchableOpacity testID="manage-recipes-link" onPress={() => { setEditing(null); router.push('/my-recipes'); }} style={styles.manageRecipes}>
-                  <Ionicons name="settings-outline" size={12} color="#A1A1AA" />
-                  <Text style={styles.manageRecipesText}>Gerenciar Minhas Receitas</Text>
-                </TouchableOpacity>
+                  );
+                })}
               </View>
-            )}
+            );
+          })}
 
-            {myRecipes.length === 0 && (
-              <TouchableOpacity testID="empty-recipes-link" style={styles.emptyRecipesBox} onPress={() => { setEditing(null); router.push('/my-recipes'); }}>
-                <Ionicons name="bookmark-outline" size={18} color="#FFD400" />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.emptyRecipesTitle}>Cadastre Minhas Receitas</Text>
-                  <Text style={styles.emptyRecipesSub}>Salve refeições com macros para reusar aqui</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={16} color="#71717A" />
-              </TouchableOpacity>
-            )}
+          {recipes.length === 0 && (
+            <TouchableOpacity onPress={() => router.push('/my-recipes')} style={styles.emptyRecipesCta}>
+              <Ionicons name="restaurant-outline" size={18} color="#FFD400" />
+              <Text style={styles.emptyRecipesText}>Cadastre receitas em "Minhas Receitas" para usar no planner</Text>
+              <Ionicons name="chevron-forward" size={16} color="#71717A" />
+            </TouchableOpacity>
+          )}
+        </ScrollView>
+      )}
 
-            {/* Manual entry */}
-            <Text style={styles.orSep}>— ou digite manualmente —</Text>
-            <TextInput
-              testID="meal-input"
-              style={styles.input}
-              placeholder="Ex: Frango grelhado com arroz"
-              placeholderTextColor="#52525B"
-              value={input}
-              onChangeText={setInput}
-              onSubmitEditing={addItem}
-            />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-              <TouchableOpacity style={[styles.btnSecondary, { flex: 1 }]} onPress={() => { setEditing(null); setRecipeSearch(''); }}>
-                <Text style={styles.btnSecondaryText}>Fechar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="add-meal-confirm" style={[styles.btnPrimary, { flex: 1 }]} onPress={addItem}>
-                <Text style={styles.btnPrimaryText}>Adicionar</Text>
+      {/* Recipe Picker Modal */}
+      <Modal visible={!!pickerSlot} transparent animationType="slide" onRequestClose={() => setPickerSlot(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+          <View style={styles.pickerCard}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>Escolher Receita</Text>
+              <TouchableOpacity onPress={() => setPickerSlot(null)} testID="close-picker">
+                <Ionicons name="close" size={22} color="#FFF" />
               </TouchableOpacity>
             </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Shopping List Modal */}
-      <Modal visible={shoppingOpen} animationType="slide" transparent onRequestClose={() => setShoppingOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>🛒 Lista de Compras</Text>
-            <Text style={styles.modalSub}>{shoppingList.length} itens</Text>
-            <ScrollView style={{ maxHeight: 320, marginTop: 8 }}>
-              {shoppingList.length === 0 ? (
-                <Text style={{ color: '#A1A1AA', textAlign: 'center', padding: 20 }}>Adicione refeições ao plano primeiro.</Text>
-              ) : (
-                shoppingList.map((item, i) => (
-                  <View key={i} style={styles.shopItem}>
-                    <Ionicons name="checkmark-circle-outline" size={18} color="#10B981" />
-                    <Text style={styles.shopItemText}>{item}</Text>
-                  </View>
-                ))
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={16} color="#71717A" />
+              <TextInput
+                testID="picker-search"
+                style={styles.searchInput}
+                placeholder="Buscar receita..."
+                placeholderTextColor="#52525B"
+                value={search}
+                onChangeText={setSearch}
+              />
+            </View>
+            <ScrollView style={{ maxHeight: 400 }}>
+              {filteredRecipes.length === 0 && (
+                <View style={{ padding: 24, alignItems: 'center' }}>
+                  <Text style={{ color: '#71717A', fontSize: 13, marginBottom: 12 }}>Nenhuma receita encontrada</Text>
+                  <TouchableOpacity
+                    onPress={() => { setPickerSlot(null); router.push('/my-recipes'); }}
+                    style={styles.gotoRecipesBtn}
+                  >
+                    <Ionicons name="add" size={14} color="#000" />
+                    <Text style={styles.gotoRecipesText}>Cadastrar receita</Text>
+                  </TouchableOpacity>
+                </View>
               )}
+              {filteredRecipes.map((r) => (
+                <TouchableOpacity
+                  key={r.recipe_id}
+                  testID={`pick-${r.recipe_id}`}
+                  onPress={() => addRecipeToSlot(r)}
+                  style={styles.recipeRow}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.recipeRowName}>{r.name}</Text>
+                    <Text style={styles.recipeRowSub}>
+                      {Math.round(r.calories)} kcal · P{Math.round(r.protein)}g · C{Math.round(r.carbs)}g · G{Math.round(r.fat)}g
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="#71717A" />
+                </TouchableOpacity>
+              ))}
             </ScrollView>
-            <TouchableOpacity style={[styles.btnPrimary, { marginTop: 12 }]} onPress={() => setShoppingOpen(false)}>
-              <Text style={styles.btnPrimaryText}>Fechar</Text>
-            </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  pickerSection: { marginTop: 12, marginBottom: 8 },
-  pickerHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  pickerTitle: { color: '#FFD400', fontSize: 11, fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5, flex: 1 },
-  pickerCount: { color: '#71717A', fontSize: 10, fontWeight: '700' },
-  searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 10, marginBottom: 6 },
-  searchInputPlanner: { flex: 1, color: '#FFF', fontSize: 13, paddingHorizontal: 10, paddingVertical: 10, fontWeight: '500' },
-  recipePick: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0a0a0a', borderColor: '#1F1F22', borderWidth: 1, borderRadius: 10, padding: 10, marginBottom: 4 },
-  recipePickName: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  recipePickMacros: { color: '#A1A1AA', fontSize: 10, fontWeight: '600', marginTop: 2 },
-  recipePickAdd: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#FFD400', alignItems: 'center', justifyContent: 'center' },
-  manageRecipes: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 6, padding: 4 },
-  manageRecipesText: { color: '#A1A1AA', fontSize: 10, fontWeight: '700' },
-  emptyRecipesBox: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: '#1a1a0a', borderColor: 'rgba(255,212,0,0.3)', borderWidth: 1, borderRadius: 10, marginTop: 12, marginBottom: 4 },
-  emptyRecipesTitle: { color: '#FFF', fontSize: 13, fontWeight: '800' },
-  emptyRecipesSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '600', marginTop: 2 },
-  orSep: { color: '#52525B', fontSize: 10, fontWeight: '700', textAlign: 'center', textTransform: 'uppercase', letterSpacing: 0.5, marginVertical: 8 },
-
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
-  backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 17, fontWeight: '800', color: '#FFF' },
-  subtitle: { fontSize: 11, color: '#A1A1AA', marginTop: 2 },
-  proBadge: { backgroundColor: '#FBBF24', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  proText: { fontSize: 10, fontWeight: '900', color: '#000' },
-  nameInput: { backgroundColor: '#0A0A0A', borderRadius: 10, padding: 12, color: '#FFF', fontSize: 14, borderWidth: 1, borderColor: '#27272A', marginBottom: 16 },
-  dayCard: { backgroundColor: '#0A0A0A', borderRadius: 14, borderWidth: 1, borderColor: '#27272A', padding: 14, marginBottom: 12 },
-  dayName: { fontSize: 14, fontWeight: '900', color: '#FFF', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 1 },
-  mealRow: { marginBottom: 10 },
-  mealHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  mealLabel: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
-  itemPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1F1F22', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, marginTop: 4 },
-  itemText: { flex: 1, fontSize: 12, color: '#FFF' },
-  footer: { flexDirection: 'row', gap: 8, padding: 16, borderTopWidth: 1, borderTopColor: '#1F1F22' },
-  btnSecondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: '#27272A' },
-  btnSecondaryText: { fontSize: 13, fontWeight: '700', color: '#FFF' },
-  btnPrimary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#FFF', paddingVertical: 12, borderRadius: 10 },
-  btnPrimaryText: { fontSize: 13, fontWeight: '800', color: '#000' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#0A0A0A', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderTopWidth: 1, borderColor: '#27272A' },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: '#FFF', marginBottom: 4 },
-  modalSub: { fontSize: 12, color: '#A1A1AA', marginBottom: 12 },
-  input: { backgroundColor: '#000', borderRadius: 10, padding: 14, color: '#FFF', fontSize: 14, borderWidth: 1, borderColor: '#27272A' },
-  shopItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
-  shopItemText: { fontSize: 14, color: '#FFF', fontWeight: '500' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
+  iconBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  title: { color: '#FFF', fontSize: 17, fontWeight: '800' },
+  subtitle: { color: '#71717A', fontSize: 11, fontWeight: '600' },
+  dayTabs: { flexDirection: 'row', paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#1F1F22', gap: 4 },
+  dayTab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10, backgroundColor: 'transparent', position: 'relative' },
+  dayTabActive: { backgroundColor: '#FFFFFF' },
+  dayTabText: { color: '#71717A', fontSize: 12, fontWeight: '700' },
+  dayTabTextActive: { color: '#000', fontWeight: '900' },
+  todayDot: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: '#FFD400' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  dayHeaderCard: { backgroundColor: '#0A0A0A', borderColor: '#27272A', borderWidth: 1, borderRadius: 14, padding: 14, marginBottom: 14 },
+  dayHeaderTitle: { color: '#FFF', fontSize: 18, fontWeight: '800', marginBottom: 8 },
+  totalsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  totalsItem: { color: '#A1A1AA', fontSize: 12, fontWeight: '600' },
+  totalsNum: { color: '#FFD400', fontWeight: '900' },
+  tipText: { color: '#A1A1AA', fontSize: 11, marginTop: 8, fontStyle: 'italic' },
+  mealSection: { marginBottom: 16 },
+  mealHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  mealEmoji: { fontSize: 18 },
+  mealTitle: { flex: 1, color: '#FFF', fontSize: 14, fontWeight: '800' },
+  addBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: '#FFFFFF' },
+  addBtnText: { color: '#000', fontSize: 11, fontWeight: '800' },
+  emptyText: { color: '#52525B', fontSize: 12, fontStyle: 'italic', paddingVertical: 6, paddingHorizontal: 4 },
+  slotItem: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: '#0A0A0A', borderColor: '#27272A', borderWidth: 1, borderRadius: 12, marginBottom: 6 },
+  slotItemChecked: { borderColor: 'rgba(255,212,0,0.4)', backgroundColor: 'rgba(255,212,0,0.04)' },
+  checkbox: { width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: '#52525B', alignItems: 'center', justifyContent: 'center' },
+  checkboxChecked: { backgroundColor: '#FFD400', borderColor: '#FFD400' },
+  slotName: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  slotNameChecked: { textDecorationLine: 'line-through', color: '#A1A1AA' },
+  slotMacros: { color: '#71717A', fontSize: 11, fontWeight: '600', marginTop: 2 },
+  delBtn: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  emptyRecipesCta: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: '#1a1a0a', borderColor: 'rgba(255,212,0,0.3)', borderWidth: 1, borderRadius: 12, marginTop: 8 },
+  emptyRecipesText: { flex: 1, color: '#FFD400', fontSize: 12, fontWeight: '600' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'flex-end' },
+  pickerCard: { backgroundColor: '#0A0A0A', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderColor: '#27272A', borderWidth: 1, padding: 18, maxHeight: '80%' },
+  modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  modalTitle: { color: '#FFF', fontSize: 17, fontWeight: '800' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#000', borderColor: '#27272A', borderWidth: 1, borderRadius: 10, marginBottom: 12 },
+  searchInput: { flex: 1, color: '#FFF', fontSize: 14 },
+  recipeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderBottomWidth: 1, borderBottomColor: '#1F1F22' },
+  recipeRowName: { color: '#FFF', fontSize: 14, fontWeight: '700' },
+  recipeRowSub: { color: '#71717A', fontSize: 11, marginTop: 2, fontWeight: '600' },
+  gotoRecipesBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#FFD400', borderRadius: 10 },
+  gotoRecipesText: { color: '#000', fontWeight: '800', fontSize: 12 },
 });

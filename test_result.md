@@ -704,6 +704,82 @@ test_plan:
   test_all: false
   test_priority: "high_first"
 
+meal_planner_endpoints:
+  - task: "Meal Planner — GET/PUT /api/meal-planner + POST /api/meal-planner/log + GET /api/meal-planner/logged-today"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 264/264 ASSERTIONS PASS. Test suite: /app/backend_test_meal_planner.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            ✅ STEP 1: GET /api/meal-planner on fresh user (after wiping db.meal_planner)
+               → 200 with plan containing all 7 days "0".."6", each with all 6
+               meal types (breakfast/snack/lunch/dinner/pre_workout/post_workout)
+               as empty arrays. user_id, plan, updated_at all present.
+
+            ✅ STEP 2: PUT /api/meal-planner with the review-spec partial plan
+               (day 0 breakfast=Aveia + lunch=Frango, day 3 pre_workout=Banana+café)
+               → 200 with {ok:true, plan:{...}}. Sanitized response back-fills ALL
+               7 days × all 6 meal types. day 0.breakfast.slot_id=s_test_1 preserved.
+               day 1 (untouched) is fully {breakfast:[], snack:[], ..., post_workout:[]}.
+
+            ✅ STEP 3: GET /api/meal-planner round-trip → persistence verified.
+               s_test_1 in day 0 breakfast, s_test_2 in day 0 lunch,
+               s_test_3 in day 3 pre_workout. updated_at is non-null.
+
+            ✅ STEP 4: POST /api/meal-planner/log (slot_id=s_test_1, breakfast,
+               350kcal/12P/55C/8F, "1 tigela") → 200. Returned meal has:
+               - meal_id="ml_..." (ml_ prefix ✓)
+               - from_planner_slot=s_test_1 (top level) ✓
+               - total_calories=350, total_protein=12, total_carbs=55, total_fat=8 ✓
+               - meal_type="breakfast" AND type="breakfast" (backward compat) ✓
+               - items[0].name="Aveia com banana", items[0].calories=350,
+                 items[0].from_planner_slot=s_test_1 ✓
+
+            ✅ STEP 5: GET /api/nutrition/daily → totals INCREASED by exactly
+               Δcalories=350, Δprotein=12, Δcarbs=55, Δfat=8 (baseline 0/0/0/0
+               → 350/12/55/8). Confirms planner-logged meals integrate with daily
+               intake aggregation via top-level total_* fields.
+
+            ✅ STEP 6: GET /api/meal-planner/logged-today
+               → 200 with {"s_test_1": "ml_..."} matching the meal_id from step 4.
+
+            ✅ STEP 7: DELETE /api/meals/{meal_id} → 200. Subsequent
+               GET /meal-planner/logged-today returns {} (s_test_1 absent).
+               GET /nutrition/daily totals reverted exactly to baseline (cal/prot 0).
+
+            ✅ STEP 8: POST /api/meal-planner/log with date=yesterday and
+               meal_type="pre_workout" → 200. Stored meal has date=yesterday
+               (ISO date), meal_type="pre_workout", type="pre_workout" (compat),
+               from_planner_slot=s_test_3. Pre/post-workout types are preserved
+               as-is (NOT rewritten to standard meal types).
+
+            ✅ STEP 9: PUT sanitization with invalid day "7", invalid day "abc",
+               and invalid meal type "brunch" inside day 0 → 200. Response
+               contains ONLY days "0".."6"; "7" and "abc" omitted entirely.
+               No "brunch" key on any day. Day 0 breakfast (valid input) preserved
+               with slot_id=s_a; all other meal types in day 0 default to [].
+
+            ✅ STEP 10: Backward-compat. Injected legacy doc directly via Mongo
+               with only {"0": {"breakfast": [...]}} (other days/meal types
+               missing). GET /api/meal-planner backfills:
+               - All 7 days "0".."6" present
+               - Each day has ALL 6 meal types as lists
+               - Legacy slot_id=legacy_1 preserved in day 0 breakfast.
+
+            CLEANUP: db.meal_planner and db.meals (planner-tagged) purged for
+            test user. No regression observed in /auth/me or /nutrition/daily.
+
+            Endpoints are production-ready. No critical issues. No mocked paths.
+
 weekly_goals_and_training_time:
   - task: "GET /api/weekly-goals/types"
     implemented: true
