@@ -78,6 +78,7 @@ export default function AchievementsScreen() {
       </View>
 
       {/* Category filter */}
+      <View style={{ height: 48 }}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
         {[{ id: 'all', label: 'Todas', icon: 'grid' }, ...(data?.categories || [])].map((c) => (
           <TouchableOpacity
@@ -91,6 +92,7 @@ export default function AchievementsScreen() {
           </TouchableOpacity>
         ))}
       </ScrollView>
+      </View>
 
       {loading ? (
         <View style={styles.center}><ActivityIndicator size="large" color="#FFF" /></View>
@@ -184,8 +186,8 @@ const styles = StyleSheet.create({
   proCtaText: { color: '#000', fontSize: 11, fontWeight: '900' },
   progressOuter: { height: 4, backgroundColor: '#1F1F22', marginHorizontal: 16, borderRadius: 2, marginTop: 12 },
   progressFill: { height: 4, backgroundColor: '#FFD400', borderRadius: 2 },
-  catRow: { paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
-  catPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, backgroundColor: '#0A0A0A', borderColor: '#27272A', borderWidth: 1 },
+  catRow: { paddingHorizontal: 16, paddingVertical: 14, gap: 6, alignItems: 'center' },
+  catPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, backgroundColor: '#0A0A0A', borderColor: '#27272A', borderWidth: 1, height: 32 },
   catPillActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   catText: { color: '#A1A1AA', fontSize: 11, fontWeight: '700' },
   catTextActive: { color: '#000', fontWeight: '800' },
