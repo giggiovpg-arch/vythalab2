@@ -699,21 +699,19 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus:
-    - "GET /api/achievements (110+ catalog with progress)"
-  stuck_tasks:
-    - "GET /api/achievements (110+ catalog with progress)"
+  current_focus: []
+  stuck_tasks: []
   test_all: false
   test_priority: "high_first"
 
 achievements_catalog_endpoint:
   - task: "GET /api/achievements (110+ catalog with progress)"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/server.py"
-    stuck_count: 1
+    stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: false
           agent: "testing"
@@ -772,6 +770,46 @@ achievements_catalog_endpoint:
             _compute_user_metrics at 2053) was not actually exercised by any
             request because it is unreachable. We did NOT modify code per
             testing-agent rules.
+        - working: true
+          agent: "testing"
+          comment: |
+            ✅ RE-TEST AFTER LEGACY ROUTE REMOVAL — 55/55 ASSERTIONS PASS.
+            Test suite: /app/backend_test_achievements.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            Confirmed legacy handler removed; only the new handler at L2201
+            remains. All review-spec scenarios executed end-to-end:
+
+            1) GET /api/achievements (free user) → 200 with full shape
+               {achievements:[110], categories:[5], total:110, unlocked_count:2,
+               is_pro:false}. Each item carries all 13 required fields
+               (id, name, desc, icon, category, trigger, threshold, pro_only,
+               progress, progress_ratio, is_unlocked, is_pro_locked,
+               is_free_preview). Categories ids exactly:
+               {treino, nutricao, corrida, consistencia, especiais}.
+            2) ?category=treino → 30 items returned, ALL category=="treino".
+            3) Specific ids present: w_first, n_first, r_first, c_streak_3,
+               s_profile.
+            4) Inserted workout_session(completed=true, type=strength) into
+               db.workout_sessions for test-user-fitpulse → w_first
+               is_unlocked flipped true, progress=1, progress_ratio=1.0,
+               unlocked_count incremented from 2 → 3. Cleanup deleted the
+               test session.
+            5) Pro-only sample (w_50, pro_only=true): free user →
+               is_pro_locked=true; after flipping db.users.is_pro=true →
+               is_pro_locked=false; top-level is_pro reflects user state in
+               both directions.
+            6) is_pro top-level matches user state (false→true→false
+               transitions verified).
+            7) No 500s observed across all calls (free, pro, ?category=treino,
+               ?category=nonexistent which correctly returns empty
+               achievements).
+
+            Endpoint is production-ready. Cleanup performed: user.is_pro
+            reset to false, test workout_session deleted, no Pro state
+            leftover.
+
 
 agent_communication:
     - agent: "testing"

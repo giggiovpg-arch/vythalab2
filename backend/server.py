@@ -1736,35 +1736,8 @@ async def get_dashboard(request: Request):
         "nutrition_goals": user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     }
 
-# ===== ACHIEVEMENTS ROUTES =====
-
-ACHIEVEMENTS_LIST = [
-    {"id": "first_workout", "name": "Primeiro Treino", "description": "Complete seu primeiro treino", "xp": 50},
-    {"id": "streak_3", "name": "3 Dias Seguidos", "description": "Mantenha um streak de 3 dias", "xp": 100},
-    {"id": "streak_7", "name": "Semana Perfeita", "description": "7 dias seguidos treinando", "xp": 200},
-    {"id": "streak_30", "name": "Mês de Ferro", "description": "30 dias seguidos treinando", "xp": 500},
-    {"id": "volume_1000", "name": "Tonelada", "description": "Levante 1000kg em um treino", "xp": 150},
-    {"id": "volume_5000", "name": "5 Toneladas", "description": "Levante 5000kg em um treino", "xp": 300},
-    {"id": "pr_first", "name": "Recorde!", "description": "Quebre seu primeiro PR", "xp": 100},
-    {"id": "pr_10", "name": "Colecionador de PRs", "description": "Tenha 10 recordes pessoais", "xp": 250},
-    {"id": "meals_logged_10", "name": "Disciplina Nutricional", "description": "Registre 10 refeições", "xp": 100},
-    {"id": "meals_logged_50", "name": "Chef Fitness", "description": "Registre 50 refeições", "xp": 250},
-    {"id": "workouts_10", "name": "Consistência", "description": "Complete 10 treinos", "xp": 200},
-    {"id": "workouts_50", "name": "Dedicação Total", "description": "Complete 50 treinos", "xp": 500},
-    {"id": "ai_workout", "name": "Treinador Digital", "description": "Gere um treino com IA", "xp": 50},
-    {"id": "ai_recipe", "name": "Chef Digital", "description": "Gere uma receita com IA", "xp": 50},
-    {"id": "early_bird", "name": "Madrugador", "description": "Treine antes das 7h", "xp": 100},
-]
-
-@api_router.get("/achievements")
-async def get_achievements(request: Request):
-    user = await get_current_user(request)
-    user_achievements = user.get("achievements", [])
-    result = []
-    for ach in ACHIEVEMENTS_LIST:
-        unlocked = ach["id"] in user_achievements
-        result.append({**ach, "unlocked": unlocked})
-    return result
+# ===== ACHIEVEMENTS LEGACY (deprecated — replaced by /api/achievements catalog endpoint below) =====
+# Old hardcoded list removed; new full catalog with 110+ items lives in achievements_catalog.py and is served by the new GET /api/achievements handler further down.
 
 async def update_streak_and_xp(user_id: str):
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
