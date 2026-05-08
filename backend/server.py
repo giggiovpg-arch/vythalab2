@@ -1821,6 +1821,120 @@ Importante: arredonde calorias para inteiro; macros para 1 casa decimal. Inclua 
         logger.error(f"AI meal calc error: {e}")
         raise HTTPException(status_code=500, detail="Failed to calculate meal nutrients")
 
+
+# ===== AI RECIPE MACRO CALCULATOR (1/day free, unlimited Pro) =====
+
+class RecipeIngredient(BaseModel):
+    name: str
+    quantity: str  # free text like "200g", "1 colher de sopa", "2 unidades"
+
+class RecipeMacroRequest(BaseModel):
+    name: str
+    ingredients: List[RecipeIngredient]
+    servings: Optional[int] = 1  # how many portions the recipe yields
+
+async def _check_recipe_calc_limit(user: dict) -> bool:
+    """Free: 1/day. Pro: unlimited. Returns True if allowed."""
+    if user.get("is_pro", False):
+        return True
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    usage = await db.recipe_calc_usage.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    count = usage.get("count", 0) if usage else 0
+    return count < 1
+
+async def _increment_recipe_calc_usage(user_id: str):
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    await db.recipe_calc_usage.update_one(
+        {"user_id": user_id, "date": today},
+        {"$inc": {"count": 1}, "$set": {"date": today, "user_id": user_id}},
+        upsert=True,
+    )
+
+@api_router.get("/ai/recipe-calc/usage")
+async def get_recipe_calc_usage(request: Request):
+    user = await get_current_user(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    usage = await db.recipe_calc_usage.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
+    count = usage.get("count", 0) if usage else 0
+    is_pro = user.get("is_pro", False)
+    return {"count": count, "limit": 9999 if is_pro else 1, "is_pro": is_pro}
+
+@api_router.post("/ai/calculate-recipe-macros")
+async def calculate_recipe_macros(data: RecipeMacroRequest, request: Request):
+    """Calculate total recipe macros from ingredients list. Free: 1/day, Pro: unlimited.
+    Returns macros per serving (calories/protein/carbs/fat) ready to be saved as a recipe.
+    """
+    user = await get_current_user(request)
+    if not await _check_recipe_calc_limit(user):
+        raise HTTPException(status_code=403, detail="RECIPE_CALC_LIMIT_REACHED")
+    if not data.name.strip():
+        raise HTTPException(status_code=400, detail="recipe name required")
+    if not data.ingredients or len(data.ingredients) == 0:
+        raise HTTPException(status_code=400, detail="ingredients required")
+
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    api_key = os.environ.get("EMERGENT_LLM_KEY")
+    if not api_key:
+        raise HTTPException(status_code=500, detail="AI key not configured")
+
+    servings = max(1, int(data.servings or 1))
+    ing_text = "\n".join([f"- {i.name}: {i.quantity}" for i in data.ingredients])
+
+    chat = LlmChat(
+        api_key=api_key,
+        session_id=f"recipe_calc_{uuid.uuid4().hex[:8]}",
+        system_message=(
+            "You are a precise nutrition database for Brazilian recipes. "
+            "Given a recipe name, ingredient list with quantities, and serving count, "
+            "compute realistic total nutritional values. Use TACO/USDA averages for cooked Brazilian foods. "
+            "Respond with valid JSON only, no markdown, no commentary."
+        ),
+    ).with_model("openai", "gpt-5.2")
+
+    prompt = f"""Calcule os macros TOTAIS desta receita (em pt-br) e divida pelas porções.
+
+Receita: \"{data.name}\"
+Rendimento: {servings} porção(ões)
+Ingredientes:
+{ing_text}
+
+Considere ingredientes no estado preparado padrão (cozido/grelhado quando aplicável, cru quando óbvio: frutas/saladas).
+Responda EXCLUSIVAMENTE em JSON, valores POR PORÇÃO (1 porção):
+{{
+  "name": "{data.name}",
+  "calories": 450,
+  "protein": 38.5,
+  "carbs": 42.0,
+  "fat": 12.3,
+  "serving": "1 porção",
+  "notes": "Aproximação baseada em TACO/USDA. Ingredientes principais: frango, arroz, feijão."
+}}
+
+Importante: arredonde calories=int; protein/carbs/fat=1 casa decimal. Os valores devem ser POR 1 porção (não totais)."""
+
+    try:
+        response = await chat.send_message(UserMessage(text=prompt))
+        import json
+        clean = response.strip()
+        if clean.startswith("```"):
+            clean = clean.split("\n", 1)[1].rsplit("```", 1)[0]
+        result = json.loads(clean)
+        # Sanitize numeric fields
+        result["calories"] = int(round(float(result.get("calories", 0))))
+        result["protein"] = round(float(result.get("protein", 0)), 1)
+        result["carbs"] = round(float(result.get("carbs", 0)), 1)
+        result["fat"] = round(float(result.get("fat", 0)), 1)
+        result["serving"] = result.get("serving") or "1 porção"
+        result["name"] = result.get("name") or data.name
+        await _increment_recipe_calc_usage(user["user_id"])
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"AI recipe calc error: {e}")
+        raise HTTPException(status_code=500, detail="Failed to calculate recipe macros")
+
+
 # ===== USER PROFILE =====
 
 @api_router.get("/profile")

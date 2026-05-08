@@ -52,6 +52,13 @@ export default function MyRecipesScreen() {
   const [showQuickLog, setShowQuickLog] = useState<Recipe | null>(null);
   const [quickQty, setQuickQty] = useState('1');
   const [quickType, setQuickType] = useState('lunch');
+  // AI macro calculator state
+  const [showAiCalc, setShowAiCalc] = useState(false);
+  const [aiServings, setAiServings] = useState('1');
+  const [aiIngredients, setAiIngredients] = useState<{ name: string; quantity: string }[]>([
+    { name: '', quantity: '' },
+  ]);
+  const [aiCalculating, setAiCalculating] = useState(false);
 
   const fetchRecipes = async () => {
     try {
@@ -196,6 +203,84 @@ export default function MyRecipesScreen() {
     ? recipes.filter((r) => r.name.toLowerCase().includes(search.toLowerCase().trim()))
     : recipes;
 
+  // ====== AI Macro Calculator handlers ======
+  const openAiCalc = () => {
+    haptic.light();
+    setAiServings('1');
+    setAiIngredients([{ name: '', quantity: '' }]);
+    setShowAiCalc(true);
+  };
+
+  const addAiIngredient = () => {
+    setAiIngredients((prev) => [...prev, { name: '', quantity: '' }]);
+  };
+
+  const updateAiIngredient = (i: number, field: 'name' | 'quantity', value: string) => {
+    setAiIngredients((prev) => prev.map((it, idx) => (idx === i ? { ...it, [field]: value } : it)));
+  };
+
+  const removeAiIngredient = (i: number) => {
+    setAiIngredients((prev) => (prev.length <= 1 ? prev : prev.filter((_, idx) => idx !== i)));
+  };
+
+  const runAiCalc = async () => {
+    if (!name.trim()) {
+      Alert.alert('Nome obrigatório', 'Digite primeiro o nome da receita.');
+      return;
+    }
+    const cleanIngredients = aiIngredients
+      .map((i) => ({ name: i.name.trim(), quantity: i.quantity.trim() }))
+      .filter((i) => i.name && i.quantity);
+    if (cleanIngredients.length === 0) {
+      Alert.alert('Ingredientes obrigatórios', 'Adicione pelo menos 1 ingrediente com nome e quantidade.');
+      return;
+    }
+    const servings = Math.max(1, parseInt(aiServings) || 1);
+    setAiCalculating(true);
+    try {
+      const t = await AsyncStorage.getItem('session_token');
+      const r = await fetch(`${BACKEND_URL}/api/ai/calculate-recipe-macros`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
+        body: JSON.stringify({ name: name.trim(), ingredients: cleanIngredients, servings }),
+      });
+      if (r.status === 403) {
+        const j = await r.json().catch(() => ({}));
+        if (j.detail === 'RECIPE_CALC_LIMIT_REACHED') {
+          setShowAiCalc(false);
+          Alert.alert(
+            'Limite diário atingido',
+            'A calculadora de macros com IA é gratuita 1x por dia. Vire Pro para uso ilimitado!',
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              { text: 'Ver Pro', onPress: () => router.push('/paywall') },
+            ],
+          );
+          return;
+        }
+        Alert.alert('Erro', j.detail || 'Acesso negado');
+        return;
+      }
+      if (!r.ok) {
+        Alert.alert('Erro', 'Falha ao calcular. Tente novamente.');
+        return;
+      }
+      const j = await r.json();
+      // Auto-fill the recipe form fields
+      setCalories(String(j.calories ?? ''));
+      setProtein(String(j.protein ?? ''));
+      setCarbs(String(j.carbs ?? ''));
+      setFat(String(j.fat ?? ''));
+      if (!serving.trim()) setServing(j.serving || '1 porção');
+      haptic.success();
+      setShowAiCalc(false);
+      Alert.alert('✨ Macros calculados!', `Por porção: ${j.calories} kcal · P${j.protein}g · C${j.carbs}g · G${j.fat}g`);
+    } catch (e) {
+      Alert.alert('Erro', 'Falha de conexão');
+    }
+    setAiCalculating(false);
+  };
+
   return (
     <SafeScreen>
       <View style={styles.header}>
@@ -316,6 +401,18 @@ export default function MyRecipesScreen() {
               <Text style={styles.fieldLabel}>Nome</Text>
               <TextInput testID="recipe-name-input" style={styles.input} placeholder="ex: Frango com batata doce" placeholderTextColor="#52525B" value={name} onChangeText={setName} />
 
+              {/* AI Macro Calculator CTA */}
+              <TouchableOpacity testID="open-ai-calc-btn" onPress={openAiCalc} style={styles.aiCalcCta} activeOpacity={0.8}>
+                <View style={styles.aiCalcIcon}>
+                  <Ionicons name="sparkles" size={16} color="#000" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.aiCalcTitle}>Calcular macros com IA</Text>
+                  <Text style={styles.aiCalcSub}>{isPro ? 'Ilimitado · Pro' : 'Grátis 1x/dia · IA'}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color="#71717A" />
+              </TouchableOpacity>
+
               <Text style={styles.fieldLabel}>Porção</Text>
               <TextInput testID="recipe-serving-input" style={styles.input} placeholder="ex: 200g, 1 prato, 1 copo" placeholderTextColor="#52525B" value={serving} onChangeText={setServing} />
 
@@ -417,6 +514,87 @@ export default function MyRecipesScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* AI Macro Calculator Modal */}
+      <Modal visible={showAiCalc} animationType="slide" transparent onRequestClose={() => setShowAiCalc(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+          <View style={[styles.modalCard, { paddingBottom: 18 + Math.max(insets.bottom, 16) }]}>
+            <View style={styles.modalHead}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="sparkles" size={18} color="#FFD400" />
+                <Text style={styles.modalTitle}>Calcular com IA</Text>
+              </View>
+              <TouchableOpacity testID="close-ai-calc-btn" onPress={() => setShowAiCalc(false)} disabled={aiCalculating}>
+                <Ionicons name="close" size={22} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.aiHelp}>
+              Liste os ingredientes com quantidades. A IA calcula calorias e macros por porção.
+            </Text>
+
+            <ScrollView style={{ maxHeight: 380 }} keyboardShouldPersistTaps="handled">
+              <Text style={styles.fieldLabel}>Receita: <Text style={{ color: '#FFD400' }}>{name || '—'}</Text></Text>
+
+              <Text style={styles.fieldLabel}>Rendimento (porções)</Text>
+              <TextInput
+                testID="ai-servings-input"
+                style={styles.input}
+                placeholder="1"
+                placeholderTextColor="#52525B"
+                keyboardType="number-pad"
+                value={aiServings}
+                onChangeText={setAiServings}
+              />
+
+              <Text style={styles.fieldLabel}>Ingredientes</Text>
+              {aiIngredients.map((ing, i) => (
+                <View key={i} style={styles.ingRow}>
+                  <TextInput
+                    testID={`ai-ing-name-${i}`}
+                    style={[styles.input, { flex: 2, marginBottom: 0 }]}
+                    placeholder="Nome (ex: peito de frango)"
+                    placeholderTextColor="#52525B"
+                    value={ing.name}
+                    onChangeText={(v) => updateAiIngredient(i, 'name', v)}
+                  />
+                  <TextInput
+                    testID={`ai-ing-qty-${i}`}
+                    style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                    placeholder="200g"
+                    placeholderTextColor="#52525B"
+                    value={ing.quantity}
+                    onChangeText={(v) => updateAiIngredient(i, 'quantity', v)}
+                  />
+                  <TouchableOpacity
+                    testID={`ai-ing-remove-${i}`}
+                    onPress={() => removeAiIngredient(i)}
+                    style={styles.ingRemove}
+                    disabled={aiIngredients.length <= 1}
+                  >
+                    <Ionicons name="close-circle" size={18} color={aiIngredients.length <= 1 ? '#27272A' : '#71717A'} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+
+              <TouchableOpacity testID="ai-add-ing-btn" onPress={addAiIngredient} style={styles.addIngBtn}>
+                <Ionicons name="add" size={14} color="#FFF" />
+                <Text style={styles.addIngText}>Adicionar ingrediente</Text>
+              </TouchableOpacity>
+            </ScrollView>
+
+            <View style={styles.modalFoot}>
+              <TouchableOpacity style={styles.btnSec} onPress={() => setShowAiCalc(false)} disabled={aiCalculating}>
+                <Text style={styles.btnSecText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="ai-calc-submit-btn" style={[styles.btnPrim, aiCalculating && { opacity: 0.6 }]} onPress={runAiCalc} disabled={aiCalculating}>
+                {aiCalculating ? <ActivityIndicator size="small" color="#000" /> : <Ionicons name="sparkles" size={16} color="#000" />}
+                <Text style={styles.btnPrimText}>{aiCalculating ? 'Calculando...' : 'Calcular'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeScreen>
   );
 }
@@ -470,4 +648,14 @@ const styles = StyleSheet.create({
   typeEmoji: { fontSize: 13 },
   typeText: { color: '#A1A1AA', fontSize: 12, fontWeight: '700' },
   typeTextActive: { color: '#000' },
+  // AI Macro Calculator
+  aiCalcCta: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, backgroundColor: '#1a1a0a', borderColor: 'rgba(255,212,0,0.35)', borderWidth: 1, borderRadius: 12, marginVertical: 10 },
+  aiCalcIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#FFD400', alignItems: 'center', justifyContent: 'center' },
+  aiCalcTitle: { color: '#FFD400', fontSize: 13, fontWeight: '800' },
+  aiCalcSub: { color: '#A1A1AA', fontSize: 10, fontWeight: '600', marginTop: 2 },
+  aiHelp: { color: '#A1A1AA', fontSize: 12, marginBottom: 8, lineHeight: 16 },
+  ingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  ingRemove: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
+  addIngBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#27272A', borderStyle: 'dashed', backgroundColor: '#0A0A0A', marginTop: 4 },
+  addIngText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
 });
