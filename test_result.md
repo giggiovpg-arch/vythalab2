@@ -699,10 +699,112 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus: []
-  stuck_tasks: []
+  current_focus:
+    - "GET /api/achievements (110+ catalog with progress)"
+  stuck_tasks:
+    - "GET /api/achievements (110+ catalog with progress)"
   test_all: false
   test_priority: "high_first"
+
+achievements_catalog_endpoint:
+  - task: "GET /api/achievements (110+ catalog with progress)"
+    implemented: true
+    working: false
+    file: "/app/backend/server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: false
+          agent: "testing"
+          comment: |
+            CRITICAL BUG — DUPLICATE ROUTE REGISTRATION.
+            The new endpoint at /app/backend/server.py line 2228 (which returns
+            {achievements, categories, total, unlocked_count, is_pro} backed by
+            achievements_catalog.ACHIEVEMENTS and _compute_user_metrics) is
+            SHADOWED by an OLDER endpoint at line 1759 that returns a flat list
+            of legacy hard-coded achievements (ACHIEVEMENTS_LIST defined ~line 1740).
+
+            Both decorators are `@api_router.get("/achievements")` on the same
+            APIRouter, and FastAPI keeps the FIRST one registered. Live evidence:
+
+              GET /api/achievements
+                → 200 returns a JSON list (not dict) with 15 items shaped
+                  {id, name, description, xp, unlocked}
+                  e.g. [{"id":"first_workout","name":"Primeiro Treino",
+                         "description":"Complete seu primeiro treino",
+                         "xp":50,"unlocked":true}, ...]
+                → No `categories`, no `total`, no `unlocked_count`, no `is_pro`.
+
+              GET /api/achievements?category=treino
+                → Returns the SAME 15-item list (category param is ignored
+                  because the old handler does not accept it).
+
+            Because of this shadow, NONE of the review-spec scenarios can be
+            executed:
+              - Cannot verify response shape (achievements list, categories
+                list of 5, total>=110, unlocked_count, is_pro).
+              - Cannot verify presence of new IDs (w_first / n_first / r_first
+                / c_streak_3 / s_profile) — the old list has different ids
+                (first_workout / streak_3 / streak_7 / volume_1000 / pr_first
+                / meals_logged_10 / ai_workout / early_bird etc.).
+              - Cannot verify category filter.
+              - Cannot verify pro_only / is_pro_locked / is_free_preview.
+              - Cannot verify per-user metrics from _compute_user_metrics.
+
+            ROOT CAUSE — server.py:
+              - Line 1759-1767: legacy `@api_router.get("/achievements")`
+                returning list(ACHIEVEMENTS_LIST) with `unlocked` flag.
+              - Line 2228-2270: new `@api_router.get("/achievements")` using
+                achievements_catalog (110+ items) and _compute_user_metrics.
+              The first one wins.
+
+            FIX (single edit, main agent):
+              DELETE the legacy handler block at lines 1759-1767
+              (the one that iterates ACHIEVEMENTS_LIST). Optionally also delete
+              the now-unused ACHIEVEMENTS_LIST constant at ~line 1740-1757 to
+              avoid future confusion. After that, the new endpoint at line 2228
+              will be the only `/achievements` route and the review tests can
+              be re-run.
+
+            Until the duplicate is removed, this endpoint is non-functional for
+            the new spec. The new code itself (route handler at 2228 and
+            _compute_user_metrics at 2053) was not actually exercised by any
+            request because it is unreachable. We did NOT modify code per
+            testing-agent rules.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ❌ /api/achievements — BLOCKED by duplicate FastAPI route.
+
+        The legacy `@api_router.get("/achievements")` handler at server.py
+        line 1759 (returning a flat list of 15 hard-coded achievements with
+        {id,name,description,xp,unlocked}) is registered BEFORE the new
+        110+ catalog handler at line 2228. FastAPI matches the first
+        registered route, so live calls to GET /api/achievements (and
+        /api/achievements?category=treino) return the OLD shape, ignoring
+        the category param. None of the review-spec assertions can be
+        executed against the new behavior.
+
+        Action item for MAIN AGENT (one-line fix):
+          - DELETE /app/backend/server.py lines 1759-1767 (the legacy
+            `get_achievements` handler that iterates ACHIEVEMENTS_LIST).
+          - Optionally remove the now-unused ACHIEVEMENTS_LIST constant
+            at ~line 1740-1757.
+          - Restart backend (sudo supervisorctl restart backend).
+          - Then re-run the achievements review.
+
+        After the fix the new endpoint at line 2228 should respond with
+        {achievements:[...], categories:[5 items], total:>=110,
+        unlocked_count, is_pro}. The new code itself looks correct on
+        review (uses ACHIEVEMENTS+CATEGORIES from achievements_catalog.py
+        and _compute_user_metrics computes all triggers defensively with
+        list_collection_names guards), but it has not been verified
+        end-to-end because it is currently unreachable.
+
+        I did NOT patch the code — this is a main-agent decision (deleting
+        old behavior). Once removed, please flag the task for re-testing.
 
 meal_planner_endpoints:
   - task: "Meal Planner — GET/PUT /api/meal-planner + POST /api/meal-planner/log + GET /api/meal-planner/logged-today"

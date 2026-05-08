@@ -37,6 +37,7 @@ from models import (
     MealItem, MealCreate, NutritionGoals,
     AIWorkoutRequest, AIRecipeRequest,
 )
+from achievements_catalog import ACHIEVEMENTS, CATEGORIES
 
 # ===== AUTH HELPERS =====
 
@@ -2045,6 +2046,228 @@ Importante: arredonde calories=int; protein/carbs/fat=1 casa decimal. Os valores
     except Exception as e:
         logger.error(f"AI recipe calc error: {e}")
         raise HTTPException(status_code=500, detail="Failed to calculate recipe macros")
+
+
+# ===== ACHIEVEMENTS (110+ catalog) =====
+
+async def _compute_user_metrics(user_id: str) -> dict:
+    """Compute all metric values used as triggers for achievements."""
+    now = datetime.now(timezone.utc)
+    today_str = now.strftime("%Y-%m-%d")
+    user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0}) or {}
+
+    # Counts
+    workouts_total = await db.workout_sessions.count_documents({"user_id": user_id, "completed": True})
+    workouts_strength = await db.workout_sessions.count_documents({"user_id": user_id, "completed": True, "type": "strength"})
+    workouts_pre_planned = await db.workout_sessions.count_documents({"user_id": user_id, "completed": True, "from_schedule": True})
+    runs_total = await db.runs.count_documents({"user_id": user_id})
+    meals_total = await db.meals.count_documents({"user_id": user_id})
+    meals_with_macros = await db.meals.count_documents({"user_id": user_id, "total_protein": {"$gt": 0}, "total_carbs": {"$gt": 0}, "total_fat": {"$gt": 0}})
+    recipes_saved = await db.user_recipes.count_documents({"user_id": user_id})
+    recipes_logged = await db.meals.count_documents({"user_id": user_id, "items.from_recipe": {"$exists": True, "$ne": None}})
+    supplements_logged = await db.supplement_logs.count_documents({"user_id": user_id}) if "supplement_logs" in (await db.list_collection_names()) else 0
+    weight_logs = await db.weight_logs.count_documents({"user_id": user_id}) if "weight_logs" in (await db.list_collection_names()) else 0
+    coach_messages = await db.coach_chats.count_documents({"user_id": user_id, "role": "user"}) if "coach_chats" in (await db.list_collection_names()) else 0
+    ai_workouts_used = await db.ai_workouts.count_documents({"user_id": user_id}) if "ai_workouts" in (await db.list_collection_names()) else 0
+    ai_recipes_used = await db.ai_recipes.count_documents({"user_id": user_id}) if "ai_recipes" in (await db.list_collection_names()) else 0
+    ai_calc_total_pipeline = [{"$match": {"user_id": user_id}}, {"$group": {"_id": None, "total": {"$sum": "$count"}}}]
+    ai_calc_doc = await db.recipe_calc_usage.aggregate(ai_calc_total_pipeline).to_list(1)
+    ai_calc_used = ai_calc_doc[0]["total"] if ai_calc_doc else 0
+
+    # Aggregates: total km
+    runs_agg = db.runs.aggregate([
+        {"$match": {"user_id": user_id}},
+        {"$group": {"_id": None, "total_km": {"$sum": "$distance_km"}, "max_km": {"$max": "$distance_km"}}}
+    ])
+    runs_doc = await runs_agg.to_list(1)
+    runs_total_km = runs_doc[0].get("total_km", 0) if runs_doc else 0
+    runs_max_distance_km = runs_doc[0].get("max_km", 0) if runs_doc else 0
+
+    # Pace under 5 / 4 (avg_pace_seconds_per_km)
+    runs_pace_under_5 = await db.runs.count_documents({"user_id": user_id, "avg_pace_seconds": {"$lt": 300, "$gt": 0}})
+    runs_pace_under_4 = await db.runs.count_documents({"user_id": user_id, "avg_pace_seconds": {"$lt": 240, "$gt": 0}})
+
+    # Water totals
+    water_agg = db.water_logs.aggregate([
+        {"$match": {"user_id": user_id}},
+        {"$group": {"_id": None, "total_ml": {"$sum": "$amount_ml"}}}
+    ]) if "water_logs" in (await db.list_collection_names()) else None
+    water_total_ml = 0
+    if water_agg:
+        wd = await water_agg.to_list(1)
+        water_total_ml = wd[0].get("total_ml", 0) if wd else 0
+
+    # Water perfect days: days where sum(amount_ml) >= goal (default 2000)
+    water_goal = (user_doc.get("nutrition_goals") or {}).get("water_ml", 2000)
+    water_perfect_pipeline = [
+        {"$match": {"user_id": user_id}},
+        {"$group": {"_id": "$date", "sum": {"$sum": "$amount_ml"}}},
+        {"$match": {"sum": {"$gte": water_goal}}},
+        {"$count": "days"},
+    ]
+    water_perfect_days = 0
+    if "water_logs" in (await db.list_collection_names()):
+        w_pd = await db.water_logs.aggregate(water_perfect_pipeline).to_list(1)
+        water_perfect_days = w_pd[0]["days"] if w_pd else 0
+
+    # Streak
+    streak_doc = await db.streaks.find_one({"user_id": user_id}, {"_id": 0}) if "streaks" in (await db.list_collection_names()) else None
+    streak_days = streak_doc.get("current", 0) if streak_doc else 0
+    streak_max = streak_doc.get("max", streak_days) if streak_doc else streak_days
+
+    # Weekly goals completed
+    weekly_goals_completed = await db.weekly_goals.count_documents({"user_id": user_id, "is_completed": True})
+
+    # Planner slots filled
+    planner_doc = await db.meal_planner.find_one({"user_id": user_id}, {"_id": 0})
+    planner_slots_filled = 0
+    if planner_doc and planner_doc.get("plan"):
+        for d in planner_doc["plan"].values():
+            for items in d.values():
+                planner_slots_filled += len(items or [])
+    planner_meals_logged = await db.meals.count_documents({"user_id": user_id, "from_planner_slot": {"$exists": True}})
+
+    # Account age
+    created_at_str = user_doc.get("created_at")
+    account_age_days = 0
+    if created_at_str:
+        try:
+            created_dt = datetime.fromisoformat(created_at_str.replace("Z", "+00:00"))
+            account_age_days = (now - created_dt).days
+        except Exception:
+            account_age_days = 0
+
+    # Profile completed
+    profile_completed = 1 if all([
+        user_doc.get("name"), user_doc.get("goal"),
+        (user_doc.get("body_metrics") or {}).get("weight"),
+        (user_doc.get("body_metrics") or {}).get("height"),
+        (user_doc.get("body_metrics") or {}).get("age"),
+    ]) else 0
+
+    # Workouts by time of day
+    workouts_morning = 0
+    workouts_evening = 0
+    async for ws in db.workout_sessions.find({"user_id": user_id, "completed": True, "completed_at": {"$exists": True}}, {"completed_at": 1}):
+        try:
+            t = ws.get("completed_at")
+            if isinstance(t, str):
+                hh = int(t[11:13])
+            else:
+                hh = t.hour if t else -1
+            if 0 <= hh < 8:
+                workouts_morning += 1
+            elif hh >= 20:
+                workouts_evening += 1
+        except Exception:
+            pass
+
+    # Workout variety: distinct types
+    types = await db.workout_sessions.distinct("type", {"user_id": user_id, "completed": True})
+    workout_variety = len(types or [])
+
+    # Perfect weeks: weeks with 5+ workouts
+    perfect_week = 0
+    pw_pipeline = [
+        {"$match": {"user_id": user_id, "completed": True}},
+        {"$project": {"yearweek": {"$dateToString": {"format": "%G-W%V", "date": {"$ifNull": ["$completed_at", "$created_at"]}}}}},
+        {"$group": {"_id": "$yearweek", "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gte": 5}}},
+        {"$count": "weeks"},
+    ]
+    try:
+        pw_doc = await db.workout_sessions.aggregate(pw_pipeline).to_list(1)
+        perfect_week = pw_doc[0]["weeks"] if pw_doc else 0
+    except Exception:
+        pass
+
+    # Jornada completa: ≥1 workout + ≥1 meal + ≥1 water + ≥1 supp on same day (today only for simplicity)
+    jc_w = await db.workout_sessions.count_documents({"user_id": user_id, "completed": True, "$or": [{"completed_at": {"$regex": f"^{today_str}"}}, {"created_at": {"$regex": f"^{today_str}"}}]})
+    jc_m = await db.meals.count_documents({"user_id": user_id, "date": today_str})
+    jc_water_q = {"user_id": user_id, "date": today_str}
+    jc_water = await db.water_logs.count_documents(jc_water_q) if "water_logs" in (await db.list_collection_names()) else 0
+    jc_supp = await db.supplement_logs.count_documents({"user_id": user_id, "date": today_str}) if "supplement_logs" in (await db.list_collection_names()) else 0
+    jornada_completa = 1 if (jc_w >= 1 and jc_m >= 1 and jc_water >= 1 and jc_supp >= 1) else 0
+
+    return {
+        "workouts_total": workouts_total,
+        "workouts_strength": workouts_strength,
+        "workouts_pre_planned": workouts_pre_planned,
+        "workouts_morning": workouts_morning,
+        "workouts_evening": workouts_evening,
+        "workout_variety": workout_variety,
+        "perfect_week": perfect_week,
+        "runs_total": runs_total,
+        "runs_total_km": round(runs_total_km, 1),
+        "runs_max_distance_km": round(runs_max_distance_km, 1),
+        "runs_pace_under_5": runs_pace_under_5,
+        "runs_pace_under_4": runs_pace_under_4,
+        "meals_total": meals_total,
+        "meals_with_macros": meals_with_macros,
+        "water_total_ml": int(water_total_ml or 0),
+        "water_perfect_days": water_perfect_days,
+        "recipes_saved": recipes_saved,
+        "recipes_logged": recipes_logged,
+        "supplements_logged": supplements_logged,
+        "weight_logs": weight_logs,
+        "coach_messages": coach_messages,
+        "ai_workouts_used": ai_workouts_used,
+        "ai_recipes_used": ai_recipes_used,
+        "ai_calc_used": ai_calc_used,
+        "planner_slots_filled": planner_slots_filled,
+        "planner_meals_logged": planner_meals_logged,
+        "weekly_goals_completed": weekly_goals_completed,
+        "streak_days": streak_days,
+        "streak_max": streak_max,
+        "account_age_days": account_age_days,
+        "profile_completed": profile_completed,
+        "is_pro": 1 if user_doc.get("is_pro") else 0,
+        "jornada_completa": jornada_completa,
+    }
+
+@api_router.get("/achievements")
+async def get_achievements(request: Request, category: Optional[str] = None):
+    """Returns full achievements catalog with per-user progress.
+
+    Free users: see all metadata but only first 10 are unlockable
+    (rest show as 'Pro to unlock'). Pro users: full access.
+    """
+    user = await get_current_user(request)
+    is_pro = bool(user.get("is_pro", False))
+    metrics = await _compute_user_metrics(user["user_id"])
+
+    out = []
+    unlocked_total = 0
+    for idx, ach in enumerate(ACHIEVEMENTS):
+        if category and ach.get("category") != category:
+            continue
+        metric_value = metrics.get(ach["trigger"], 0) or 0
+        threshold = ach["threshold"]
+        progress_ratio = min(1.0, metric_value / threshold) if threshold > 0 else 0
+        is_unlocked = metric_value >= threshold
+        # Free user: only first 10 in catalog (regardless of category) are claimable
+        free_claimable = (idx < 10)
+        is_pro_locked = (ach.get("pro_only", False) and not is_pro)
+        # If pro-locked, treat as locked even if metric reached
+        effective_unlocked = is_unlocked and not is_pro_locked
+        if effective_unlocked:
+            unlocked_total += 1
+        out.append({
+            **ach,
+            "progress": metric_value,
+            "progress_ratio": round(progress_ratio, 3),
+            "is_unlocked": effective_unlocked,
+            "is_pro_locked": is_pro_locked,
+            "is_free_preview": (not is_pro) and (not free_claimable) and (not ach.get("pro_only", False)),
+        })
+
+    return {
+        "achievements": out,
+        "categories": CATEGORIES,
+        "total": len(ACHIEVEMENTS),
+        "unlocked_count": unlocked_total,
+        "is_pro": is_pro,
+    }
 
 
 # ===== USER PROFILE =====
