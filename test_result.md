@@ -111,6 +111,49 @@ user_problem_statement: |
   - Google Play Billing integration with placeholder Product IDs (fitpulse_pro_monthly, fitpulse_pro_yearly)
 
 backend:
+  - task: "Bug Fix: Recipe log to meals — totals not summing to daily intake"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "FIXED. POST /api/recipes/{recipe_id}/log was creating meal docs WITHOUT top-level total_calories/total_protein/total_carbs/total_fat fields. Daily aggregation in GET /api/nutrition/daily and /api/dashboard reads these fields, so logged recipes were silently ignored. Changes: (1) log_recipe_as_meal now writes total_* at meal level (item.calories * qty), (2) sets both meal_type and type for backward-compat, (3) uses ml_ prefix matching POST /api/meals, (4) /nutrition/daily and /dashboard made resilient: prefer total_*, fallback to summing items[]. Need to test: log a saved recipe → verify daily totals reflect calories/macros immediately."
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 29/29 ASSERTIONS PASS. Test suite: /app/backend_test_recipe_log.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            ✅ Created saved recipe "Test Recipe xxxx" (calories=500, protein=30, carbs=60, fat=15) → recipe_id=r_*.
+            ✅ Baseline GET /api/nutrition/daily totals captured (calories=0, ...).
+            ✅ POST /api/recipes/{recipe_id}/log {quantity:2, meal_type:"lunch", date:today} → 200 returning:
+                - meal_id="ml_46b11d319e" (ml_* prefix ✓)
+                - total_calories=1000 ✓ (500*2)
+                - total_protein=60 ✓
+                - total_carbs=120 ✓
+                - total_fat=30 ✓
+                - meal_type="lunch" AND type="lunch" (backwards-compat) ✓
+                - items[0].name == recipe name ✓
+                - items[0].calories=1000 ✓ (multiplied by qty)
+                - items[0] also includes from_recipe=r_*, quantity=2.0, serving="1 porção".
+            ✅ GET /api/nutrition/daily after log: totals INCREASED by exactly Δcalories=1000, Δprotein=60, Δcarbs=120, Δfat=30.
+            ✅ GET /api/dashboard after log: today_calories +1000, today_protein +60.
+            ✅ LEGACY FALLBACK: Inserted meal directly via motor with items[] but NO total_* fields →
+               GET /api/nutrition/daily reflected items by summing them (Δcal=200, Δprot=10, Δcarb=25, Δfat=5). Fallback works.
+            ✅ DELETE /api/meals/{ml_*} → 200, daily totals dropped back by 1000.
+            ✅ DELETE for legacy meal → 200.
+            ✅ REGRESSION (no breaks):
+                - POST /api/meals (regular meal create) → 200
+                - GET /api/meals?date=today → 200, returns list
+                - GET /api/meals/frequent?limit=5 → 200, returns list
+                - GET /api/recipes → 200, returns {recipes, limit, is_pro, count}
+            Bug fix is fully working in production.
+
   - task: "AI generation rate limit (Free: 3/day)"
     implemented: true
     working: true

@@ -1105,21 +1105,31 @@ async def log_recipe_as_meal(recipe_id: str, request: Request):
         qty = float(body.get("quantity", 1) or 1)
     except (TypeError, ValueError):
         qty = 1.0
+    item_calories = round(recipe["calories"] * qty, 1)
+    item_protein = round(recipe["protein"] * qty, 1)
+    item_carbs = round(recipe["carbs"] * qty, 1)
+    item_fat = round(recipe["fat"] * qty, 1)
     meal = {
-        "meal_id": f"m_{uuid.uuid4().hex[:10]}",
+        "meal_id": f"ml_{uuid.uuid4().hex[:10]}",
         "user_id": user["user_id"],
-        "type": meal_type,
+        "meal_type": meal_type,
+        "type": meal_type,  # backwards-compat
         "date": date,
         "items": [{
             "name": recipe["name"],
-            "calories": round(recipe["calories"] * qty, 1),
-            "protein": round(recipe["protein"] * qty, 1),
-            "carbs": round(recipe["carbs"] * qty, 1),
-            "fat": round(recipe["fat"] * qty, 1),
+            "calories": item_calories,
+            "protein": item_protein,
+            "carbs": item_carbs,
+            "fat": item_fat,
             "from_recipe": recipe["recipe_id"],
             "quantity": qty,
             "serving": recipe.get("serving", "1 porção"),
         }],
+        # Top-level totals so /nutrition/daily and /dashboard count them
+        "total_calories": item_calories,
+        "total_protein": item_protein,
+        "total_carbs": item_carbs,
+        "total_fat": item_fat,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.meals.insert_one(meal)
@@ -1544,10 +1554,18 @@ async def get_daily_nutrition(request: Request, date: Optional[str] = None):
     meals = await db.meals.find({"user_id": user["user_id"], "date": date}, {"_id": 0}).to_list(100)
     totals = {"calories": 0, "protein": 0, "carbs": 0, "fat": 0}
     for m in meals:
-        totals["calories"] += m.get("total_calories", 0)
-        totals["protein"] += m.get("total_protein", 0)
-        totals["carbs"] += m.get("total_carbs", 0)
-        totals["fat"] += m.get("total_fat", 0)
+        # Prefer top-level totals; fallback to summing items[] for legacy records
+        if "total_calories" in m or "total_protein" in m:
+            totals["calories"] += m.get("total_calories", 0) or 0
+            totals["protein"] += m.get("total_protein", 0) or 0
+            totals["carbs"] += m.get("total_carbs", 0) or 0
+            totals["fat"] += m.get("total_fat", 0) or 0
+        else:
+            for it in (m.get("items") or []):
+                totals["calories"] += it.get("calories", 0) or 0
+                totals["protein"] += it.get("protein", 0) or 0
+                totals["carbs"] += it.get("carbs", 0) or 0
+                totals["fat"] += it.get("fat", 0) or 0
     user_goals = user.get("nutrition_goals", {"calories": 2000, "protein": 150, "carbs": 250, "fat": 70})
     return {"date": date, "totals": totals, "goals": user_goals, "meals": meals}
 
@@ -1574,10 +1592,18 @@ async def get_dashboard(request: Request):
     ).to_list(50)
     total_volume_week = sum(s.get("total_volume", 0) for s in sessions_this_week)
     workouts_this_week = len(sessions_this_week)
-    # Today's nutrition
+    # Today's nutrition (resilient: prefer total_*, fallback to items[])
     today_meals = await db.meals.find({"user_id": user_id, "date": today}, {"_id": 0}).to_list(50)
-    today_calories = sum(m.get("total_calories", 0) for m in today_meals)
-    today_protein = sum(m.get("total_protein", 0) for m in today_meals)
+    today_calories = 0
+    today_protein = 0
+    for m in today_meals:
+        if "total_calories" in m or "total_protein" in m:
+            today_calories += m.get("total_calories", 0) or 0
+            today_protein += m.get("total_protein", 0) or 0
+        else:
+            for it in (m.get("items") or []):
+                today_calories += it.get("calories", 0) or 0
+                today_protein += it.get("protein", 0) or 0
     # Streak and level
     streak = user.get("streak", 0)
     level = user.get("level", 1)
