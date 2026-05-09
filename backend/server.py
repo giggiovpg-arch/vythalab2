@@ -3254,6 +3254,149 @@ async def delete_reminder(reminder_id: str, request: Request):
     return {"deleted": True}
 
 
+# =============================================================
+# In-app Notifications — unread badge / mark-as-read
+# =============================================================
+
+@api_router.get("/notifications/unread-count")
+async def notifications_unread_count(request: Request):
+    """Return the number of unread in-app notifications.
+
+    Currently sources from:
+      - Newly unlocked achievements (since user last opened the inbox).
+
+    Tracked via user.last_seen_unlocked_count: int (default 0).
+    """
+    user = await get_current_user(request)
+    metrics = await _compute_user_metrics(user["user_id"])
+    is_pro = bool(user.get("is_pro", False))
+    unlocked_total = 0
+    for idx, ach in enumerate(ACHIEVEMENTS):
+        metric_value = metrics.get(ach["trigger"], 0) or 0
+        threshold = ach["threshold"]
+        is_pro_locked = (ach.get("pro_only", False) and not is_pro)
+        if (metric_value >= threshold) and not is_pro_locked:
+            unlocked_total += 1
+    last_seen = int(user.get("last_seen_unlocked_count", 0) or 0)
+    unread = max(0, unlocked_total - last_seen)
+    return {
+        "unread": unread,
+        "unlocked_total": unlocked_total,
+        "last_seen": last_seen,
+    }
+
+
+@api_router.post("/notifications/mark-all-read")
+async def notifications_mark_all_read(request: Request):
+    """Mark all current notifications as read by snapshotting the unlocked count."""
+    user = await get_current_user(request)
+    metrics = await _compute_user_metrics(user["user_id"])
+    is_pro = bool(user.get("is_pro", False))
+    unlocked_total = 0
+    for idx, ach in enumerate(ACHIEVEMENTS):
+        metric_value = metrics.get(ach["trigger"], 0) or 0
+        threshold = ach["threshold"]
+        is_pro_locked = (ach.get("pro_only", False) and not is_pro)
+        if (metric_value >= threshold) and not is_pro_locked:
+            unlocked_total += 1
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"last_seen_unlocked_count": unlocked_total}},
+    )
+    return {"unread": 0, "last_seen": unlocked_total}
+
+
+# =============================================================
+# Muscle Recovery — dedicated endpoint (also available embedded
+# inside /api/dashboard/training-pulse).
+# =============================================================
+
+@api_router.get("/recovery")
+async def get_muscle_recovery(request: Request):
+    """Per-muscle recovery state based on most recent training session.
+
+    Returns: {
+      muscles: [
+        { name, label, status: 'ready'|'resting',
+          hours_ago, recovery_hours, ready_in_hours }
+      ]
+    }
+    Status semantics: 'ready' once `hours_ago >= RECOVERY_HOURS[muscle]`.
+    """
+    user = await get_current_user(request)
+    # Pull last 14d of sessions to find the most recent training of each muscle
+    since = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
+    sessions = await db.workout_sessions.find(
+        {"user_id": user["user_id"], "created_at": {"$gte": since}},
+        {"_id": 0},
+    ).sort("created_at", -1).to_list(200)
+
+    muscle_last: dict = {}
+    for s in sessions:
+        date_str = s.get("date") or ""
+        created = s.get("created_at") or (date_str + "T12:00:00+00:00")
+        exercises = s.get("exercises") or []
+        if not exercises and s.get("workout_id"):
+            wk = await db.workouts.find_one({"workout_id": s["workout_id"]}, {"_id": 0})
+            if wk:
+                exercises = [{"name": e.get("name")} for e in wk.get("exercises", [])]
+        for ex in exercises:
+            ex_name = ex.get("exercise_name") or ex.get("name") or ""
+            for m in lookup_muscles(ex_name).keys():
+                cur_iso = muscle_last.get(m)
+                if not cur_iso or created > cur_iso:
+                    muscle_last[m] = created
+
+    now = datetime.now(timezone.utc)
+    out = []
+    for m, hrs in RECOVERY_HOURS.items():
+        last_iso = muscle_last.get(m)
+        if not last_iso:
+            out.append({
+                "muscle": m,
+                "name": MUSCLE_LABELS_PT[m],
+                "label": MUSCLE_LABELS_PT[m],
+                "status": "ready",
+                "hours_ago": None,
+                "recovery_hours": hrs,
+                "ready_in_hours": 0,
+            })
+            continue
+        try:
+            last_dt = datetime.fromisoformat(last_iso.replace("Z", "+00:00"))
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            out.append({
+                "muscle": m,
+                "name": MUSCLE_LABELS_PT[m],
+                "label": MUSCLE_LABELS_PT[m],
+                "status": "ready",
+                "hours_ago": None,
+                "recovery_hours": hrs,
+                "ready_in_hours": 0,
+            })
+            continue
+        hours_ago = (now - last_dt).total_seconds() / 3600
+        status = "ready" if hours_ago >= hrs else "resting"
+        out.append({
+            "muscle": m,
+            "name": MUSCLE_LABELS_PT[m],
+            "label": MUSCLE_LABELS_PT[m],
+            "status": status,
+            "hours_ago": round(hours_ago, 1),
+            "recovery_hours": hrs,
+            "ready_in_hours": max(0, round(hrs - hours_ago, 1)),
+        })
+
+    # Sort: resting first (most recently trained / closest to ready), then ready
+    out.sort(key=lambda r: (
+        0 if r["status"] == "resting" else 1,
+        r["ready_in_hours"] if r["status"] == "resting" else (r["hours_ago"] or 0),
+    ))
+    return {"muscles": out}
+
+
 
 # =============================================================
 # Weekly Schedule (Calendário) — repeating weekly agenda

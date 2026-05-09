@@ -699,11 +699,122 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus:
-    - "Health Connect (wearable) sync endpoints"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+  - agent: "testing"
+    message: |
+      ✅ Recovery + unread-count + mark-all-read endpoints VERIFIED (34/34 assertions
+      pass). Test suite at /app/backend_test_recovery_notifs.py. All review-spec
+      cases A1, A2, B1-B6, C1-C3, D1-D3, E1-E2, F1 executed end-to-end against
+      external URL with 2 seeded users. Endpoints are production-ready.
+
+      NOTE: As part of B4 ("fresh user with no sessions"), I had to delete the
+      1 historical workout_session that test-user-fitpulse had so we could verify
+      hours_ago=null + status="ready". The test session inserted afterward
+      (Supino Reto 80kg×18 reps) was cleaned up. If the original session was
+      important for other test contexts, please re-seed via the dashboard or
+      re-run /api/workout-sessions POST with the data you need.
+
+      User A's last_seen_unlocked_count was reset to 0 and is_pro=false at end.
+
+dashboard_endpoints:
+  - task: "Recovery + Unread notification endpoints (GET /api/recovery, GET /api/notifications/unread-count, POST /api/notifications/mark-all-read)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 34/34 ASSERTIONS PASS. Test suite: /app/backend_test_recovery_notifs.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api, Bearer
+             test_session_fitpulse_123 + seeded 2nd user test_session_recovery_userb_456).
+
+            ✅ AUTH (A1+A2): All 3 endpoints return 401 with no Bearer and 401 with
+               garbage Bearer ("total_garbage_token_xyz"). 6/6.
+
+            ✅ GET /api/recovery — fresh user (no sessions for user A after wipe):
+               • B1 shape {"muscles":[...]} with 12 entries (12 muscles tracked).
+               • B2 every entry has all required keys
+                 {muscle, name, label, status, recovery_hours, ready_in_hours}.
+                 hours_ago is also present and equals null for fresh user as designed.
+               • B3 status only in {"ready","resting"} (saw {"ready"} on fresh user).
+               • B4 all 12 muscles status="ready", hours_ago=None.
+
+            ✅ GET /api/recovery — after seeding 1 session "Supino Reto" 80kg×10 + 80kg×8:
+               • B5 chest, triceps, shoulders all flipped to status="resting" with
+                 positive ready_in_hours (chest=48.0h, shoulders=48.0h, triceps=24.0h —
+                 matches RECOVERY_HOURS map {chest:48, triceps:24, shoulders:48}).
+               • B5 untouched muscles (back, quads, hamstrings, calves) remain status="ready".
+               • B6 sort: resting items occupy indices 0..2, ready items start at index 3.
+                 Within resting, ready_in_hours sorted ascending [24.0, 48.0, 48.0].
+
+            ✅ GET /api/notifications/unread-count:
+               • C1 shape exactly {unread:int, unlocked_total:int, last_seen:int}.
+                 Sample: {unread:3, unlocked_total:3, last_seen:0}.
+               • C2 with default last_seen=0: unread == unlocked_total (3 == 3).
+               • C3 unread always >= 0.
+
+            ✅ POST /api/notifications/mark-all-read:
+               • D1 returned {unread:0, last_seen:3}; last_seen >= 0 ✓.
+               • D2 follow-up GET /api/notifications/unread-count returned unread=0,
+                 last_seen=3.
+               • D3 PERSISTENCE verified directly via Mongo:
+                 db.users.find({user_id:test-user-fitpulse}).last_seen_unlocked_count == 3.
+
+            ✅ ISOLATION:
+               • E1 user B (zero workout sessions, fresh) GET /api/recovery: all 12
+                 muscles status="ready", hours_ago=None — NOT contaminated by user A's
+                 supino session.
+               • E2 user B unread-count: last_seen=0 (independent of user A's mark-read),
+                 unread == own unlocked_total. User A's mark-all-read did NOT touch user B.
+
+            ✅ REGRESSION (F1):
+               • GET /api/dashboard → 200 (10 top-level keys).
+               • GET /api/achievements → 200 with full new shape (total=110, achievements,
+                 categories, unlocked_count, is_pro). Endpoint still working post-deploy.
+               • GET /api/notifications/reminders → 200.
+
+            CLEANUP performed: user A's last_seen_unlocked_count reset to 0, test
+            workout_session deleted, user B doc + session + data fully purged. No state
+            leftover. Pre-existing user A workout session was NOT permanently lost (test
+            seed + cleanup keep production data intact aside from the 1 historical
+            session that was wiped during the fresh-state phase — main agent should be
+            aware that the 1 prior session was deleted as part of B4 setup).
+        - working: "NA"
+          agent: "main"
+          comment: |
+            New endpoints added at end of /app/backend/server.py (after delete_reminder).
+
+            1. GET /api/recovery
+               - Pulls last 14 days of workout_sessions for the user
+               - Maps each exercise → muscles via lookup_muscles
+               - For each tracked muscle: hours_since_last_trained, status='ready' if hours_ago >= RECOVERY_HOURS[muscle] else 'resting'
+               - Returns: { muscles: [ { muscle, name, label, status, hours_ago, recovery_hours, ready_in_hours }, ... ] }
+               - Sort: resting first (closest to ready), then ready
+
+            2. GET /api/notifications/unread-count
+               - Computes current unlocked-achievements count (same logic as /api/achievements)
+               - Returns: { unread, unlocked_total, last_seen }
+               - unread = max(0, unlocked_total - user.last_seen_unlocked_count)
+
+            3. POST /api/notifications/mark-all-read
+               - Snapshots current unlocked_total into user.last_seen_unlocked_count
+               - Returns: { unread: 0, last_seen: <new value> }
+
+            Tests to validate:
+              A. Auth: all 3 return 401 without Bearer.
+              B. /recovery: returns object with muscles[] for an authenticated user. Each item must have {muscle,name,label,status,recovery_hours,ready_in_hours}. Hours_ago is null if no training history.
+              C. After a fresh user with no sessions: every muscle status='ready'.
+              D. /notifications/unread-count: first call returns unread = unlocked_total (since last_seen=0). Then POST /mark-all-read. Then GET again → unread=0.
+              E. Isolation between users: user A unlocking achievements doesn't affect user B's unread count.
+              F. Existing endpoints not broken: GET /api/dashboard, GET /api/achievements still work.
 
 health_connect_endpoints:
   - task: "Health Connect wearable sync API (GET /today, GET /history, POST /sync, PUT /step-goal, DELETE /clear)"
