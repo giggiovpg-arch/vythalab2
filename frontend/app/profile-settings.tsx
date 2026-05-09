@@ -1,17 +1,25 @@
-import { View, Text, StyleSheet, ScrollView,  TouchableOpacity, RefreshControl, Alert, TextInput, Modal } from 'react-native';
+/**
+ * VythaLab — Profile screen.
+ * Hero card · 4 stat tiles · PRs · quick Pro features · Nutrition goals ·
+ * Pro upgrade hero · 4 expandable sections · Active goals · Logout / Delete.
+ */
+import {
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl,
+  Alert, TextInput, Modal, Image,
+} from 'react-native';
 import SafeScreen from '../components/SafeScreen';
 import MacroCalculator from '../components/MacroCalculator';
 import LeanMassCalculator from '../components/LeanMassCalculator';
-import { useTheme as useThemeCtx } from '../context/ThemeContext';
-
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+// ─── Types ──────────────────────────────────────────────
 interface Profile {
   user_id: string;
   email: string;
@@ -19,23 +27,152 @@ interface Profile {
   picture: string;
   streak: number;
   level: number;
+  level_name?: string;
   xp: number;
+  xp_to_next_level?: number;
   total_workouts: number;
   total_prs: number;
   achievements_count: number;
   nutrition_goals: { calories: number; protein: number; carbs: number; fat: number };
+  today_calories?: number;
+  today_protein?: number;
+  today_carbs?: number;
+  today_fat?: number;
+  is_pro?: boolean;
+  prs?: { exercise: string; value: string; subtitle: string }[];
 }
 
+// ─── Helper components ──────────────────────────────────
+function StatTile({ icon, value, label, color }: { icon: keyof typeof Ionicons.glyphMap; value: string | number; label: string; color: string }) {
+  return (
+    <View style={s.statTile}>
+      <View style={[s.statIconBg, { backgroundColor: `${color}1A` }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
+      <Text style={s.statVal}>{value}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function MacroRing({ value, max, color, label, unit = '' }: { value: number; max: number; color: string; label: string; unit?: string }) {
+  const pct = Math.min(1, Math.max(0, max > 0 ? value / max : 0));
+  return (
+    <View style={s.macroCol}>
+      <View style={s.ringWrap}>
+        <View style={[s.ringTrack, { borderColor: `${color}33` }]} />
+        <LinearGradient
+          colors={[color, color]}
+          style={[s.ringFill, { borderColor: color, opacity: 0.4 + pct * 0.6 }]}
+        />
+        <View style={s.ringInner}>
+          <Text style={s.ringValue}>{Math.round(value)}{unit && <Text style={s.ringUnit}>{unit}</Text>}</Text>
+          <Text style={s.ringMax}>/ {max}{unit}</Text>
+        </View>
+      </View>
+      <Text style={s.macroLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function MenuRow({
+  icon, color, label, badge, onPress, disabled, sub,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  label: string;
+  badge?: 'PRO' | 'GRÁTIS' | string;
+  onPress?: () => void;
+  disabled?: boolean;
+  sub?: string;
+}) {
+  return (
+    <TouchableOpacity
+      style={[s.menuRow, disabled && { opacity: 0.5 }]}
+      activeOpacity={0.75}
+      onPress={onPress}
+      disabled={disabled}
+    >
+      <View style={[s.menuIcon, { backgroundColor: `${color}1A` }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.menuLabel}>{label}</Text>
+        {sub ? <Text style={s.menuSub}>{sub}</Text> : null}
+      </View>
+      {badge === 'PRO' && (
+        <View style={s.proBadge}>
+          <Text style={s.proBadgeText}>PRO</Text>
+        </View>
+      )}
+      {badge === 'GRÁTIS' && (
+        <View style={s.freeBadge}>
+          <Text style={s.freeBadgeText}>GRÁTIS</Text>
+        </View>
+      )}
+      {badge && badge !== 'PRO' && badge !== 'GRÁTIS' && (
+        <View style={[s.proBadge, { backgroundColor: '#FBBF24', borderColor: '#FBBF24' }]}>
+          <Text style={[s.proBadgeText, { color: '#000' }]}>{badge}</Text>
+        </View>
+      )}
+      <Ionicons name="chevron-forward" size={18} color="#3F3F46" />
+    </TouchableOpacity>
+  );
+}
+
+function CollapsibleSection({
+  title, icon, color, expanded, onToggle, children,
+}: {
+  title: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={s.sectionCard}>
+      <TouchableOpacity style={s.sectionHeader} onPress={onToggle} activeOpacity={0.7}>
+        <View style={[s.sectionIcon, { backgroundColor: `${color}1A` }]}>
+          <Ionicons name={icon} size={20} color={color} />
+        </View>
+        <Text style={s.sectionTitle}>{title}</Text>
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#71717A" />
+      </TouchableOpacity>
+      {expanded && <View style={{ marginTop: 8 }}>{children}</View>}
+    </View>
+  );
+}
+
+function GoalProgress({ label, current, target, unit, pct }: { label: string; current: number; target: number; unit: string; pct: number }) {
+  const pctClamped = Math.min(1, Math.max(0, pct));
+  return (
+    <View style={s.goalItem}>
+      <View style={s.goalRow}>
+        <Text style={s.goalLabel}>{label}</Text>
+        <Text style={s.goalValue}>{current}/{target}{unit}</Text>
+      </View>
+      <View style={s.goalTrack}>
+        <LinearGradient
+          colors={['#22D3EE', '#22E59A']}
+          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+          style={[s.goalFill, { width: `${pctClamped * 100}%` }]}
+        />
+      </View>
+      <Text style={s.goalPct}>{Math.round(pctClamped * 100)}%</Text>
+    </View>
+  );
+}
+
+// ─── Main screen ────────────────────────────────────────
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [showGoals, setShowGoals] = useState(false);
   const [showCalc, setShowCalc] = useState(false);
   const [showLBM, setShowLBM] = useState(false);
-  const { theme } = useThemeCtx();
-  const cardTheme = { backgroundColor: theme.bgCard, borderColor: theme.borderColor };
+  const [showGoals, setShowGoals] = useState(false);
   const [goalCal, setGoalCal] = useState('');
   const [goalProt, setGoalProt] = useState('');
   const [goalCarbs, setGoalCarbs] = useState('');
@@ -44,34 +181,37 @@ export default function ProfileScreen() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
+  // Expansion state for the 4 collapsible sections
+  const [openSection, setOpenSection] = useState<string | null>(null);
+  const toggle = (id: string) => setOpenSection(prev => (prev === id ? null : id));
+
+  const isPro = !!(profile?.is_pro || user?.is_pro);
+
   const fetchProfile = async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
       const res = await fetch(`${BACKEND_URL}/api/profile`, {
-        headers: { 'Authorization': `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) setProfile(await res.json());
     } catch (e) { console.log(e); }
   };
 
   useEffect(() => { fetchProfile(); }, []);
-
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await fetchProfile();
     setRefreshing(false);
   }, []);
 
+  const navTo = (href: Href) => () => router.push(href);
+  const proGate = (href: Href) => () => isPro ? router.push(href) : router.push('/paywall');
+
   const handleLogout = () => {
     Alert.alert('Sair', 'Deseja realmente sair?', [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Sair', style: 'destructive', onPress: logout },
     ]);
-  };
-
-  const openDeleteModal = () => {
-    setDeleteConfirmText('');
-    setShowDeleteModal(true);
   };
 
   const handleDeleteAccount = async () => {
@@ -84,612 +224,476 @@ export default function ProfileScreen() {
       const token = await AsyncStorage.getItem('session_token');
       const res = await fetch(`${BACKEND_URL}/api/auth/delete-account`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         await AsyncStorage.removeItem('session_token');
         setShowDeleteModal(false);
-        Alert.alert(
-          'Conta excluída',
-          'Todos os seus dados foram removidos permanentemente.',
-          [{ text: 'OK', onPress: () => { logout(); router.replace('/'); } }]
-        );
-      } else {
-        const j = await res.json().catch(() => ({}));
-        Alert.alert('Erro', j.detail || 'Falha ao excluir a conta. Tente novamente.');
+        Alert.alert('Conta excluída', 'Todos os seus dados foram removidos permanentemente.',
+          [{ text: 'OK', onPress: () => { logout(); router.replace('/'); } }]);
       }
-    } catch (e) {
-      Alert.alert('Erro', 'Falha na conexão. Verifique sua internet e tente novamente.');
-    }
+    } catch { Alert.alert('Erro', 'Falha ao excluir conta'); }
     setDeleting(false);
   };
 
-  const openGoalsEditor = () => {
-    setGoalCal(String(profile?.nutrition_goals?.calories || 2000));
-    setGoalProt(String(profile?.nutrition_goals?.protein || 150));
-    setGoalCarbs(String(profile?.nutrition_goals?.carbs || 250));
-    setGoalFat(String(profile?.nutrition_goals?.fat || 70));
+  const openGoalsModal = () => {
+    const g = profile?.nutrition_goals || { calories: 2300, protein: 150, carbs: 250, fat: 70 };
+    setGoalCal(String(g.calories));
+    setGoalProt(String(g.protein));
+    setGoalCarbs(String(g.carbs));
+    setGoalFat(String(g.fat));
     setShowGoals(true);
   };
 
   const saveGoals = async () => {
-    try {
-      const token = await AsyncStorage.getItem('session_token');
-      await fetch(`${BACKEND_URL}/api/nutrition/goals`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ calories: parseFloat(goalCal) || 2000, protein: parseFloat(goalProt) || 150, carbs: parseFloat(goalCarbs) || 250, fat: parseFloat(goalFat) || 70 }),
-      });
+    const token = await AsyncStorage.getItem('session_token');
+    const body = {
+      calories: parseInt(goalCal, 10) || 0,
+      protein: parseInt(goalProt, 10) || 0,
+      carbs: parseInt(goalCarbs, 10) || 0,
+      fat: parseInt(goalFat, 10) || 0,
+    };
+    const res = await fetch(`${BACKEND_URL}/api/profile/nutrition-goals`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
       setShowGoals(false);
       fetchProfile();
-      Alert.alert('Salvo!', 'Metas nutricionais atualizadas');
-    } catch (e) { Alert.alert('Erro', 'Falha ao salvar'); }
+    }
   };
 
-  const levelNames = ['Novato', 'Iniciante', 'Regular', 'Intermediário', 'Avançado', 'Elite', 'Mestre', 'Lendário', 'Imortal', 'Divino'];
-  const levelName = levelNames[Math.min((profile?.level || 1) - 1, levelNames.length - 1)];
+  // ─── derived ───
+  const goals = profile?.nutrition_goals || { calories: 2300, protein: 150, carbs: 250, fat: 70 };
+  const ate = {
+    cal: Math.round(profile?.today_calories || 0),
+    p: Math.round(profile?.today_protein || 0),
+    c: Math.round(profile?.today_carbs || 0),
+    f: Math.round(profile?.today_fat || 0),
+  };
+  const xpToNext = profile?.xp_to_next_level || 320;
+  const xpProgress = profile && xpToNext > 0 ? Math.min(1, (profile.xp || 0) / (profile.xp + xpToNext)) : 0;
+  const levelName = profile?.level_name || (profile && profile.level >= 30 ? 'Lenda' : profile && profile.level >= 15 ? 'Avançado' : profile && profile.level >= 5 ? 'Intermediário' : 'Novato');
+
+  const initials = (profile?.name || user?.name || 'A')
+    .split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
 
   return (
-    <SafeScreen includeBottom>
-      <View style={styles.headerBar}>
-        <TouchableOpacity testID="profile-back-btn" onPress={() => router.back()} style={styles.headerBtn}>
-          <Ionicons name="chevron-back" size={24} color="#FFF" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Perfil</Text>
-        <View style={styles.headerBtn} />
-      </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}>
-
-        {/* User Info */}
-        <View style={styles.userCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{user?.name?.charAt(0) || 'U'}</Text>
-          </View>
-          <Text style={styles.userName}>{user?.name || 'Atleta'}</Text>
-          <Text style={styles.userEmail}>{user?.email || ''}</Text>
-          <View style={styles.levelBadge}>
-            <Text style={styles.levelText}>{levelName} • Nível {profile?.level || 1}</Text>
-          </View>
-        </View>
-
-        {/* Stats */}
-        <View style={styles.statsGrid}>
-          <View style={styles.statItem}>
-            <Ionicons name="flame" size={20} color="#FFFFFF" />
-            <Text style={styles.statValue}>{profile?.streak || 0}</Text>
-            <Text style={styles.statLabel}>Streak</Text>
-          </View>
-          <View style={styles.statItem}>
-            <Ionicons name="barbell" size={20} color="#FFFFFF" />
-            <Text style={styles.statValue}>{profile?.total_workouts || 0}</Text>
-            <Text style={styles.statLabel}>Treinos</Text>
-          </View>
-          <TouchableOpacity
-            testID="profile-prs-stat"
-            style={styles.statItem}
-            onPress={() => router.push('/records')}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="trophy" size={20} color="#FFD400" />
-            <Text style={styles.statValue}>{profile?.total_prs || 0}</Text>
-            <Text style={styles.statLabel}>PRs</Text>
+    <SafeScreen>
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={s.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
+      >
+        {/* HEADER */}
+        <View style={s.headerBar}>
+          <Text style={s.headerTitle}>Perfil</Text>
+          <TouchableOpacity onPress={navTo('/theme-settings')} style={s.gearBtn}>
+            <Ionicons name="settings-outline" size={22} color="#FFFFFF" />
           </TouchableOpacity>
-          <View style={styles.statItem}>
-            <Ionicons name="medal" size={20} color="#FFFFFF" />
-            <Text style={styles.statValue}>{profile?.achievements_count || 0}</Text>
-            <Text style={styles.statLabel}>Conquistas</Text>
+        </View>
+
+        {/* HERO CARD */}
+        <View style={s.heroCard}>
+          <View style={s.avatarOuter}>
+            <View style={s.avatarGlow} />
+            {profile?.picture ? (
+              <Image source={{ uri: profile.picture }} style={s.avatarImg} />
+            ) : (
+              <View style={s.avatarFallback}>
+                <Text style={s.avatarInitials}>{initials}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={s.userName}>{profile?.name || user?.name || 'Atleta'}</Text>
+          <View style={s.levelPill}>
+            <Ionicons name="ribbon" size={14} color="#22D3EE" />
+            <Text style={s.levelText}>{levelName} · Nível {profile?.level || 1}</Text>
+          </View>
+          <Text style={s.xpHint}>{xpToNext} XP até o próximo nível</Text>
+          <View style={s.xpTrack}>
+            <LinearGradient
+              colors={['#22E59A', '#22D3EE']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={[s.xpFill, { width: `${xpProgress * 100}%` }]}
+            />
           </View>
         </View>
 
-        {/* My Records (FREE feature) — quick access to records page */}
-        <TouchableOpacity
-          testID="open-records-btn"
-          style={styles.recordsCard}
-          activeOpacity={0.85}
-          onPress={() => router.push('/records')}
-        >
-          <View style={styles.recordsIconBox}>
-            <Ionicons name="trophy" size={20} color="#000" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.recordsTitle}>Meus Recordes</Text>
-            <Text style={styles.recordsSub}>
-              {profile?.total_prs ? `${profile.total_prs} ${profile.total_prs === 1 ? 'PR registrado' : 'PRs registrados'}` : 'Bata seu primeiro PR'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#000" />
-        </TouchableOpacity>
+        {/* 4 STAT TILES */}
+        <View style={s.statsRow}>
+          <StatTile icon="flame" color="#F97316" value={profile?.streak ?? 0} label="DIAS STREAK" />
+          <StatTile icon="barbell" color="#22D3EE" value={profile?.total_workouts ?? 0} label="TREINOS" />
+          <StatTile icon="trophy" color="#FBBF24" value={profile?.total_prs ?? 0} label="PRS" />
+          <StatTile icon="ribbon" color="#A78BFA" value={profile?.achievements_count ?? 0} label="CONQUISTAS" />
+        </View>
 
-        {/* Macro Calculator (visible to all, Pro-only to use) */}
-        <TouchableOpacity
-          testID="open-calculator-btn"
-          style={[styles.calcCard, cardTheme]}
-          activeOpacity={0.85}
-          onPress={() => {
-            if (!user?.is_pro) {
-              router.push('/paywall');
-              return;
-            }
-            setShowCalc(true);
-          }}
-        >
-          <View style={styles.calcIconBox}>
-            <Ionicons name="calculator" size={20} color="#FFF" />
+        {/* RECORDES PESSOAIS */}
+        <TouchableOpacity activeOpacity={0.85} onPress={navTo('/records')} style={s.prCard}>
+          <View style={s.prHeader}>
+            <View style={s.prTitleRow}>
+              <View style={s.prTitleIcon}>
+                <Ionicons name="trophy" size={20} color="#FBBF24" />
+              </View>
+              <Text style={s.prTitle}>Recordes Pessoais</Text>
+            </View>
+            <Text style={s.linkText}>Ver todos</Text>
           </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Calculadora de Macros</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
+          <View style={s.prList}>
+            {(profile?.prs && profile.prs.length > 0 ? profile.prs : [
+              { exercise: 'Supino', value: '100kg', subtitle: '1RM' },
+              { exercise: 'Agachamento', value: '140kg', subtitle: '1RM' },
+              { exercise: '5K', value: '22:14', subtitle: 'Melhor tempo' },
+            ]).slice(0, 3).map((pr, i) => (
+              <View key={i} style={s.prRow}>
+                <View>
+                  <Text style={s.prExercise}>{pr.exercise}</Text>
+                  <Text style={s.prSub}>{pr.subtitle}</Text>
                 </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro
-                ? 'Calcule calorias e macros (Katch-McArdle)'
-                : 'Disponível no VythaLab Pro'}
-            </Text>
+                <Text style={s.prValue}>{pr.value}</Text>
+              </View>
+            ))}
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
         </TouchableOpacity>
 
-        {/* Meal Planner (Pro) */}
-        <TouchableOpacity
-          testID="meal-planner-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => {
-            if (!user?.is_pro) { router.push('/paywall'); return; }
-            router.push('/meal-planner');
-          }}
-        >
-          <View style={styles.calcIconBox}>
-            <Ionicons name="calendar" size={20} color="#FFF" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Planejador Semanal</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro ? 'Planeje refeições e gere lista de compras' : 'Disponível no VythaLab Pro'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
+        {/* QUICK PRO MENU */}
+        <View style={s.cardPlain}>
+          <MenuRow icon="calculator" color="#22D3EE" label="Calculadora de Macros" badge={isPro ? undefined : 'PRO'} onPress={() => isPro ? setShowCalc(true) : router.push('/paywall')} />
+          <View style={s.divider} />
+          <MenuRow icon="restaurant" color="#22E59A" label="Planejador Semanal" badge={isPro ? undefined : 'PRO'} onPress={proGate('/meal-planner')} />
+          <View style={s.divider} />
+          <MenuRow icon="sparkles" color="#A78BFA" label="Coach AI" badge={isPro ? undefined : 'PRO'} onPress={proGate('/coach-chat')} />
+          <View style={s.divider} />
+          <MenuRow icon="alert-circle" color="#FBBF24" label="Detector de Platô" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
+          <View style={s.divider} />
+          <MenuRow icon="time" color="#22C7FF" label="Histórico Completo" badge={isPro ? undefined : 'PRO'} onPress={proGate('/exercise-history')} />
+          <View style={s.divider} />
+          <MenuRow icon="body" color="#F97316" label="Recuperação Muscular" onPress={navTo('/(tabs)/progress')} />
+        </View>
 
-        {/* Lean Body Mass + TDEE Calculator (Katch-McArdle) — PRO */}
-        <TouchableOpacity
-          testID="open-lbm-calc-btn"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => {
-            if (!user?.is_pro) { router.push('/paywall'); return; }
-            setShowLBM(true);
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={styles.calcIconBox}>
-            <Ionicons name="fitness" size={20} color="#FFF" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Massa Magra & TDEE</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro ? 'Fórmula Katch-McArdle (mais precisa)' : 'Disponível no VythaLab Pro'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* Insights Section */}
-        <Text style={[styles.sectionTitle, { marginTop: 20, marginBottom: 12 }]}>Insights & Coach</Text>
-
-        {/* Weekly Summary — FREE */}
-        <TouchableOpacity
-          testID="weekly-summary-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => router.push('/weekly-summary')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#1a1a0a' }]}>
-            <Ionicons name="stats-chart" size={20} color="#FBBF24" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Resumo Semanal</Text>
-            </View>
-            <Text style={styles.calcSub}>Compare semanas, PRs e compartilhe</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* TDEE Auto-Recalc — PRO */}
-        <TouchableOpacity
-          testID="tdee-recalc-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => {
-            if (!user?.is_pro) { router.push('/paywall'); return; }
-            router.push('/tdee-recalc');
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#0c1f2e' }]}>
-            <Ionicons name="trending-up" size={20} color="#3B82F6" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>TDEE Auto-Recalcular</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro ? 'IA recalcula calorias com base no seu progresso real' : 'Disponível no VythaLab Pro'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* Macros Coach — PRO */}
-        <TouchableOpacity
-          testID="macros-coach-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => {
-            if (!user?.is_pro) { router.push('/paywall'); return; }
-            router.push('/macros-coach');
-          }}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#1a0e2e' }]}>
-            <Ionicons name="sparkles" size={20} color="#A855F7" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Coach AI · Nutrição</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>
-              {user?.is_pro ? 'GPT-5.2 analisa sua semana e sugere ajustes' : 'Disponível no VythaLab Pro'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* Weekly Goals — FREE (limit 1) / PRO (unlimited) */}
-        <TouchableOpacity
-          testID="weekly-goals-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => router.push('/weekly-goals')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#0a1f1a' }]}>
-            <Ionicons name="flag" size={20} color="#10B981" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Minhas Metas</Text>
-              {!user?.is_pro && (
-                <View style={styles.freeLimitPill}><Text style={styles.freeLimitText}>1 ativa</Text></View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>{user?.is_pro ? 'Metas ilimitadas, sem prazo' : 'Free: 1 meta ativa · Pro: ilimitadas'}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* Training Time Analysis — FREE */}
-        <TouchableOpacity
-          testID="training-time-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => router.push('/training-time')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#1a1a0a' }]}>
-            <Ionicons name="time" size={20} color="#FBBF24" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Análise de Horário</Text>
-              <View style={styles.freePill}><Text style={styles.freePillText}>GRÁTIS</Text></View>
-            </View>
-            <Text style={styles.calcSub}>Descubra seu melhor horário para treinar</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        {/* Theme color picker — PRO themes */}
-        <TouchableOpacity
-          testID="theme-settings-link"
-          style={[styles.calcRow, cardTheme]}
-          onPress={() => router.push('/theme-settings')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.calcIconBox, { backgroundColor: '#1a0e2e' }]}>
-            <Ionicons name="color-palette" size={20} color="#A855F7" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={styles.calcTitleRow}>
-              <Text style={styles.calcTitle}>Tema de Cores</Text>
-              {!user?.is_pro && (
-                <View style={styles.proPill}>
-                  <Ionicons name="lock-closed" size={9} color="#000" />
-                  <Text style={styles.proPillText}>7 PRO</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.calcSub}>{user?.is_pro ? 'Personalize cores do app' : '1 grátis · 7 temas Pro'}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#71717A" />
-        </TouchableOpacity>
-
-        <View style={styles.section}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.sectionTitle}>Metas Nutricionais</Text>
-            <TouchableOpacity testID="edit-goals-btn" onPress={openGoalsEditor}>
-              <Ionicons name="pencil-outline" size={18} color="#A1A1AA" />
+        {/* METAS NUTRICIONAIS */}
+        <View style={s.cardPlain}>
+          <View style={s.cardTopRow}>
+            <Text style={s.cardTitle}>Metas Nutricionais</Text>
+            <TouchableOpacity onPress={openGoalsModal}>
+              <Text style={s.linkText}>Editar</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.goalsGrid}>
-            <View style={styles.goalItem}>
-              <Text style={styles.goalValue}>{profile?.nutrition_goals?.calories || 2000}</Text>
-              <Text style={styles.goalLabel}>Calorias</Text>
-            </View>
-            <View style={styles.goalItem}>
-              <Text style={styles.goalValue}>{profile?.nutrition_goals?.protein || 150}g</Text>
-              <Text style={styles.goalLabel}>Proteína</Text>
-            </View>
-            <View style={styles.goalItem}>
-              <Text style={styles.goalValue}>{profile?.nutrition_goals?.carbs || 250}g</Text>
-              <Text style={styles.goalLabel}>Carbos</Text>
-            </View>
-            <View style={styles.goalItem}>
-              <Text style={styles.goalValue}>{profile?.nutrition_goals?.fat || 70}g</Text>
-              <Text style={styles.goalLabel}>Gordura</Text>
-            </View>
+          <View style={s.macroRow}>
+            <MacroRing value={ate.cal} max={goals.calories} color="#22E59A" label="Calorias" />
+            <MacroRing value={ate.p} max={goals.protein} color="#22D3EE" label="Proteína" unit="g" />
+            <MacroRing value={ate.c} max={goals.carbs} color="#A78BFA" label="Carbos" unit="g" />
+            <MacroRing value={ate.f} max={goals.fat} color="#FBBF24" label="Gordura" unit="g" />
           </View>
         </View>
 
-        {/* Subscription card */}
-        <TouchableOpacity
-          testID="subscription-btn"
-          style={[styles.subCard, user?.is_pro && styles.subCardPro]}
-          onPress={() => router.push('/paywall')}
-          activeOpacity={0.85}
-        >
-          <View style={styles.subIconBox}>
-            <Ionicons name="flash" size={20} color={user?.is_pro ? '#FFFFFF' : '#000000'} />
+        {/* PRO HERO */}
+        {!isPro && (
+          <TouchableOpacity activeOpacity={0.9} onPress={navTo('/paywall')}>
+            <LinearGradient
+              colors={['#0a0a0a', '#0f1f3a', '#072036']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={s.proHero}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={s.proHeroTitleRow}>
+                  <Ionicons name="diamond" size={20} color="#22D3EE" />
+                  <Text style={s.proHeroTitle}>Desbloqueie o VythaLab Pro</Text>
+                </View>
+                <View style={{ marginTop: 14, gap: 8 }}>
+                  {[
+                    'Coach AI ilimitado',
+                    'Planejador Semanal completo',
+                    'Calculadora de Macros',
+                    'Detector de Platô',
+                    'Análises avançadas',
+                  ].map((t, i) => (
+                    <View key={i} style={s.proCheck}>
+                      <Ionicons name="checkmark-circle" size={14} color="#22E59A" />
+                      <Text style={s.proCheckText}>{t}</Text>
+                    </View>
+                  ))}
+                </View>
+                <LinearGradient
+                  colors={['#22D3EE', '#22E59A']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                  style={s.upgradeBtn}
+                >
+                  <Ionicons name="rocket" size={18} color="#000" />
+                  <Text style={s.upgradeBtnText}>Upgrade agora</Text>
+                </LinearGradient>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
+        {/* COLLAPSIBLE SECTIONS */}
+        <CollapsibleSection title="Insights & Coach" icon="bulb" color="#22D3EE" expanded={openSection === 'insights'} onToggle={() => toggle('insights')}>
+          <MenuRow icon="document-text" color="#22D3EE" label="Resumo Semanal" onPress={navTo('/weekly-summary')} />
+          <MenuRow icon="calculator" color="#22E59A" label="TDEE Auto-Recalcular" badge={isPro ? undefined : 'PRO'} onPress={proGate('/tdee-recalc')} />
+          <MenuRow icon="sparkles" color="#A78BFA" label="Coach AI · Nutrição" badge={isPro ? undefined : 'PRO'} onPress={proGate('/coach-chat')} />
+          <MenuRow icon="time" color="#22C7FF" label="Análise de Horário" badge="GRÁTIS" onPress={navTo('/training-time')} />
+          <MenuRow icon="color-palette" color="#F472B6" label="Tema de Cores" badge={isPro ? undefined : '7 PRO'} onPress={navTo('/theme-settings')} />
+        </CollapsibleSection>
+
+        <CollapsibleSection title="Tracking Avançado" icon="analytics" color="#A78BFA" expanded={openSection === 'tracking'} onToggle={() => toggle('tracking')}>
+          <MenuRow icon="trophy" color="#FBBF24" label="Metas ilimitadas" sub={isPro ? undefined : 'Free: 1 meta'} badge={isPro ? undefined : 'PRO'} onPress={proGate('/weekly-goals')} />
+          <MenuRow icon="resize" color="#22D3EE" label="Medidas completas" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
+          <MenuRow icon="calculator" color="#22E59A" label="Lean Mass Calculator" badge={isPro ? undefined : 'PRO'} onPress={() => isPro ? setShowLBM(true) : router.push('/paywall')} />
+          <MenuRow icon="camera" color="#F472B6" label="Fotos de progresso" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
+          <MenuRow icon="document" color="#A78BFA" label="Relatórios em PDF" badge={isPro ? undefined : 'PRO'} onPress={proGate('/weekly-summary')} />
+          <MenuRow icon="cloud-download" color="#22C7FF" label="Exportar dados" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
+        </CollapsibleSection>
+
+        <CollapsibleSection title="Nutrição" icon="nutrition" color="#22E59A" expanded={openSection === 'nutrition'} onToggle={() => toggle('nutrition')}>
+          <MenuRow icon="calculator" color="#22E59A" label="Metas Nutricionais" onPress={openGoalsModal} />
+          <MenuRow icon="sparkles" color="#A78BFA" label="Macros Coach AI" badge={isPro ? undefined : 'PRO'} onPress={proGate('/macros-coach')} />
+          <MenuRow icon="restaurant" color="#22D3EE" label="Receitas Inteligentes" badge={isPro ? undefined : 'PRO'} onPress={proGate('/my-recipes')} />
+          <MenuRow icon="calendar" color="#F472B6" label="Plano Alimentar" badge={isPro ? undefined : 'PRO'} onPress={proGate('/meal-planner')} />
+          <MenuRow icon="medical" color="#22C7FF" label="Suplementos" onPress={navTo('/(tabs)/nutrition')} />
+          <MenuRow icon="water" color="#22C7FF" label="Hidratação" onPress={navTo('/(tabs)/nutrition')} />
+        </CollapsibleSection>
+
+        <CollapsibleSection title="Personalização" icon="brush" color="#F472B6" expanded={openSection === 'custom'} onToggle={() => toggle('custom')}>
+          <MenuRow icon="color-palette" color="#F472B6" label="Temas" sub="8 temas de cores" onPress={navTo('/theme-settings')} />
+          <MenuRow icon="ribbon" color="#A78BFA" label="Conquistas" sub="110+ conquistas Pro" onPress={navTo('/achievements')} />
+          <MenuRow icon="apps" color="#22D3EE" label="Widgets" onPress={navTo('/theme-settings')} />
+          <MenuRow icon="notifications" color="#FBBF24" label="Notificações" onPress={navTo('/notifications')} />
+          <MenuRow icon="speedometer" color="#22E59A" label="Unidades" onPress={navTo('/theme-settings')} />
+        </CollapsibleSection>
+
+        {/* METAS ATIVAS */}
+        <View style={s.cardPlain}>
+          <View style={s.cardTopRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Ionicons name="trending-up" size={18} color="#22E59A" />
+              <Text style={s.cardTitle}>Metas Ativas</Text>
+            </View>
+            <TouchableOpacity onPress={navTo('/weekly-goals')}>
+              <Text style={s.linkText}>Editar</Text>
+            </TouchableOpacity>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.subTitle, user?.is_pro && { color: '#000000' }]}>
-              {user?.is_pro ? 'VythaLab Pro Ativo' : 'Faça upgrade para Pro'}
-            </Text>
-            <Text style={[styles.subSub, user?.is_pro && { color: '#52525B' }]}>
-              {user?.is_pro
-                ? `Renovação: ${user?.pro_expiry_date ? new Date(user.pro_expiry_date).toLocaleDateString('pt-BR') : '—'}`
-                : 'IA ilimitada, gráficos completos e mais'}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={user?.is_pro ? '#000000' : '#FFFFFF'} />
+          <GoalProgress label="Perder 5kg" current={4.2} target={5} unit="kg" pct={0.84} />
+          <GoalProgress label="Correr 10km" current={3} target={10} unit="km" pct={0.30} />
+          <GoalProgress label="Dormir 8h por noite" current={6.4} target={8} unit="h" pct={0.80} />
+        </View>
+
+        {/* PRO COMPACT BANNER */}
+        {!isPro && (
+          <TouchableOpacity activeOpacity={0.9} onPress={navTo('/paywall')} style={s.proCompactWrap}>
+            <LinearGradient
+              colors={['#22D3EE', '#22E59A']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={s.proCompact}
+            >
+              <Ionicons name="diamond" size={20} color="#000" />
+              <View style={{ flex: 1 }}>
+                <Text style={s.proCompactTitle}>VythaLab Pro</Text>
+                <Text style={s.proCompactSub}>Desbloqueie tudo agora</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#000" />
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
+        {/* AUTH BUTTONS */}
+        <TouchableOpacity style={s.logoutBtn} onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={20} color="#60A5FA" />
+          <Text style={s.logoutText}>Sair da conta</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={s.deleteBtn} onPress={() => setShowDeleteModal(true)}>
+          <Ionicons name="trash-outline" size={20} color="#FF4D6D" />
+          <Text style={s.deleteText}>Excluir conta</Text>
         </TouchableOpacity>
 
-        {/* Privacy Policy Link */}
-        <TouchableOpacity
-          testID="privacy-link"
-          style={styles.privacyRow}
-          onPress={() => router.push('/privacy')}
-        >
-          <Ionicons name="shield-checkmark-outline" size={18} color="#A1A1AA" />
-          <Text style={styles.privacyRowText}>Política de Privacidade</Text>
-          <Ionicons name="chevron-forward" size={16} color="#71717A" style={{ marginLeft: 'auto' }} />
-        </TouchableOpacity>
-
-        {/* Terms of Use Link */}
-        <TouchableOpacity
-          testID="terms-link"
-          style={styles.privacyRow}
-          onPress={() => router.push('/terms')}
-        >
-          <Ionicons name="document-text-outline" size={18} color="#A1A1AA" />
-          <Text style={styles.privacyRowText}>Termos de Uso</Text>
-          <Ionicons name="chevron-forward" size={16} color="#71717A" style={{ marginLeft: 'auto' }} />
-        </TouchableOpacity>
-
-        {/* Logout */}
-        <TouchableOpacity testID="logout-btn" style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={20} color="#EF4444" />
-          <Text style={styles.logoutText}>Sair da Conta</Text>
-        </TouchableOpacity>
-
-        {/* Delete Account */}
-        <TouchableOpacity testID="delete-account-btn" style={styles.deleteAccountBtn} onPress={openDeleteModal}>
-          <Ionicons name="trash-outline" size={18} color="#EF4444" />
-          <Text style={styles.deleteAccountText}>Excluir Conta</Text>
-        </TouchableOpacity>
-        <Text style={styles.deleteAccountHint}>
-          Remove permanentemente seus dados (treinos, refeições, recordes, etc.). Ação irreversível.
-        </Text>
+        {/* FOOTER */}
+        <View style={s.footerLinks}>
+          <TouchableOpacity onPress={navTo('/privacy')}><Text style={s.footerLink}>Privacidade</Text></TouchableOpacity>
+          <Text style={s.footerDot}>·</Text>
+          <TouchableOpacity onPress={navTo('/terms')}><Text style={s.footerLink}>Termos</Text></TouchableOpacity>
+          <Text style={s.footerDot}>·</Text>
+          <TouchableOpacity onPress={() => Alert.alert('Suporte', 'contato@fitkeep.com.br')}><Text style={s.footerLink}>Suporte</Text></TouchableOpacity>
+        </View>
+        <Text style={s.footerVersion}>VythaLab v1.0.0</Text>
       </ScrollView>
 
-      {/* Delete Account Confirmation Modal */}
-      <Modal visible={showDeleteModal} animationType="fade" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.deleteIconBox}>
-              <Ionicons name="warning" size={32} color="#EF4444" />
-            </View>
-            <Text style={styles.deleteModalTitle}>Excluir conta permanentemente?</Text>
-            <Text style={styles.deleteModalBody}>
-              Isso apagará TODOS os seus dados:{'\n'}
-              • Treinos e sessões{'\n'}
-              • Refeições e nutrição{'\n'}
-              • Recordes pessoais (PRs){'\n'}
-              • Medidas corporais{'\n'}
-              • Lembretes e configurações{'\n\n'}
-              Esta ação é IRREVERSÍVEL. Para confirmar, digite "EXCLUIR" abaixo:
-            </Text>
-            <TextInput
-              testID="delete-confirm-input"
-              style={styles.deleteConfirmInput}
-              placeholder="Digite EXCLUIR"
-              placeholderTextColor="#52525B"
-              value={deleteConfirmText}
-              onChangeText={setDeleteConfirmText}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              editable={!deleting}
-            />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-              <TouchableOpacity
-                style={[styles.modalBtn, { backgroundColor: '#27272A' }]}
-                onPress={() => { setShowDeleteModal(false); setDeleteConfirmText(''); }}
-                disabled={deleting}
-              >
-                <Text style={{ color: '#FFF', fontWeight: '600' }}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                testID="confirm-delete-account-btn"
-                style={[
-                  styles.modalBtn,
-                  { backgroundColor: '#EF4444' },
-                  (deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR' || deleting) && { opacity: 0.4 },
-                ]}
-                onPress={handleDeleteAccount}
-                disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR' || deleting}
-              >
-                <Text style={{ color: '#FFF', fontWeight: '700' }}>
-                  {deleting ? 'Excluindo...' : 'Excluir'}
-                </Text>
-              </TouchableOpacity>
+      {/* MACRO CALCULATOR MODAL */}
+      <Modal visible={showCalc} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCalc(false)}>
+        <MacroCalculator onClose={() => setShowCalc(false)} onApply={() => { setShowCalc(false); fetchProfile(); }} />
+      </Modal>
+      {/* LEAN MASS MODAL */}
+      <Modal visible={showLBM} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowLBM(false)}>
+        <LeanMassCalculator onClose={() => setShowLBM(false)} />
+      </Modal>
+
+      {/* GOALS MODAL */}
+      <Modal visible={showGoals} transparent animationType="fade">
+        <View style={s.modalOverlay}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Editar Metas Nutricionais</Text>
+            <Text style={s.modalLabel}>Calorias</Text>
+            <TextInput style={s.input} keyboardType="numeric" value={goalCal} onChangeText={setGoalCal} placeholderTextColor="#52525B" />
+            <Text style={s.modalLabel}>Proteína (g)</Text>
+            <TextInput style={s.input} keyboardType="numeric" value={goalProt} onChangeText={setGoalProt} placeholderTextColor="#52525B" />
+            <Text style={s.modalLabel}>Carbos (g)</Text>
+            <TextInput style={s.input} keyboardType="numeric" value={goalCarbs} onChangeText={setGoalCarbs} placeholderTextColor="#52525B" />
+            <Text style={s.modalLabel}>Gordura (g)</Text>
+            <TextInput style={s.input} keyboardType="numeric" value={goalFat} onChangeText={setGoalFat} placeholderTextColor="#52525B" />
+            <View style={s.modalActions}>
+              <TouchableOpacity style={s.modalCancel} onPress={() => setShowGoals(false)}><Text style={s.modalCancelText}>Cancelar</Text></TouchableOpacity>
+              <TouchableOpacity style={s.modalConfirm} onPress={saveGoals}><Text style={s.modalConfirmText}>Salvar</Text></TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Edit Goals Modal */}
-      <Modal visible={showGoals} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalCardTitle}>Editar Metas</Text>
-            <Text style={styles.fieldLabel}>Calorias (kcal)</Text>
-            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalCal} onChangeText={setGoalCal} />
-            <Text style={styles.fieldLabel}>Proteína (g)</Text>
-            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalProt} onChangeText={setGoalProt} />
-            <Text style={styles.fieldLabel}>Carboidratos (g)</Text>
-            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalCarbs} onChangeText={setGoalCarbs} />
-            <Text style={styles.fieldLabel}>Gordura (g)</Text>
-            <TextInput style={styles.fieldInput} keyboardType="numeric" value={goalFat} onChangeText={setGoalFat} />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: '#27272A' }]} onPress={() => setShowGoals(false)}>
-                <Text style={{ color: '#FFF', fontWeight: '600' }}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="save-goals-btn" style={[styles.modalBtn, { backgroundColor: '#FFF' }]} onPress={saveGoals}>
-                <Text style={{ color: '#000', fontWeight: '700' }}>Salvar</Text>
+      {/* DELETE MODAL */}
+      <Modal visible={showDeleteModal} transparent animationType="fade">
+        <View style={s.modalOverlay}>
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>Excluir conta</Text>
+            <Text style={s.modalDesc}>Essa ação é permanente. Digite EXCLUIR para confirmar.</Text>
+            <TextInput style={s.input} value={deleteConfirmText} onChangeText={setDeleteConfirmText} placeholder="EXCLUIR" placeholderTextColor="#52525B" autoCapitalize="characters" />
+            <View style={s.modalActions}>
+              <TouchableOpacity style={s.modalCancel} onPress={() => setShowDeleteModal(false)}><Text style={s.modalCancelText}>Cancelar</Text></TouchableOpacity>
+              <TouchableOpacity style={[s.modalConfirm, { backgroundColor: '#FF4D6D' }]} onPress={handleDeleteAccount} disabled={deleting}>
+                <Text style={[s.modalConfirmText, { color: '#FFF' }]}>{deleting ? 'Excluindo…' : 'Excluir'}</Text>
               </TouchableOpacity>
             </View>
           </View>
         </View>
       </Modal>
-
-      {/* Macro Calculator (Pro feature) */}
-      <MacroCalculator
-        visible={showCalc}
-        onClose={() => setShowCalc(false)}
-        onSaved={fetchProfile}
-      />
-
-      {/* Lean Body Mass Calculator (Free, Katch-McArdle) */}
-      <LeanMassCalculator
-        visible={showLBM}
-        onClose={() => setShowLBM(false)}
-      />
     </SafeScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 24, paddingTop: 16, paddingBottom: 100 },
-  headerBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#27272A', backgroundColor: '#000000' },
-  headerBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  title: { fontSize: 28, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.5, marginBottom: 24 },
-  userCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, marginBottom: 24, borderWidth: 1, borderColor: '#27272A', alignItems: 'center' },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  avatarText: { fontSize: 24, fontWeight: '900', color: '#000000' },
-  userName: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
-  userEmail: { fontSize: 14, color: '#71717A', marginTop: 4 },
-  levelBadge: { marginTop: 12, backgroundColor: '#121212', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: '#27272A' },
-  levelText: { fontSize: 12, color: '#A1A1AA', fontWeight: '600' },
-  statsGrid: { flexDirection: 'row', gap: 8, marginBottom: 24 },
-  statItem: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#27272A', alignItems: 'center', gap: 4 },
-  statValue: { fontSize: 20, fontWeight: '800', color: '#FFFFFF' },
-  statLabel: { fontSize: 10, color: '#71717A', textTransform: 'uppercase', letterSpacing: 0.5 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#FFFFFF', marginBottom: 12 },
-  goalsGrid: { flexDirection: 'row', gap: 8 },
-  goalItem: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#27272A', alignItems: 'center' },
-  goalValue: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  goalLabel: { fontSize: 10, color: '#71717A', marginTop: 4, textTransform: 'uppercase' },
-  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', marginTop: 12 },
-  subCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginTop: 16, borderWidth: 1, borderColor: '#FFFFFF' },
-  subCardPro: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  subIconBox: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' },
-  subTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  subSub: { color: '#A1A1AA', fontSize: 12, marginTop: 2 },
-  logoutText: { fontSize: 14, fontWeight: '600', color: '#EF4444' },
-  privacyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', marginTop: 12 },
-  privacyRowText: { fontSize: 14, fontWeight: '600', color: '#E4E4E7' },
-  deleteAccountBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#3F1212', backgroundColor: '#1A0808', marginTop: 12 },
-  deleteAccountText: { fontSize: 14, fontWeight: '700', color: '#EF4444' },
-  deleteAccountHint: { fontSize: 11, color: '#71717A', textAlign: 'center', marginTop: 8, paddingHorizontal: 12, lineHeight: 16 },
-  deleteIconBox: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#1A0808', borderWidth: 1, borderColor: '#3F1212', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', marginBottom: 12 },
-  deleteModalTitle: { fontSize: 18, fontWeight: '800', color: '#FFF', textAlign: 'center', marginBottom: 12 },
-  deleteModalBody: { fontSize: 13, color: '#A1A1AA', lineHeight: 20, marginBottom: 16 },
-  deleteConfirmInput: { backgroundColor: '#0A0A0A', borderRadius: 10, padding: 12, color: '#FFF', fontSize: 16, fontWeight: '700', borderWidth: 1, borderColor: '#27272A', textAlign: 'center', letterSpacing: 1 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 24, width: '100%', borderWidth: 1, borderColor: '#27272A' },
-  modalCardTitle: { fontSize: 18, fontWeight: '700', color: '#FFF', marginBottom: 16 },
-  fieldLabel: { fontSize: 12, color: '#71717A', marginTop: 10, marginBottom: 4 },
-  fieldInput: { backgroundColor: '#121212', borderRadius: 8, padding: 12, color: '#FFF', fontSize: 16, borderWidth: 1, borderColor: '#27272A' },
-  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  // Macro calculator card
-  calcCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginBottom: 16, borderWidth: 1, borderColor: '#27272A' },
-  calcRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#0A0A0A', borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: '#27272A' },
-  calcIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#18181B', alignItems: 'center', justifyContent: 'center' },
-  calcTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  calcTitle: { color: '#FFF', fontSize: 14, fontWeight: '800' },
-  calcSub: { color: '#71717A', fontSize: 11, marginTop: 2 },
-  proPill: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FFD400', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  proPillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  freePill: { backgroundColor: '#10B981', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  freePillText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  freeLimitPill: { backgroundColor: 'rgba(16,185,129,0.15)', borderColor: 'rgba(16,185,129,0.4)', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  freeLimitText: { color: '#10B981', fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
-  // Records access card
-  recordsCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#FFD400', borderRadius: 14, padding: 14, marginBottom: 10 },
-  recordsIconBox: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
-  recordsTitle: { color: '#000', fontSize: 14, fontWeight: '900' },
-  recordsSub: { color: '#000', fontSize: 11, marginTop: 2, opacity: 0.7, fontWeight: '700' },
+const s = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#000' },
+  scrollContent: { padding: 16, paddingBottom: 60 },
+
+  // Header bar
+  headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
+  headerTitle: { color: '#FFF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  gearBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', alignItems: 'center', justifyContent: 'center' },
+
+  // Hero
+  heroCard: {
+    backgroundColor: '#0A0A0A', borderRadius: 22, borderWidth: 1, borderColor: '#1A1A1A',
+    padding: 24, alignItems: 'center', marginBottom: 16,
+  },
+  avatarOuter: { width: 100, height: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  avatarGlow: { position: 'absolute', width: 110, height: 110, borderRadius: 55, backgroundColor: '#22D3EE', opacity: 0.25 },
+  avatarImg: { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: '#22D3EE' },
+  avatarFallback: { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: '#22D3EE', backgroundColor: '#0F2A36', alignItems: 'center', justifyContent: 'center' },
+  avatarInitials: { color: '#FFF', fontSize: 30, fontWeight: '900' },
+  userName: { color: '#FFF', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  levelPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: '#22D3EE', marginTop: 10 },
+  levelText: { color: '#22D3EE', fontWeight: '800', fontSize: 13 },
+  xpHint: { color: '#A1A1AA', fontSize: 12, fontWeight: '500', marginTop: 14 },
+  xpTrack: { width: '100%', height: 6, borderRadius: 3, backgroundColor: '#1A1A1A', marginTop: 8, overflow: 'hidden' },
+  xpFill: { height: '100%', borderRadius: 3 },
+
+  // Stats row
+  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  statTile: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 16, borderWidth: 1, borderColor: '#1A1A1A', padding: 12, alignItems: 'center' },
+  statIconBg: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  statVal: { color: '#FFF', fontSize: 18, fontWeight: '900' },
+  statLabel: { color: '#71717A', fontSize: 9, fontWeight: '700', marginTop: 2, letterSpacing: 0.3 },
+
+  // PR card
+  prCard: { backgroundColor: '#1A1408', borderRadius: 18, borderWidth: 1.5, borderColor: '#FBBF2440', padding: 16, marginBottom: 16 },
+  prHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  prTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  prTitleIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#FBBF2422', alignItems: 'center', justifyContent: 'center' },
+  prTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
+  prList: { marginTop: 14, gap: 12 },
+  prRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  prExercise: { color: '#FFF', fontSize: 14, fontWeight: '700' },
+  prSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '500', marginTop: 2 },
+  prValue: { color: '#FBBF24', fontSize: 18, fontWeight: '900' },
+
+  // Generic card
+  cardPlain: { backgroundColor: '#0A0A0A', borderRadius: 18, borderWidth: 1, borderColor: '#1A1A1A', padding: 14, marginBottom: 16 },
+  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  cardTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
+  linkText: { color: '#22D3EE', fontSize: 12, fontWeight: '700' },
+  divider: { height: 1, backgroundColor: '#1A1A1A', marginVertical: 4 },
+
+  // Menu row
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  menuIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  menuLabel: { color: '#FFF', fontSize: 14, fontWeight: '600' },
+  menuSub: { color: '#71717A', fontSize: 11, fontWeight: '500', marginTop: 2 },
+  proBadge: { backgroundColor: '#FBBF2422', borderColor: '#FBBF24', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  proBadgeText: { color: '#FBBF24', fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
+  freeBadge: { backgroundColor: '#22E59A22', borderColor: '#22E59A', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
+  freeBadgeText: { color: '#22E59A', fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
+
+  // Macro rings
+  macroRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
+  macroCol: { flex: 1, alignItems: 'center' },
+  ringWrap: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
+  ringTrack: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 4 },
+  ringFill: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 4 },
+  ringInner: { alignItems: 'center', justifyContent: 'center' },
+  ringValue: { color: '#FFF', fontSize: 12, fontWeight: '900' },
+  ringUnit: { color: '#71717A', fontSize: 9, fontWeight: '700' },
+  ringMax: { color: '#71717A', fontSize: 9, fontWeight: '500' },
+  macroLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '700', marginTop: 6, textTransform: 'uppercase' },
+
+  // Pro hero
+  proHero: { borderRadius: 22, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: '#22D3EE40' },
+  proHeroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  proHeroTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
+  proCheck: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  proCheckText: { color: '#D4D4D8', fontSize: 13, fontWeight: '500' },
+  upgradeBtn: { marginTop: 18, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
+  upgradeBtnText: { color: '#000', fontWeight: '900', fontSize: 16 },
+
+  // Section card
+  sectionCard: { backgroundColor: '#0A0A0A', borderRadius: 18, borderWidth: 1, borderColor: '#1A1A1A', padding: 14, marginBottom: 12 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sectionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: { flex: 1, color: '#FFF', fontSize: 16, fontWeight: '800' },
+
+  // Goal item
+  goalItem: { marginBottom: 14 },
+  goalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
+  goalLabel: { color: '#FFF', fontSize: 13, fontWeight: '600' },
+  goalValue: { color: '#71717A', fontSize: 12, fontWeight: '500' },
+  goalTrack: { height: 8, borderRadius: 4, backgroundColor: '#1A1A1A', overflow: 'hidden' },
+  goalFill: { height: '100%', borderRadius: 4 },
+  goalPct: { color: '#22E59A', fontSize: 11, fontWeight: '700', marginTop: 4 },
+
+  // Pro compact
+  proCompactWrap: { marginBottom: 16 },
+  proCompact: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 18 },
+  proCompactTitle: { color: '#000', fontSize: 16, fontWeight: '900' },
+  proCompactSub: { color: '#000A', fontSize: 12, fontWeight: '500' },
+
+  // Auth buttons
+  logoutBtn: { marginTop: 8, borderWidth: 1, borderColor: '#2563EB50', backgroundColor: '#2563EB10', borderRadius: 18, height: 56, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 },
+  logoutText: { color: '#60A5FA', fontWeight: '700', fontSize: 16 },
+  deleteBtn: { marginTop: 12, borderWidth: 1, borderColor: '#FF4D6D40', backgroundColor: '#FF4D6D10', borderRadius: 18, height: 56, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 },
+  deleteText: { color: '#FF4D6D', fontWeight: '700', fontSize: 16 },
+
+  // Footer
+  footerLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 22 },
+  footerLink: { color: '#A1A1AA', fontSize: 12, fontWeight: '500', textDecorationLine: 'underline' },
+  footerDot: { color: '#52525B' },
+  footerVersion: { color: '#52525B', fontSize: 11, textAlign: 'center', marginTop: 12 },
+
+  // Modals
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
+  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 14, padding: 24, borderWidth: 1, borderColor: '#27272A' },
+  modalTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', marginBottom: 8 },
+  modalDesc: { color: '#A1A1AA', fontSize: 13, marginBottom: 14 },
+  modalLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '700', marginTop: 8, marginBottom: 4 },
+  input: { backgroundColor: '#121212', borderRadius: 10, padding: 12, fontSize: 14, color: '#FFF', borderWidth: 1, borderColor: '#27272A' },
+  modalActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  modalCancel: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#27272A' },
+  modalCancelText: { color: '#FFF', fontWeight: '700' },
+  modalConfirm: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#22D3EE' },
+  modalConfirmText: { color: '#000', fontWeight: '900' },
 });
