@@ -3481,3 +3481,31 @@ agent_communication:
         Visual validado via screenshot tool. Conversão NativeWind→StyleSheet
         e lucide→Ionicons feita.
 
+
+agent_communication:
+    - agent: "main"
+      message: |
+        TREINOS TAB PAGE REWRITE — Visual premium card-based.
+        File: /app/frontend/app/(tabs)/workouts.tsx (clean rewrite from
+        800+ lines down to ~530, removing dead modal code).
+        ✅ Header: "Treinos" title + 50x50 round Search e Filter buttons.
+        ✅ Tabs pill ("Meus Treinos" / "Modelos"). Active state cyan border.
+           "Modelos" → router.push('/templates') (existing page).
+        ✅ Search collapsa um TextInput inline para filtrar por nome do treino
+           OU exercício.
+        ✅ Filter btn → ActionSheet com [Gerar IA, Modelos, Atualizar].
+        ✅ Workout cards com palette logic: ≤5 ex → FORÇA azul, 6+ →
+           INTERMEDIÁRIO verde. LinearGradient corner glow.
+        ✅ Cada card: tag, título, "X EXERCÍCIOS" com Ionicon, preview de
+           3 exercícios com dots coloridos, "+N mais exercícios",
+           "Iniciar Treino" full-width + botão "..." menu.
+        ✅ Menu "..." → ActionSheet com Iniciar, Editar (→ /novo-treino?id=),
+           Excluir (com confirmação).
+        ✅ Histórico: real /api/workout-sessions, limit 6, ícone colorido
+           por palette, click → /exercise-history?sid=.
+        ✅ FAB flutuante bottom-right com gradient verde→cyan e shadow glow,
+           navega para /novo-treino.
+        ✅ useFocusEffect refetch ao voltar de /novo-treino.
+        ✅ Pull-to-refresh com tintColor verde.
+        Visual validado via screenshot tool com auth.
+
