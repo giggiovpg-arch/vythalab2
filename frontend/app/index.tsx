@@ -1,19 +1,21 @@
-import { View, Text, StyleSheet, TouchableOpacity, Platform, Image, Alert } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform, ImageBackground, Alert } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
-import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-// Brand gradient (left → right)
-const GRAD_BLUE = '#2C7BFF';
-const GRAD_TEAL = '#22C7FF';
-const GRAD_GREEN = '#22E59A';
+// Hotspots are % of the screen (which has the same aspect ratio as the
+// background image, ~0.46 — so cover-rendering doesn't crop on phones).
+const HOTSPOT = {
+  google:  { top: '77%',  height: '6.0%', left: '6%',  right: '6%' },
+  apple:   { top: '83.7%', height: '5.7%', left: '6%',  right: '6%' },
+  privacy: { top: '94%',  height: '3.6%', left: '20%', width: '23%' },
+  terms:   { top: '94%',  height: '3.6%', left: '53%', width: '30%' },
+};
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -61,152 +63,51 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeScreen includeBottom>
-      <View style={styles.container}>
-        {/* Hero artwork — fills available space above the auth buttons */}
-        <Image
-          source={require('../assets/images/vythalab-login-bg.png')}
-          style={styles.hero}
-          resizeMode="contain"
+    <SafeScreen includeBottom={false}>
+      <ImageBackground
+        source={require('../assets/images/vythalab-login-bg.png')}
+        style={styles.bg}
+        resizeMode="cover"
+      >
+        <TouchableOpacity
+          testID="google-login-btn"
+          activeOpacity={0.6}
+          onPress={handleGoogleLogin}
+          style={[styles.hotspot, HOTSPOT.google]}
         />
-
-        {/* Auth + footer block */}
-        <View style={styles.bottomBlock}>
-          {/* Google button — gradient border */}
-          <LinearGradient
-            colors={[GRAD_BLUE, GRAD_TEAL, GRAD_GREEN]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={styles.btnOuter}
-          >
-            <TouchableOpacity
-              testID="google-login-btn"
-              activeOpacity={0.8}
-              onPress={handleGoogleLogin}
-              style={styles.btnInner}
-            >
-              <View style={styles.btnContent}>
-                <View style={styles.googleIcon}>
-                  <Text style={styles.googleG}>G</Text>
-                </View>
-                <Text style={styles.btnLabel}>Entrar com Google</Text>
-              </View>
-            </TouchableOpacity>
-          </LinearGradient>
-
-          {/* Apple button — neutral border */}
-          <View style={styles.appleOuter}>
-            <TouchableOpacity
-              testID="apple-login-btn"
-              activeOpacity={0.8}
-              onPress={handleAppleLogin}
-              style={styles.btnInner}
-            >
-              <View style={styles.btnContent}>
-                <Ionicons name="logo-apple" size={20} color="#FFFFFF" />
-                <Text style={styles.btnLabel}>Entrar com Apple</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-
-          {/* Privacy & Terms */}
-          <View style={styles.legalRow}>
-            <TouchableOpacity onPress={() => router.push('/privacy')} style={styles.privacyLink}>
-              <Text style={styles.privacyText}>Privacidade</Text>
-            </TouchableOpacity>
-            <Text style={styles.legalDot}>•</Text>
-            <TouchableOpacity onPress={() => router.push('/terms')} style={styles.privacyLink}>
-              <Text style={styles.privacyText}>Termos de Uso</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
+        <TouchableOpacity
+          testID="apple-login-btn"
+          activeOpacity={0.6}
+          onPress={handleAppleLogin}
+          style={[styles.hotspot, HOTSPOT.apple]}
+        />
+        <TouchableOpacity
+          testID="privacy-link"
+          activeOpacity={0.6}
+          onPress={() => router.push('/privacy')}
+          style={[styles.hotspot, HOTSPOT.privacy]}
+        />
+        <TouchableOpacity
+          testID="terms-link"
+          activeOpacity={0.6}
+          onPress={() => router.push('/terms')}
+          style={[styles.hotspot, HOTSPOT.terms]}
+        />
+      </ImageBackground>
     </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#000000',
-  },
-  // Hero artwork: takes all the vertical space above the bottom block.
-  // Image is 853×1844 (aspect ≈ 0.46) — using `contain` keeps everything
-  // visible without cropping the "EVERY DAY COUNTS." line.
-  hero: {
+  bg: {
     flex: 1,
     width: '100%',
-  },
-  // Bottom block — fixed footer area for buttons + legal links.
-  bottomBlock: {
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 8,
-    gap: 12,
-  },
-  // Google gradient-border button
-  btnOuter: {
-    borderRadius: 14,
-    padding: 1.5,
-  },
-  btnInner: {
+    height: '100%',
     backgroundColor: '#000000',
-    borderRadius: 13,
-    paddingVertical: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  btnContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  btnLabel: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.2,
-  },
-  googleIcon: {
-    width: 22,
-    height: 22,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleG: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#EA4335',
-  },
-  // Apple neutral-border button
-  appleOuter: {
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#3F3F46',
-  },
-  // Legal links
-  legalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    marginTop: 4,
-  },
-  legalDot: {
-    fontSize: 12,
-    color: '#52525B',
-    paddingHorizontal: 2,
-  },
-  privacyLink: {
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-  },
-  privacyText: {
-    fontSize: 12,
-    color: '#A1A1AA',
-    fontWeight: '500',
-    textDecorationLine: 'underline',
+  hotspot: {
+    position: 'absolute',
+    // Visual aid during dev: uncomment to debug
+    // backgroundColor: 'rgba(255,0,0,0.30)',
   },
 });
