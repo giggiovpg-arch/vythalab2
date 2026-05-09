@@ -3452,3 +3452,32 @@ agent_communication:
         ✅ NativeWind classes converted to StyleSheet.create.
         ✅ Routes registered in /app/frontend/app/_layout.tsx (modal presentation).
         Visualmente validado via screenshot tool.
+
+agent_communication:
+    - agent: "main"
+      message: |
+        NOVO TREINO PAGE COMPLETA — Full-screen redesign em
+        /app/frontend/app/novo-treino.tsx (substitui o Modal antigo dentro
+        de /app/(tabs)/workouts.tsx).
+        ✅ Visual premium: header X / Novo Treino / Salvar (cyan).
+        ✅ Workout name input estilizado com barbell icon.
+        ✅ EXERCÍCIOS section com empty state e cards numerados (badge cyan).
+        ✅ Cada exercício tem: nome editável + busca, botão lixeira, e 3
+           Counters customizados (SÉRIES / REPS / PESO) com botões − / +.
+        ✅ ADICIONAR POR MÚSCULO grid 2-cols com 12 músculos
+           (Peito, Costas, Ombros, Trapézio, Bíceps, Tríceps, Antebraço,
+           Pernas, Glúteos, Abdômen, Panturrilha, Cardio) — Ionicons.
+        ✅ Search global com filtro across muscle groups (≥2 chars).
+        ✅ Bottom-sheet picker quando toca em músculo → lista exercícios.
+        ✅ AI Card (dashed border) → POST /api/ai/generate-workout, append
+           ao treino atual com handleProGate para Free users.
+        ✅ Backend integration: POST /api/workouts (create) e
+           PUT /api/workouts/{id} (edit via param ?id=). Trata
+           WORKOUT_LIMIT_REACHED → paywall.
+        ✅ Atualizado /(tabs)/workouts.tsx: create-workout-btn → router.push
+           ('/novo-treino'), edit btn → router.push com id, useFocusEffect
+           refetch ao voltar.
+        ✅ Registrado modal em _layout.tsx.
+        Visual validado via screenshot tool. Conversão NativeWind→StyleSheet
+        e lucide→Ionicons feita.
+

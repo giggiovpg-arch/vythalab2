@@ -3,7 +3,7 @@ import SafeScreen from '../../components/SafeScreen';
 import WorkoutHistory from '../../components/WorkoutHistory';
 import { ListSkeleton } from '../../components/Skeleton';
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { handleProGate } from '../../lib/proGate';
@@ -216,6 +216,13 @@ export default function WorkoutsScreen() {
 
   useEffect(() => { fetchWorkouts(); }, []);
 
+  // Refresh workouts list when returning from /novo-treino
+  useFocusEffect(
+    useCallback(() => {
+      fetchWorkouts();
+    }, []),
+  );
+
   // Load favorites once
   useEffect(() => {
     (async () => {
@@ -307,13 +314,8 @@ export default function WorkoutsScreen() {
   };
 
   const openEditWorkout = (w: Workout) => {
-    setEditingId(w.workout_id);
-    setNewWorkout({
-      name: w.name,
-      exercises: w.exercises.map((ex) => ({ ...ex })),
-    });
-    setSelectedMuscle(null);
-    setShowCreate(true);
+    haptic.light();
+    router.push({ pathname: '/novo-treino', params: { id: w.workout_id } });
   };
 
   const updateExerciseField = (idx: number, field: 'sets' | 'reps' | 'weight', value: string) => {
@@ -390,7 +392,7 @@ export default function WorkoutsScreen() {
         <TouchableOpacity testID="ai-workout-btn" style={[styles.aiBtn, { backgroundColor: theme.accent }]} onPress={() => { haptic.light(); setShowAI(true); }}>
           <Ionicons name="sparkles" size={18} color="#000" />
         </TouchableOpacity>
-        <TouchableOpacity testID="create-workout-btn" style={[styles.addBtn, { backgroundColor: theme.accent }]} onPress={() => { haptic.light(); setShowCreate(true); }}>
+        <TouchableOpacity testID="create-workout-btn" style={[styles.addBtn, { backgroundColor: theme.accent }]} onPress={() => { haptic.light(); router.push('/novo-treino'); }}>
           <Ionicons name="add" size={22} color="#000" />
         </TouchableOpacity>
       </View>
