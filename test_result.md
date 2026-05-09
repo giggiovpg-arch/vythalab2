@@ -699,10 +699,112 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Health Connect (wearable) sync endpoints"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+health_connect_endpoints:
+  - task: "Health Connect wearable sync API (GET /today, GET /history, POST /sync, PUT /step-goal, DELETE /clear)"
+    implemented: true
+    working: true
+    file: "/app/backend/health_connect_routes.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: |
+            New module added: /app/backend/health_connect_routes.py
+            Registered in server.py via build_health_router(db, get_current_user)
+            (mounted at app.include_router(health_router) under prefix /api/health).
+
+            Endpoints to validate (all require Bearer auth):
+              POST   /api/health/sync       body: {metrics: [{date, steps, ...}]} → upserts daily docs
+              GET    /api/health/today      → returns today's aggregate (zeros if none)
+              GET    /api/health/history?days=7  → 7-day series with sleep_score derived
+              GET    /api/health/sleep?days=7    → alias of history
+              PUT    /api/health/step-goal  body: {step_goal: 12000} → clamped 1000..50000
+              DELETE /api/health/clear      → wipes all health_metrics for the user
+
+            Storage: collection `health_metrics`, unique on (user_id, date), upsert.
+            sleep_score derived heuristic: 55% duration vs 8h + 25% deep% vs 18% + 20% rem% vs 22%.
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 75/75 ASSERTIONS PASS. Test suite: /app/backend_test_health_connect.py
+            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123 + seeded 2nd user test_session_fitpulse_user2).
+
+            ✅ AUTH: Every endpoint without Bearer → 401 (POST /sync, GET /today,
+               GET /history, GET /sleep, PUT /step-goal, DELETE /clear). 6/6 ✓
+
+            ✅ /today on EMPTY state → 200 with steps=0, active_kcal=0,
+               sleep_total_min=null, sleep_score=null, step_goal=10000 (default),
+               date=today (UTC). Stable shape returned even with zero docs.
+
+            ✅ POST /sync (idempotent upsert):
+               - 1st call with review-spec metric (steps=7234, active_kcal=320,
+                 distance_m=5400, resting_hr=58, avg_hr=92, hrv_ms=47.5, spo2=97.5,
+                 sleep_total_min=423, light=240, deep=90, rem=80, awake=13,
+                 source="Mi Fitness") → 200 {"updated": 1}, 1 doc in
+                 db.health_metrics for (user_id, today).
+               - 2nd identical call → 200 {"updated": 1}, STILL 1 doc (unique on
+                 user_id+date upsert verified, no duplicate created).
+               - 3rd call with steps=9999 → /today reflects new value 9999 ✓
+
+            ✅ /today reflects synced values: steps, active_kcal, distance_m,
+               resting_hr, hrv_ms, spo2, sleep_total_min, source all match.
+               sleep_score returned int=91 (in [0,100]) for 423min total + 90deep
+               + 80rem (formula: .55*7.05/8 + .25*min(1, .213/.18) + .20*min(1,
+               .189/.22) = ~0.91). last_synced is recent ISO (delta < 1s from now).
+
+            ✅ GET /history?days=7 → 200 {"days":7, "series":[7 entries]}
+               - Series chronological oldest→newest, last entry = today.
+               - Today row reflects latest steps=9999.
+               - Yesterday row (seeded steps=5000, sleep 480/100/110) has
+                 sleep_score=100 (capped) ✓
+               - 4 untouched days have steps=0, sleep_total_min=null,
+                 sleep_score=null (zero-fill confirmed).
+               - 3-days-ago row (seeded steps=3000 with NO sleep) has
+                 sleep_score=null (correctly null when no sleep data).
+
+            ✅ GET /sleep?days=7 is exact alias of /history (same days, same
+               series length, same dates).
+
+            ✅ PUT /step-goal clamping:
+               - step_goal=12000 → 200 {step_goal:12000}; /today reflects 12000 ✓
+               - step_goal=500 → 200 {step_goal:1000}     (min clamp)
+               - step_goal=999999 → 200 {step_goal:50000} (max clamp)
+
+            ✅ Per-user ISOLATION (critical):
+               - Seeded 2nd test user (test-user-fitpulse-2) with own session token.
+               - User2 /today initially → steps=0 (no leak from user1).
+               - User2 sync (steps=1234, source="Apple Health") → user2 /today
+                 reflects 1234, user1 /today STILL shows 9999/Mi Fitness (no leak
+                 between users in either direction).
+               - User1 /history today row = 9999 (still own data only).
+
+            ✅ DELETE /clear:
+               - Deletes only user1's docs: returned {deleted:3} (today + yesterday
+                 + 3-days-ago = 3 docs). user2 doc preserved (count=1 after).
+               - Post-clear, user1 /today returns zeros + sleep_total_min=null.
+               - User2 /today STILL returns steps=1234 (not affected by user1
+                 clear) — strict isolation.
+
+            ✅ REGRESSION smoke test: GET /api/dashboard → 200, GET /api/auth/me
+               → 200 with correct user_id. Health router registration did NOT
+               shadow any existing routes (separate prefix /api/health vs /api).
+
+            CLEANUP: All test data purged. user1 health_metrics deleted, user1
+            step_goal unset, user2 user/session/metrics removed. No state
+            leftover.
+
+            Endpoint module is production-ready. Sleep-score heuristic produces
+            sensible values in [0,100]. Upsert is genuinely idempotent. Per-user
+            isolation enforced by user_id filter on every query.
 
 achievements_catalog_endpoint:
   - task: "GET /api/achievements (110+ catalog with progress)"

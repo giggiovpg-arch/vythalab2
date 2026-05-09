@@ -3773,8 +3773,14 @@ async def coach_chat(request: Request):
 # ===== END AI COACH =====
 
 
+# ===== HEALTH CONNECT (wearable sync) =====
+from health_connect_routes import build_health_router
+health_router = build_health_router(db, get_current_user)
+
+
 # Include the router (now includes coach endpoints)
 app.include_router(api_router)
+app.include_router(health_router)
 
 
 app.add_middleware(

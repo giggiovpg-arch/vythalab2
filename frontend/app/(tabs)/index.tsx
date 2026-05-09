@@ -8,6 +8,7 @@ import ProBadge from '../../components/ProBadge';
 import TrainingPulse from '../../components/TrainingPulse';
 import TodaysTraining from '../../components/TodaysTraining';
 import PlateauAlert from '../../components/PlateauAlert';
+import HealthConnectCard from '../../components/HealthConnectCard';
 import AnimatedNumber from '../../components/AnimatedNumber';
 import ProgressRing from '../../components/ProgressRing';
 import { DashboardSkeleton } from '../../components/Skeleton';
@@ -278,6 +279,9 @@ export default function DashboardScreen() {
 
         {/* Today's Training (fed by Calendário) */}
         <TodaysTraining />
+
+        {/* Wearable / Health Connect — passos, calorias, FC, sono, HRV */}
+        <HealthConnectCard />
 
         {/* Plateau Detector (Pro feature) */}
         <PlateauAlert />
