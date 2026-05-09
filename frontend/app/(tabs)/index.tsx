@@ -1,25 +1,12 @@
 /**
- * VythaLab — Dashboard (Início).
- *
- * Layout (top → bottom):
- *   1. Header: VythaLab brand + greeting + streak pill + bell
- *   2. 4 metric cards: Recovery, Sono, Passos, Freq. Cardíaca
- *   3. Coach AI banner
- *   4. Plano de Hoje  +  Nutrição Hoje (2-col)
- *   5. Recuperação Muscular  +  (Detector Plateau + Suplementos) (2-col)
- *   6. Resumo da Semana row + Adicionar quick CTA
+ * VythaLab — Dashboard (Início)
+ * Translated from the Tailwind/Next.js reference into React Native.
  */
 import {
   View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
   Modal, TextInput, Image, Alert,
 } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
-import UpgradeBanner from '../../components/UpgradeBanner';
-import ProBadge from '../../components/ProBadge';
-import TodaysTraining from '../../components/TodaysTraining';
-import PlateauAlert from '../../components/PlateauAlert';
-import MetricCardsRow from '../../components/MetricCardsRow';
-import ProgressRing from '../../components/ProgressRing';
 import { DashboardSkeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { haptic } from '../../lib/haptic';
@@ -29,7 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, LinearGradient as SvgGrad, Stop, Circle as SvgCircle } from 'react-native-svg';
+import { useHealthToday } from '../../hooks/useHealthToday';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -52,129 +39,133 @@ interface DashboardData {
   recovery_pct?: number;
 }
 
-interface Supplement {
-  supplement_id: string;
-  name: string;
-  quantity: string;
-  unit: string;
+interface ScheduleItem {
+  type: 'workout' | 'run' | 'mobility';
+  title: string;
+  subtitle?: string;
+  workout_id?: string;
 }
 
-// Triple-arc nutrition ring (P / C / F segments wrapped in one ring)
-function NutritionRing({
-  size = 150,
-  strokeWidth = 12,
-  caloriesEaten,
-  caloriesGoal,
-  proteinPct,
-  carbsPct,
-  fatPct,
+// ---------- Reusable card components ----------
+
+type GradientPair = readonly [string, string];
+
+function StatCard({
+  title, value, subtitle, footer, gradient, footerColor = '#22C7FF',
 }: {
-  size?: number;
-  strokeWidth?: number;
-  caloriesEaten: number;
-  caloriesGoal: number;
-  proteinPct: number; // 0..1
-  carbsPct: number;
-  fatPct: number;
+  title: string;
+  value: string;
+  subtitle: string;
+  footer: string;
+  gradient: GradientPair;
+  footerColor?: string;
 }) {
-  const r = (size - strokeWidth) / 2;
-  const c = 2 * Math.PI * r;
-  // Use an overall progress = (P+C+F)/3 (so visual fills as you eat all macros)
-  const overall = Math.min(1, (proteinPct + carbsPct + fatPct) / 3);
-  // Each macro gets ~120deg of arc, weighted by its progress
-  const arcSlice = c / 3;
-  const segP = arcSlice * Math.min(1, proteinPct);
-  const segC = arcSlice * Math.min(1, carbsPct);
-  const segF = arcSlice * Math.min(1, fatPct);
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <Svg width={size} height={size} style={{ position: 'absolute', transform: [{ rotate: '-90deg' }] }}>
-        <Defs>
-          <SvgGrad id="bg" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor="#27272A" />
-            <Stop offset="1" stopColor="#18181B" />
-          </SvgGrad>
-        </Defs>
-        {/* track */}
-        <SvgCircle cx={size / 2} cy={size / 2} r={r} stroke="url(#bg)" strokeWidth={strokeWidth} fill="none" />
-        {/* protein arc — green */}
-        <SvgCircle
-          cx={size / 2} cy={size / 2} r={r}
-          stroke="#22E59A" strokeWidth={strokeWidth} fill="none"
-          strokeDasharray={`${segP} ${c}`}
-          strokeDashoffset={0}
-          strokeLinecap="round"
-        />
-        {/* carbs arc — yellow */}
-        <SvgCircle
-          cx={size / 2} cy={size / 2} r={r}
-          stroke="#FBBF24" strokeWidth={strokeWidth} fill="none"
-          strokeDasharray={`${segC} ${c}`}
-          strokeDashoffset={-arcSlice}
-          strokeLinecap="round"
-        />
-        {/* fat arc — purple */}
-        <SvgCircle
-          cx={size / 2} cy={size / 2} r={r}
-          stroke="#A78BFA" strokeWidth={strokeWidth} fill="none"
-          strokeDasharray={`${segF} ${c}`}
-          strokeDashoffset={-arcSlice * 2}
-          strokeLinecap="round"
-        />
-      </Svg>
-      <Text style={{ color: '#FFFFFF', fontSize: 26, fontWeight: '900' }}>
-        {Math.round(caloriesEaten).toLocaleString('pt-BR')}
-      </Text>
-      <Text style={{ color: '#71717A', fontSize: 11, fontWeight: '600' }}>
-        / {Math.round(caloriesGoal).toLocaleString('pt-BR')}
-      </Text>
-      <Text style={{ color: '#71717A', fontSize: 9, fontWeight: '700', letterSpacing: 1, marginTop: 1 }}>kcal</Text>
+    <View style={s.statCard}>
+      <LinearGradient
+        colors={gradient}
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+        style={s.statGradient}
+      />
+      <View style={{ position: 'relative', zIndex: 1 }}>
+        <Text style={s.statTitle}>{title}</Text>
+        <Text style={s.statValue}>{value}</Text>
+        <Text style={s.statSubtitle}>{subtitle}</Text>
+        <Text style={[s.statFooter, { color: footerColor }]}>{footer}</Text>
+      </View>
     </View>
   );
 }
 
+function WorkoutItem({
+  icon, title, subtitle, onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  subtitle: string;
+  onPress?: () => void;
+}) {
+  return (
+    <TouchableOpacity style={s.workoutItem} onPress={onPress} activeOpacity={0.7}>
+      <View style={s.workoutLeft}>
+        <View style={s.workoutIcon}>
+          <Ionicons name={icon} size={20} color="#22C7FF" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.workoutTitle}>{title}</Text>
+          <Text style={s.workoutSubtitle}>{subtitle}</Text>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color="#3F3F46" />
+    </TouchableOpacity>
+  );
+}
+
+function MacroItem({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={s.macroLabel}>{label}</Text>
+      <Text style={s.macroValue}>{value}</Text>
+    </View>
+  );
+}
+
+function SummaryCard({
+  icon, value, label,
+}: { icon: keyof typeof Ionicons.glyphMap; value: string; label: string }) {
+  return (
+    <View style={s.summaryCard}>
+      <Ionicons name={icon} size={18} color="#22C7FF" />
+      <Text style={s.summaryValue}>{value}</Text>
+      <Text style={s.summaryLabel}>{label}</Text>
+    </View>
+  );
+}
+
+// ---------- Main screen ----------
 export default function DashboardScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [showAddSupplement, setShowAddSupplement] = useState(false);
-  const [supplements, setSupplements] = useState<Supplement[]>([]);
-  const [takenSupplements, setTakenSupplements] = useState<string[]>([]);
-  const [suppName, setSuppName] = useState('');
-  const [suppQty, setSuppQty] = useState('');
-  const [suppUnit, setSuppUnit] = useState('capsules');
   const [hasNotif, setHasNotif] = useState(false);
-  const [muscleRecovery, setMuscleRecovery] = useState<{ name: string; ready_in_h: number; status: 'ready' | 'recovering' }[]>([]);
+  const [muscleRecovery, setMuscleRecovery] = useState<{ name: string; status: string }[]>([]);
+  const [todaySchedule, setTodaySchedule] = useState<ScheduleItem[]>([]);
+  const [plateauCount, setPlateauCount] = useState<number | null>(null);
   const toast = useToast();
   const [initialLoading, setInitialLoading] = useState(true);
+  const { data: hc } = useHealthToday({ autoSync: true });
 
   const getToken = async () => await AsyncStorage.getItem('session_token');
 
   const fetchAll = async () => {
     try {
       const token = await getToken();
+      if (!token) { setInitialLoading(false); return; }
       const h = { Authorization: `Bearer ${token}` };
-      const [dashRes, suppRes, suppTodayRes, recRes, notifRes] = await Promise.all([
+      const [dashRes, recRes, schedRes, notifRes, plateauRes] = await Promise.all([
         fetch(`${BACKEND_URL}/api/dashboard`, { headers: h }),
-        fetch(`${BACKEND_URL}/api/supplements`, { headers: h }),
-        fetch(`${BACKEND_URL}/api/supplements/today`, { headers: h }),
-        fetch(`${BACKEND_URL}/api/recovery`, { headers: h }),
-        fetch(`${BACKEND_URL}/api/notifications/unread-count`, { headers: h }),
+        fetch(`${BACKEND_URL}/api/recovery`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/schedule/today`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/notifications/unread-count`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/insights/plateaus?weeks=8`, { headers: h }).catch(() => null),
       ]);
       if (dashRes.ok) setData(await dashRes.json());
-      if (suppRes.ok) setSupplements(await suppRes.json());
-      if (suppTodayRes.ok) {
-        const st = await suppTodayRes.json();
-        setTakenSupplements(st.taken || []);
-      }
-      if (recRes.ok) {
+      if (recRes && recRes.ok) {
         const r = await recRes.json();
         setMuscleRecovery(r.muscles || r || []);
       }
-      if (notifRes.ok) {
+      if (schedRes && schedRes.ok) {
+        const sd = await schedRes.json();
+        setTodaySchedule(Array.isArray(sd) ? sd : (sd.items || []));
+      }
+      if (notifRes && notifRes.ok) {
         const n = await notifRes.json();
         setHasNotif((n.unread || 0) > 0);
+      }
+      if (plateauRes && plateauRes.ok) {
+        const p = await plateauRes.json();
+        setPlateauCount((p.alerts || p.plateaus || []).length || null);
       }
     } catch (e) { console.log(e); }
     finally { setInitialLoading(false); }
@@ -187,574 +178,494 @@ export default function DashboardScreen() {
     setRefreshing(false);
   }, []);
 
-  const toggleSupplement = async (suppId: string) => {
-    const newTaken = takenSupplements.includes(suppId)
-      ? takenSupplements.filter(id => id !== suppId)
-      : [...takenSupplements, suppId];
-    setTakenSupplements(newTaken);
-    haptic.light();
-    const token = await getToken();
-    await fetch(`${BACKEND_URL}/api/supplements/today`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ taken: newTaken }),
-    });
-  };
-
-  const addSupplement = async () => {
-    if (!suppName.trim()) { Alert.alert('Erro', 'Adicione o nome'); return; }
-    const token = await getToken();
-    const res = await fetch(`${BACKEND_URL}/api/supplements`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ name: suppName, quantity: suppQty || '1', unit: suppUnit }),
-    });
-    if (res.ok) {
-      setShowAddSupplement(false);
-      setSuppName(''); setSuppQty(''); setSuppUnit('capsules');
-      fetchAll();
-      toast.success('Suplemento adicionado 💊');
-    }
-  };
-
   if (initialLoading) {
-    return (
-      <SafeScreen>
-        <DashboardSkeleton />
-      </SafeScreen>
-    );
+    return <SafeScreen><DashboardSkeleton /></SafeScreen>;
   }
 
-  // Nutrition pcts
+  // ── data adapters ──
   const goals = data?.nutrition_goals || { calories: 2100, protein: 160, carbs: 210, fat: 70 };
   const ate = {
-    cal: data?.today_calories || 0,
-    p: data?.today_protein || 0,
-    c: data?.today_carbs || 0,
-    f: data?.today_fat || 0,
+    cal: Math.round(data?.today_calories || 0),
+    p: Math.round(data?.today_protein || 0),
+    c: Math.round(data?.today_carbs || 0),
+    f: Math.round(data?.today_fat || 0),
   };
-  const proteinPct = goals.protein > 0 ? ate.p / goals.protein : 0;
-  const carbsPct = goals.carbs > 0 ? ate.c / goals.carbs : 0;
-  const fatPct = goals.fat > 0 ? ate.f / goals.fat : 0;
+  const recoveryPct = typeof data?.recovery_pct === 'number'
+    ? Math.round(Math.max(0, Math.min(1, data.recovery_pct)) * 100)
+    : 85;
+  const recoverySub = recoveryPct >= 75 ? 'Ótimo' : recoveryPct >= 50 ? 'Moderado' : 'Baixo';
+  const recoveryFooter = recoveryPct >= 75 ? 'Pronto para treinar'
+    : recoveryPct >= 50 ? 'Treino moderado' : 'Foco em recuperação';
 
-  // Recovery score
-  const recoveryPct =
-    typeof data?.recovery_pct === 'number'
-      ? Math.max(0, Math.min(1, data.recovery_pct))
-      : 0.85;
+  // Sleep
+  const sleepMin = hc.sleep_total_min || 0;
+  const sleepValue = sleepMin > 0
+    ? `${Math.floor(sleepMin / 60)}h ${(sleepMin % 60).toString().padStart(2, '0')}m`
+    : '—';
+  const sleepSub = hc.sleep_score != null
+    ? (hc.sleep_score >= 75 ? 'Boa qualidade' : hc.sleep_score >= 50 ? 'Regular' : 'Baixa')
+    : 'Sem dados';
+  const sleepFooter = sleepMin > 0 ? 'Última noite' : 'Conectar relógio';
 
-  // Muscle recovery list — fall back to mock if backend hasn't returned yet
-  const muscleList = muscleRecovery.length > 0 ? muscleRecovery : [
-    { name: 'Peito',       ready_in_h: 0,   status: 'ready' as const },
-    { name: 'Costas',      ready_in_h: -9,  status: 'ready' as const },
-    { name: 'Ombros',      ready_in_h: -48, status: 'ready' as const },
-    { name: 'Bíceps',      ready_in_h: -48, status: 'ready' as const },
-    { name: 'Tríceps',     ready_in_h: -48, status: 'ready' as const },
-    { name: 'Pernas',      ready_in_h: -24, status: 'ready' as const },
-    { name: 'Panturrilhas', ready_in_h: -24, status: 'ready' as const },
-  ];
+  // Steps
+  const stepGoal = hc.step_goal || 10000;
+  const stepsValue = hc.steps > 0
+    ? hc.steps.toLocaleString('pt-BR')
+    : '—';
+  const stepsSub = `Meta ${stepGoal.toLocaleString('pt-BR')}`;
 
-  const fmtReady = (h: number) => {
-    if (h <= 0) {
-      const ago = Math.abs(h);
-      if (ago === 0) return 'Pronto';
-      if (ago < 24) return `Pronto há ${ago}h`;
-      return `Pronto há ${Math.floor(ago / 24)}d`;
-    }
-    return h < 24 ? `Em ${h}h` : `Em ${Math.floor(h / 24)}d`;
-  };
+  // HR
+  const hrValue = hc.resting_hr != null ? String(hc.resting_hr) : '—';
+  const hrFooter = hc.resting_hr != null
+    ? (hc.resting_hr < 65 ? 'Saudável' : hc.resting_hr < 80 ? 'Normal' : 'Elevado')
+    : 'Conectar relógio';
+
+  // Schedule items (default fallback)
+  const scheduleItems: ScheduleItem[] = todaySchedule.length > 0 ? todaySchedule : [];
+
+  // Muscle recovery — fallback list
+  const muscleList = muscleRecovery.length > 0
+    ? muscleRecovery.slice(0, 5)
+    : [
+        { name: 'Peito', status: 'ready' },
+        { name: 'Costas', status: 'ready' },
+        { name: 'Bíceps', status: 'ready' },
+        { name: 'Tríceps', status: 'ready' },
+        { name: 'Quadríceps', status: 'ready' },
+      ];
+
+  // Week summary derived
+  const wkWorkouts = data?.workouts_this_week ?? 0;
+  const wkKcal = data?.weekly_calories_burned
+    ? data.weekly_calories_burned.toLocaleString('pt-BR')
+    : '—';
+  const wkDur = data?.total_duration_week_min
+    ? `${Math.floor(data.total_duration_week_min / 60)}h`
+    : '—';
+  const wkAdh = data?.adherence_week_pct != null ? `${data.adherence_week_pct}%` : '—';
 
   return (
     <SafeScreen>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
-      >
-        {/* ─── Header ───────────────────────────────────── */}
-        <View style={styles.header}>
-          <View style={styles.brandRow}>
-            <Image source={require('../../assets/images/icon.png')} style={styles.brandLogo} />
-            <Text style={styles.brandText}>VythaLab</Text>
-          </View>
-          <TouchableOpacity
-            testID="header-bell"
-            style={styles.bellWrap}
-            onPress={() => router.push('/notifications')}
-          >
-            <Ionicons name="notifications" size={22} color="#A1A1AA" />
-            {hasNotif && <View style={styles.bellDot} />}
-          </TouchableOpacity>
-        </View>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        {/* Top radial glow */}
+        <LinearGradient
+          colors={['#0b1f3a', '#000000']}
+          locations={[0, 0.45]}
+          start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }}
+          style={s.bgGlow}
+          pointerEvents="none"
+        />
 
-        {/* Greeting + streak pill */}
-        <View style={styles.greetRow}>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={styles.greeting}>
-                Olá, {user?.name?.split(' ')[0] || 'Atleta'}
-              </Text>
-              <Text style={styles.wave}>👋</Text>
-              {user?.is_pro ? <ProBadge size="sm" /> : null}
-            </View>
-            <Text style={styles.subGreeting}>Foco hoje, evolução sempre.</Text>
-          </View>
-          <TouchableOpacity
-            testID="streak-pill"
-            style={styles.streakPill}
-            onPress={() => router.push('/achievements')}
-            activeOpacity={0.85}
-          >
-            <View style={styles.streakIconBg}>
-              <Text style={{ fontSize: 16 }}>🔥</Text>
-            </View>
-            <View>
-              <Text style={styles.streakNum}>{data?.streak || 0}</Text>
-              <Text style={styles.streakLabel}>dias</Text>
-            </View>
-          </TouchableOpacity>
-        </View>
-
-        <UpgradeBanner />
-
-        {/* ─── 4 metric cards ──────────────────────────── */}
-        <MetricCardsRow recoveryPct={recoveryPct} />
-
-        {/* ─── Coach AI banner ─────────────────────────── */}
-        <TouchableOpacity
-          testID="coach-cta"
-          activeOpacity={0.85}
-          onPress={() => router.push('/coach-chat')}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={s.scrollContent}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
         >
-          <LinearGradient
-            colors={['#1A1A2E', '#162447', '#0F3460']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.coachBanner}
-          >
-            <View style={styles.coachIconRing}>
-              <View style={styles.coachIconCore}>
-                <Ionicons name="sparkles" size={20} color="#22C7FF" />
+          {/* HEADER */}
+          <View style={s.header}>
+            <View style={s.brandRow}>
+              <View style={s.brandLogoCircle}>
+                <Image source={require('../../assets/images/icon.png')} style={s.brandLogoImg} resizeMode="contain" />
               </View>
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Text style={styles.coachTitle}>Coach AI</Text>
-                <View style={styles.coachBadge}>
-                  <Text style={styles.coachBadgeText}>Novo</Text>
-                </View>
-              </View>
-              <Text style={styles.coachSub}>
-                Pergunte sobre treinos, nutrição, recuperação e mais.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#71717A" />
-          </LinearGradient>
-        </TouchableOpacity>
-
-        {/* ─── Plano de Hoje  +  Nutrição Hoje ───────── */}
-        <View style={styles.twoCol}>
-          <View style={[styles.col, styles.card, { padding: 14 }]}>
-            <View style={styles.colHeader}>
-              <Text style={styles.colTitle}>Plano de Hoje</Text>
-              <TouchableOpacity onPress={() => router.push('/calendar')}>
-                <Text style={styles.linkText}>Ver tudo ›</Text>
-              </TouchableOpacity>
-            </View>
-            <TodaysTraining compact />
-          </View>
-
-          <View style={[styles.col, styles.card, { padding: 14, alignItems: 'center' }]}>
-            <View style={[styles.colHeader, { width: '100%' }]}>
-              <Text style={styles.colTitle}>Nutrição Hoje</Text>
-            </View>
-            <NutritionRing
-              size={140}
-              strokeWidth={12}
-              caloriesEaten={ate.cal}
-              caloriesGoal={goals.calories}
-              proteinPct={proteinPct}
-              carbsPct={carbsPct}
-              fatPct={fatPct}
-            />
-            <View style={styles.macroLegend}>
-              <View style={styles.macroItem}>
-                <View style={[styles.macroDot, { backgroundColor: '#22E59A' }]} />
-                <Text style={styles.macroLabel}>Proteína</Text>
-                <Text style={styles.macroVal}>{Math.round(ate.p)} / {goals.protein}g</Text>
-              </View>
-              <View style={styles.macroItem}>
-                <View style={[styles.macroDot, { backgroundColor: '#FBBF24' }]} />
-                <Text style={styles.macroLabel}>Carbo</Text>
-                <Text style={styles.macroVal}>{Math.round(ate.c)} / {goals.carbs}g</Text>
-              </View>
-              <View style={styles.macroItem}>
-                <View style={[styles.macroDot, { backgroundColor: '#A78BFA' }]} />
-                <Text style={styles.macroLabel}>Gordura</Text>
-                <Text style={styles.macroVal}>{Math.round(ate.f)} / {goals.fat}g</Text>
-              </View>
+              <Text style={s.brandText}>VythaLab</Text>
             </View>
             <TouchableOpacity
-              testID="nutrition-details"
-              onPress={() => router.push('/(tabs)/nutrition')}
-              style={styles.detailLink}
+              testID="header-bell"
+              style={s.bellButton}
+              onPress={() => router.push('/notifications')}
+              activeOpacity={0.85}
             >
-              <Text style={styles.linkText}>Ver detalhes ›</Text>
+              <Ionicons name="notifications" size={20} color="#FFFFFF" />
+              {hasNotif && <View style={s.bellDot} />}
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* ─── Recuperação Muscular  +  (Plateau + Suplementos) ─── */}
-        <View style={styles.twoCol}>
-          {/* Left: Recuperação Muscular */}
-          <View style={[styles.col, styles.card, { padding: 14 }]}>
-            <View style={styles.colHeader}>
-              <Text style={styles.colTitle}>Recuperação Muscular</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/progress')}>
-                <Text style={styles.linkText}>Ver tudo ›</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.recoveryList}>
-              {muscleList.slice(0, 7).map((m) => (
-                <View key={m.name} style={styles.recoveryRow}>
-                  <View style={styles.recoveryDot} />
-                  <Text style={styles.recoveryMuscle}>{m.name}</Text>
-                  <Text style={styles.recoveryStatus}>{fmtReady(m.ready_in_h)}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* Right column: Plateau + Suplementos stacked */}
-          <View style={[styles.col, { gap: 12 }]}>
-            <View style={[styles.card, { padding: 14 }]}>
-              <PlateauAlert compact />
-            </View>
-
-            <View style={[styles.card, { padding: 14 }]}>
-              <View style={styles.colHeader}>
-                <Text style={styles.colTitle}>Suplementos</Text>
-                <TouchableOpacity onPress={() => router.push('/supplements')}>
-                  <Text style={styles.linkText}>Ver tudo ›</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.suppCount}>
-                {takenSupplements.length} tomada{takenSupplements.length === 1 ? '' : 's'} hoje
+          {/* GREETING */}
+          <View style={s.greetRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.greeting}>
+                Olá, {user?.name?.split(' ')[0] || 'Atleta'} <Text style={s.wave}>👋</Text>
               </Text>
-              <View style={styles.suppGrid}>
-                {supplements.slice(0, 3).map((s) => {
-                  const taken = takenSupplements.includes(s.supplement_id);
-                  return (
-                    <TouchableOpacity
-                      key={s.supplement_id}
-                      style={[styles.suppPill, taken && styles.suppPillActive]}
-                      onPress={() => toggleSupplement(s.supplement_id)}
-                      activeOpacity={0.85}
-                    >
-                      <Ionicons name="medical" size={16} color={taken ? '#22E59A' : '#71717A'} />
-                    </TouchableOpacity>
-                  );
-                })}
-                <TouchableOpacity style={styles.suppAdd} onPress={() => setShowAddSupplement(true)}>
-                  <Ionicons name="add" size={16} color="#71717A" />
+              <Text style={s.subGreeting}>Foco hoje, evolução sempre.</Text>
+            </View>
+            <TouchableOpacity
+              style={s.streakPill}
+              onPress={() => router.push('/achievements')}
+              activeOpacity={0.85}
+            >
+              <View style={s.streakIconBg}>
+                <Ionicons name="flame" size={20} color="#F97316" />
+              </View>
+              <View>
+                <Text style={s.streakNum}>{data?.streak || 0}</Text>
+                <Text style={s.streakLabel}>dias sequência</Text>
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          {/* TOP STATS */}
+          <View style={s.statsGrid}>
+            <StatCard
+              title="Recovery"
+              value={`${recoveryPct}%`}
+              subtitle={recoverySub}
+              footer={recoveryFooter}
+              gradient={['#34D399', '#22D3EE']}
+            />
+            <StatCard
+              title="Sono"
+              value={sleepValue}
+              subtitle={sleepSub}
+              footer={sleepFooter}
+              gradient={['#8B5CF6', '#6366F1']}
+            />
+            <StatCard
+              title="Passos"
+              value={stepsValue}
+              subtitle={stepsSub}
+              footer="Hoje"
+              gradient={['#22D3EE', '#3B82F6']}
+            />
+            <StatCard
+              title="Freq. Cardíaca"
+              value={hrValue}
+              subtitle="bpm repouso"
+              footer={hrFooter}
+              gradient={['#EF4444', '#EC4899']}
+            />
+          </View>
+
+          {/* AI COACH */}
+          <TouchableOpacity
+            testID="coach-cta"
+            activeOpacity={0.85}
+            onPress={() => router.push('/coach-chat')}
+          >
+            <LinearGradient
+              colors={['#08131f', '#071e30', '#071017']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={s.coachBanner}
+            >
+              <View style={s.coachLeft}>
+                <LinearGradient
+                  colors={['#06B6D4', '#7C3AED']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                  style={s.coachIconBox}
+                >
+                  <Ionicons name="sparkles" size={28} color="#FFF" />
+                </LinearGradient>
+                <View style={{ flex: 1 }}>
+                  <View style={s.coachTitleRow}>
+                    <Text style={s.coachTitle}>Coach AI</Text>
+                    <View style={s.coachBadge}>
+                      <Text style={s.coachBadgeText}>Novo</Text>
+                    </View>
+                  </View>
+                  <Text style={s.coachDesc}>
+                    Pergunte sobre treinos, nutrição,{'\n'}recuperação e performance.
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#71717A" />
+            </LinearGradient>
+          </TouchableOpacity>
+
+          {/* PLAN + NUTRITION */}
+          <View style={s.twoCol}>
+            {/* PLAN */}
+            <View style={[s.col, s.bigCard]}>
+              <View style={s.bigCardHeader}>
+                <Text style={s.bigCardTitle}>Plano</Text>
+                <TouchableOpacity onPress={() => router.push('/calendar')}>
+                  <Text style={s.linkText}>Ver tudo</Text>
                 </TouchableOpacity>
               </View>
+              <View style={{ marginTop: 16, gap: 16 }}>
+                {scheduleItems.length > 0 ? (
+                  scheduleItems.slice(0, 3).map((item, i) => (
+                    <WorkoutItem
+                      key={i}
+                      icon={item.type === 'run' ? 'walk' : item.type === 'mobility' ? 'body' : 'barbell'}
+                      title={item.title}
+                      subtitle={item.subtitle || ''}
+                      onPress={() => item.workout_id ? router.push(`/start-workout?id=${item.workout_id}` as any) : router.push('/calendar')}
+                    />
+                  ))
+                ) : (
+                  <>
+                    <WorkoutItem icon="barbell" title="Sem treino" subtitle="Agende no calendário" onPress={() => router.push('/calendar')} />
+                  </>
+                )}
+              </View>
+            </View>
+
+            {/* NUTRITION */}
+            <View style={[s.col, s.bigCard]}>
+              <Text style={s.bigCardTitle}>Nutrição Hoje</Text>
+              <View style={s.nutRingWrap}>
+                <LinearGradient
+                  colors={['#22D3EE', '#FBBF24', '#A78BFA']}
+                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                  style={s.nutRingOuter}
+                >
+                  <View style={s.nutRingInner}>
+                    <Text style={s.nutCal}>{ate.cal.toLocaleString('pt-BR')}</Text>
+                    <Text style={s.nutCalGoal}>/ {goals.calories.toLocaleString('pt-BR')} kcal</Text>
+                  </View>
+                </LinearGradient>
+              </View>
+              <View style={s.macrosRow}>
+                <MacroItem label="Proteína" value={`${ate.p}/${goals.protein}g`} />
+                <MacroItem label="Carbo" value={`${ate.c}/${goals.carbs}g`} />
+                <MacroItem label="Gordura" value={`${ate.f}/${goals.fat}g`} />
+              </View>
             </View>
           </View>
-        </View>
 
-        {/* ─── Resumo da Semana  +  Adicionar ─── */}
-        <View style={styles.twoCol}>
-          <View style={[styles.col, styles.card, { flexBasis: '66%', padding: 14 }]}>
-            <Text style={[styles.colTitle, { marginBottom: 10 }]}>Resumo da Semana</Text>
-            <View style={styles.weekRow}>
-              <View style={styles.weekStat}>
-                <Ionicons name="barbell" size={18} color="#22C7FF" />
-                <Text style={styles.weekVal}>{data?.workouts_this_week || 0}</Text>
-                <Text style={styles.weekLabel}>Treinos</Text>
+          {/* RECOVERY + PLATEAU */}
+          <View style={s.twoCol}>
+            {/* Recovery list */}
+            <View style={[s.col, s.bigCard]}>
+              <View style={s.bigCardHeader}>
+                <Text style={s.bigCardTitle}>Recuperação</Text>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/progress')}>
+                  <Text style={s.linkText}>Ver tudo</Text>
+                </TouchableOpacity>
               </View>
-              <View style={styles.weekStat}>
-                <Ionicons name="flame" size={18} color="#FB923C" />
-                <Text style={styles.weekVal}>
-                  {data?.weekly_calories_burned
-                    ? data.weekly_calories_burned.toLocaleString('pt-BR')
-                    : '—'}
-                </Text>
-                <Text style={styles.weekLabel}>kcal</Text>
-              </View>
-              <View style={styles.weekStat}>
-                <Ionicons name="time" size={18} color="#22E59A" />
-                <Text style={styles.weekVal}>
-                  {data?.total_duration_week_min
-                    ? `${Math.floor(data.total_duration_week_min / 60)}h ${data.total_duration_week_min % 60}m`
-                    : '—'}
-                </Text>
-                <Text style={styles.weekLabel}>Duração</Text>
-              </View>
-              <View style={styles.weekStat}>
-                <Ionicons name="trending-up" size={18} color="#22E59A" />
-                <Text style={styles.weekVal}>{data?.adherence_week_pct ?? '—'}%</Text>
-                <Text style={styles.weekLabel}>Adesão</Text>
+              <View style={{ marginTop: 16, gap: 14 }}>
+                {muscleList.map((m) => (
+                  <View key={m.name} style={s.muscleRow}>
+                    <Text style={s.muscleName}>{m.name}</Text>
+                    <View style={s.readyTag}>
+                      <View style={s.readyDot} />
+                      <Text style={s.readyText}>Pronto</Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             </View>
+
+            {/* Plateau Detector */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[s.col, s.plateauCard]}
+              onPress={() => user?.is_pro ? router.push('/(tabs)/progress') : router.push('/paywall')}
+            >
+              <View style={s.bigCardHeader}>
+                <Text style={s.bigCardTitle}>Detector</Text>
+                <View style={s.proBadge}>
+                  <Text style={s.proBadgeText}>PRO</Text>
+                </View>
+              </View>
+              <View style={s.plateauRingWrap}>
+                <View style={s.plateauRing}>
+                  <Ionicons name="locate" size={44} color="#FBBF24" />
+                </View>
+              </View>
+              <Text style={s.plateauText}>
+                {plateauCount && plateauCount > 0
+                  ? `${plateauCount} exercício${plateauCount === 1 ? '' : 's'} podem estar estagnado${plateauCount === 1 ? '' : 's'}.`
+                  : 'Nenhum platô detectado.'}
+              </Text>
+              <Text style={s.plateauLink}>Ver análise →</Text>
+            </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            testID="quick-add"
-            style={[styles.col, styles.card, { padding: 14, alignItems: 'center', justifyContent: 'center' }]}
-            onPress={() => router.push('/profile-settings')}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.colTitle, { marginBottom: 8 }]}>Adicionar</Text>
-            <View style={styles.addCircle}>
-              <Ionicons name="add" size={28} color="#22C7FF" />
-            </View>
-            <Text style={styles.addLabel}>Registro rápido</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
-
-      {/* Add Supplement Modal */}
-      <Modal visible={showAddSupplement} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Novo Suplemento</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Ex: Whey Protein"
-              placeholderTextColor="#52525B"
-              value={suppName}
-              onChangeText={setSuppName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Quantidade (ex: 1, 2)"
-              placeholderTextColor="#52525B"
-              keyboardType="numeric"
-              value={suppQty}
-              onChangeText={setSuppQty}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => setShowAddSupplement(false)}>
-                <Text style={styles.modalCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={addSupplement}>
-                <Text style={styles.modalConfirmText}>Adicionar</Text>
-              </TouchableOpacity>
+          {/* WEEK SUMMARY */}
+          <View style={s.bigCard}>
+            <Text style={s.bigCardTitle}>Resumo da Semana</Text>
+            <View style={s.summaryGrid}>
+              <SummaryCard icon="barbell" value={String(wkWorkouts)} label="Treinos" />
+              <SummaryCard icon="flame" value={wkKcal} label="kcal" />
+              <SummaryCard icon="time" value={wkDur} label="Duração" />
+              <SummaryCard icon="bar-chart" value={wkAdh} label="Adesão" />
             </View>
           </View>
-        </View>
-      </Modal>
+        </ScrollView>
+      </View>
     </SafeScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#000000' },
-  scrollContent: { padding: 16, paddingBottom: 80 },
+const s = StyleSheet.create({
+  bgGlow: {
+    position: 'absolute', top: 0, left: 0, right: 0, height: 600,
+  },
+  scrollContent: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 80 },
 
   // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
   },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  brandLogo: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brandLogoCircle: {
+    width: 48, height: 48, borderRadius: 24, backgroundColor: '#FFFFFF',
+    alignItems: 'center', justifyContent: 'center',
   },
-  brandText: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
-  bellWrap: { position: 'relative', padding: 6 },
+  brandLogoImg: { width: 32, height: 32 },
+  brandText: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
+  bellButton: {
+    width: 48, height: 48, borderRadius: 16,
+    borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A',
+    alignItems: 'center', justifyContent: 'center',
+  },
   bellDot: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#22C7FF',
-    borderWidth: 1.5,
-    borderColor: '#000',
+    position: 'absolute', top: 10, right: 10,
+    width: 8, height: 8, borderRadius: 4,
+    backgroundColor: '#22C7FF', borderWidth: 1.5, borderColor: '#0A0A0A',
   },
 
   // Greeting
   greetRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: 16,
+    flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between',
+    marginTop: 28, marginBottom: 28,
   },
-  greeting: { color: '#FFFFFF', fontSize: 26, fontWeight: '900', letterSpacing: -0.6 },
-  wave: { fontSize: 22 },
-  subGreeting: { color: '#A1A1AA', fontSize: 13, fontWeight: '500', marginTop: 2 },
+  greeting: {
+    color: '#FFFFFF', fontSize: 30, fontWeight: '900', letterSpacing: -0.8, lineHeight: 36,
+  },
+  wave: { fontSize: 26 },
+  subGreeting: { color: '#A1A1AA', fontSize: 15, fontWeight: '500', marginTop: 8 },
   streakPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderRadius: 22, borderWidth: 1, borderColor: '#27272A',
     backgroundColor: '#0A0A0A',
-    borderColor: '#1A1A1A',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 14, paddingVertical: 10,
   },
   streakIconBg: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#2A1505',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 36, height: 36, borderRadius: 12, backgroundColor: '#2A0F0A',
+    alignItems: 'center', justifyContent: 'center',
   },
-  streakNum: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', lineHeight: 20 },
-  streakLabel: { color: '#71717A', fontSize: 9, fontWeight: '600' },
+  streakNum: { color: '#FFFFFF', fontSize: 24, fontWeight: '900', lineHeight: 26 },
+  streakLabel: { color: '#A1A1AA', fontSize: 12, fontWeight: '500' },
 
-  // Cards generic
-  card: {
-    backgroundColor: '#0A0A0A',
-    borderColor: '#1A1A1A',
-    borderWidth: 1,
-    borderRadius: 14,
+  // Stat cards 2x2
+  statsGrid: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 16,
   },
+  statCard: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 160,
+    borderRadius: 22,
+    borderWidth: 1, borderColor: '#1A1A1A',
+    backgroundColor: '#050505',
+    padding: 16,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  statGradient: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    opacity: 0.10,
+  },
+  statTitle: { color: '#A1A1AA', fontSize: 13, fontWeight: '600' },
+  statValue: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', marginTop: 14, letterSpacing: -0.8 },
+  statSubtitle: { color: '#D4D4D8', fontSize: 13, fontWeight: '500', marginTop: 4 },
+  statFooter: { fontSize: 12, fontWeight: '600', marginTop: 16 },
 
-  // Coach AI banner
+  // Coach AI
   coachBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#22C7FF55',
-  },
-  coachIconRing: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: '#22C7FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coachIconCore: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#0A1928',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coachTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
-  coachBadge: {
-    backgroundColor: '#22C7FF22',
-    borderColor: '#22C7FF',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-  },
-  coachBadgeText: { color: '#22C7FF', fontSize: 10, fontWeight: '900' },
-  coachSub: { color: '#A1A1AA', fontSize: 12, fontWeight: '500', marginTop: 4, lineHeight: 16 },
-
-  // Two-col layouts
-  twoCol: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  col: { flex: 1 },
-  colHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
+    padding: 18,
+    borderRadius: 22,
+    borderWidth: 1, borderColor: '#0E2A4A',
+    marginBottom: 16,
   },
-  colTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  linkText: { color: '#22C7FF', fontSize: 11, fontWeight: '700' },
+  coachLeft: { flex: 1, flexDirection: 'row', gap: 14, alignItems: 'center' },
+  coachIconBox: {
+    width: 60, height: 60, borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  coachTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  coachTitle: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
+  coachBadge: {
+    backgroundColor: 'rgba(34,199,255,0.20)',
+    paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999,
+  },
+  coachBadgeText: { color: '#22D3EE', fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+  coachDesc: { color: '#D4D4D8', fontSize: 12, fontWeight: '500', marginTop: 6, lineHeight: 17 },
 
-  // Macros
-  macroLegend: { width: '100%', marginTop: 10, gap: 4 },
-  macroItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  macroDot: { width: 8, height: 8, borderRadius: 4 },
-  macroLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '600', flex: 1 },
-  macroVal: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  detailLink: {
-    marginTop: 10,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#1A1A1A',
+  // Two-col helpers
+  twoCol: { flexDirection: 'row', gap: 14, marginBottom: 16 },
+  col: { flex: 1 },
+  bigCard: {
+    backgroundColor: '#050505',
+    borderRadius: 22,
+    borderWidth: 1, borderColor: '#0F0F0F',
+    padding: 18,
   },
+  bigCardHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  },
+  bigCardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', letterSpacing: -0.5 },
+  linkText: { color: '#22D3EE', fontSize: 12, fontWeight: '600' },
 
-  // Recovery muscles
-  recoveryList: { gap: 8 },
-  recoveryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  recoveryDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#22E59A' },
-  recoveryMuscle: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', width: 90 },
-  recoveryStatus: { color: '#A1A1AA', fontSize: 11, fontWeight: '500', flex: 1 },
+  // Plan items
+  workoutItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  workoutLeft: { flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' },
+  workoutIcon: {
+    width: 44, height: 44, borderRadius: 14, backgroundColor: '#18181B',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  workoutTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  workoutSubtitle: { color: '#71717A', fontSize: 12, fontWeight: '500', marginTop: 2 },
 
-  // Supplements
-  suppCount: { color: '#A1A1AA', fontSize: 11, fontWeight: '500', marginBottom: 10 },
-  suppGrid: { flexDirection: 'row', gap: 6 },
-  suppPill: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#121212',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#1A1A1A',
+  // Nutrition ring
+  nutRingWrap: { alignItems: 'center', marginTop: 18 },
+  nutRingOuter: {
+    width: 150, height: 150, borderRadius: 75,
+    padding: 8,
+    alignItems: 'center', justifyContent: 'center',
   },
-  suppPillActive: { borderColor: '#22E59A', backgroundColor: '#0A2014' },
-  suppAdd: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#3F3F46',
-    alignItems: 'center',
-    justifyContent: 'center',
+  nutRingInner: {
+    width: '100%', height: '100%', borderRadius: 999,
+    backgroundColor: '#000', alignItems: 'center', justifyContent: 'center',
   },
+  nutCal: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
+  nutCalGoal: { color: '#71717A', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  macrosRow: { flexDirection: 'row', gap: 6, marginTop: 22 },
+  macroLabel: { color: '#71717A', fontSize: 10, fontWeight: '600' },
+  macroValue: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', marginTop: 4 },
+
+  // Recovery
+  muscleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  muscleName: { color: '#D4D4D8', fontSize: 14, fontWeight: '600' },
+  readyTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  readyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34D399' },
+  readyText: { color: '#34D399', fontSize: 12, fontWeight: '600' },
+
+  // Plateau Detector
+  plateauCard: {
+    backgroundColor: '#0a0903',
+    borderRadius: 22,
+    borderWidth: 1, borderColor: '#3D2F08',
+    padding: 18,
+  },
+  proBadge: {
+    backgroundColor: '#FBBF24', borderRadius: 8,
+    paddingHorizontal: 10, paddingVertical: 3,
+  },
+  proBadgeText: { color: '#000', fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
+  plateauRingWrap: { alignItems: 'center', marginTop: 24 },
+  plateauRing: {
+    width: 100, height: 100, borderRadius: 50,
+    borderWidth: 9, borderColor: 'rgba(251,191,36,0.20)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  plateauText: { color: '#D4D4D8', fontSize: 12, fontWeight: '500', marginTop: 18, lineHeight: 17 },
+  plateauLink: { color: '#FBBF24', fontSize: 13, fontWeight: '700', marginTop: 12 },
 
   // Week summary
-  weekRow: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 10 },
-  weekStat: { flexBasis: '48%', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  weekVal: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
-  weekLabel: { color: '#71717A', fontSize: 11, fontWeight: '600' },
-  addCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: '#22C7FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0A1928',
-    marginBottom: 10,
+  summaryGrid: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: '#0A0A0A',
+    borderRadius: 14, borderWidth: 1, borderColor: '#0F0F0F',
+    padding: 12, alignItems: 'center',
   },
-  addLabel: { color: '#22C7FF', fontSize: 11, fontWeight: '700', textAlign: 'center' },
-
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
-  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 14, padding: 24, borderWidth: 1, borderColor: '#27272A' },
-  modalTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginBottom: 12 },
-  input: {
-    backgroundColor: '#121212',
-    borderRadius: 10,
-    padding: 12,
-    fontSize: 14,
-    color: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#27272A',
-    marginBottom: 8,
-  },
-  modalActions: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  modalCancel: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#27272A' },
-  modalCancelText: { color: '#FFFFFF', fontWeight: '700' },
-  modalConfirm: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#22C7FF' },
-  modalConfirmText: { color: '#000000', fontWeight: '900' },
+  summaryValue: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', marginTop: 8 },
+  summaryLabel: { color: '#71717A', fontSize: 10, fontWeight: '600', marginTop: 4 },
 });
