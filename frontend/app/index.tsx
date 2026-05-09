@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, Image, Alert, Animated } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, Image, Alert } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
@@ -7,8 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Defs, LinearGradient as SvgGrad, Stop } from 'react-native-svg';
-import { useEffect, useRef } from 'react';
+import Svg, { Path, Defs, LinearGradient as SvgGrad, Stop, Text as SvgText } from 'react-native-svg';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -159,20 +158,6 @@ export default function LoginScreen() {
   const router = useRouter();
   const { setUser } = useAuth();
 
-  // Subtle pulsing glow around logo
-  const glow = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(glow, { toValue: 1, duration: 1800, useNativeDriver: false }),
-        Animated.timing(glow, { toValue: 0, duration: 1800, useNativeDriver: false }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [glow]);
-  const glowOpacity = glow.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] });
-
   const handleGoogleLogin = async () => {
     try {
       const redirectUrl = Platform.OS === 'web'
@@ -224,7 +209,6 @@ export default function LoginScreen() {
         {/* Logo + brand */}
         <View style={styles.heroBlock}>
           <View style={styles.logoWrap}>
-            <Animated.View style={[styles.logoGlow, { opacity: glowOpacity }]} />
             <Image
               source={require('../assets/images/icon.png')}
               style={styles.logoImg}
@@ -232,8 +216,44 @@ export default function LoginScreen() {
             />
           </View>
           <View style={styles.brandRow}>
-            <Text style={styles.brandWhite}>Vytha</Text>
-            <Text style={styles.brandLab}>Lab</Text>
+            <Svg height={64} width={260}>
+              <Defs>
+                <SvgGrad id="labGradient" x1="0" y1="0" x2="1" y2="0">
+                  <Stop offset="0" stopColor="#00B7FF" />
+                  <Stop offset="1" stopColor="#00FFB3" />
+                </SvgGrad>
+              </Defs>
+              <SvgText
+                fill="#FFFFFF"
+                fontSize={52}
+                fontWeight="700"
+                letterSpacing={-1.2}
+                fontFamily={Platform.select({
+                  ios: 'System',
+                  android: 'sans-serif',
+                  default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                })}
+                x={0}
+                y={50}
+              >
+                Vytha
+              </SvgText>
+              <SvgText
+                fill="url(#labGradient)"
+                fontSize={52}
+                fontWeight="700"
+                letterSpacing={-1.2}
+                fontFamily={Platform.select({
+                  ios: 'System',
+                  android: 'sans-serif',
+                  default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+                })}
+                x={150}
+                y={50}
+              >
+                Lab
+              </SvgText>
+            </Svg>
           </View>
         </View>
 
@@ -320,20 +340,15 @@ const styles = StyleSheet.create({
     height: 140,
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative',
-  },
-  logoGlow: {
-    position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: '#22C7FF',
-    opacity: 0.3,
   },
   logoImg: { width: 130, height: 130 },
   brandRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 4 },
-  brandWhite: { fontSize: 38, fontWeight: '900', color: '#FFFFFF', letterSpacing: -1 },
-  brandLab: { fontSize: 38, fontWeight: '900', color: GRAD_TEAL, letterSpacing: -1 },
+  brandWhite: {
+    fontSize: 52,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -1.2,
+  },
 
   // Tagline
   tagline: {
