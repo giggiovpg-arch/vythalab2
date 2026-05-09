@@ -3429,3 +3429,26 @@ agent_communication:
            *_dismissed fields get them auto-added as False on read.
         No critical issues. Feature is production-ready.
 
+
+
+agent_communication:
+    - agent: "main"
+      message: |
+        CALENDÁRIO REDESIGN COMPLETO — Visual premium "biohacker"
+        (Whoop / Oura / Tesla style) implementado em /app/frontend/app/calendar.tsx
+        e nova tela /app/frontend/app/calendar-details.tsx.
+        ✅ Backend integration preservada: GET/PUT /api/schedule, GET /api/workouts.
+        ✅ Repeat weekly toggle (Switch nativo) usa #00F5B0.
+        ✅ Tabs horizontais com gradiente cyan→emerald no estado ativo.
+        ✅ Day cards com badge de data colorido baseado no tipo de atividade
+           (workout azul / running emerald / rest purple) e gradiente quando ativo.
+        ✅ Floating CTA "Adicionar atividade" com gradiente cyan→emerald.
+        ✅ Detail screen: hero icon circle, stats card (Duração / Intensidade /
+           Tipo), descrição contextual, ações (Iniciar / Marcar concluída),
+           "Próximas atividades" (próximos 4 dias do schedule real), botão
+           "Remover atividade" vermelho.
+        ✅ Datas reais da semana corrente (Mon-Sun) calculadas dinamicamente.
+        ✅ Removed lucide-react-native dep — using existing Ionicons throughout.
+        ✅ NativeWind classes converted to StyleSheet.create.
+        ✅ Routes registered in /app/frontend/app/_layout.tsx (modal presentation).
+        Visualmente validado via screenshot tool.
