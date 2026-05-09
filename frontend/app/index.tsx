@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, TouchableOpacity, Platform, ScrollView, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Platform, Image, Alert } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
@@ -7,152 +7,13 @@ import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Defs, LinearGradient as SvgGrad, Stop, Text as SvgText } from 'react-native-svg';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-// Brand gradient (left → right) used in logo / accents.
+// Brand gradient (left → right)
 const GRAD_BLUE = '#2C7BFF';
 const GRAD_TEAL = '#22C7FF';
 const GRAD_GREEN = '#22E59A';
-
-// ---------- small helpers ----------
-
-/** A gradient-bordered button. Uses 1px outer LinearGradient + inner solid fill. */
-function GradientBorderButton({
-  children,
-  onPress,
-  colors,
-  testID,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onPress?: () => void;
-  colors: string[];
-  testID?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <LinearGradient
-      colors={colors as [string, string, ...string[]]}
-      start={{ x: 0, y: 0.5 }}
-      end={{ x: 1, y: 0.5 }}
-      style={styles.btnOuter}
-    >
-      <TouchableOpacity
-        testID={testID}
-        activeOpacity={0.8}
-        onPress={onPress}
-        disabled={disabled}
-        style={styles.btnInner}
-      >
-        {children}
-      </TouchableOpacity>
-    </LinearGradient>
-  );
-}
-
-// SVG icons drawn inline so they match the gradient brand exactly.
-const FeatureIcon = ({ name }: { name: string }) => {
-  const SIZE = 30;
-  return (
-    <View style={styles.featIconWrap}>
-      <Svg width={SIZE} height={SIZE} viewBox="0 0 24 24" fill="none">
-        <Defs>
-          <SvgGrad id="brandG" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={GRAD_BLUE} />
-            <Stop offset="1" stopColor={GRAD_GREEN} />
-          </SvgGrad>
-        </Defs>
-        {/* The Ionicons fallback — drawn as a foreground icon via gradient stroke */}
-        {name === 'trophy' && (
-          <Path
-            d="M7 4h10v3a5 5 0 1 1-10 0V4zM5 6h2v1a7 7 0 0 0 4 6.93V18h-2a3 3 0 0 0-3 3h12a3 3 0 0 0-3-3h-2v-4.07A7 7 0 0 0 17 7V6h2v1a7 7 0 0 1-7 7 7 7 0 0 1-7-7V6z"
-            stroke="url(#brandG)"
-            strokeWidth={1.6}
-            fill="none"
-          />
-        )}
-        {name === 'star-medal' && (
-          <>
-            <Path
-              d="M12 2l2.4 5 5.6.8-4 3.9.9 5.5L12 14.5 7.1 17.2l.9-5.5-4-3.9 5.6-.8L12 2z"
-              stroke="url(#brandG)"
-              strokeWidth={1.6}
-              fill="none"
-            />
-          </>
-        )}
-        {name === 'brain' && (
-          <Path
-            d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 2.83A3 3 0 0 0 5 14a3 3 0 0 0 2 2.83V19a3 3 0 0 0 6 0v-2a3 3 0 0 0 6 0V14a3 3 0 0 0 1-2.17A3 3 0 0 0 18 9a3 3 0 0 0-3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 1z"
-            stroke="url(#brandG)"
-            strokeWidth={1.5}
-            fill="none"
-          />
-        )}
-        {name === 'heart-pulse' && (
-          <Path
-            d="M3 12h3l2-3 3 6 2-4 2 2h6"
-            stroke="url(#brandG)"
-            strokeWidth={1.8}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-        {name === 'run' && (
-          <Path
-            d="M13 4a2 2 0 1 1 0-0.001M11 7l-3 3 1 4 4 1 1 4M16 14l4-2-1-3-2 1M9 21l3-4-2-3"
-            stroke="url(#brandG)"
-            strokeWidth={1.6}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-        {name === 'apple' && (
-          <Path
-            d="M12 5c-2 0-4 1-5 3-1 2-1 5 0 7 1 2 3 4 5 4s4-2 5-4c1-2 1-5 0-7-1-2-3-3-5-3zM12 5c0-1 1-2 2-3"
-            stroke="url(#brandG)"
-            strokeWidth={1.5}
-            fill="none"
-          />
-        )}
-        {name === 'bars' && (
-          <Path
-            d="M5 18V10M11 18V6M17 18v-7"
-            stroke="url(#brandG)"
-            strokeWidth={2.2}
-            fill="none"
-            strokeLinecap="round"
-          />
-        )}
-        {name === 'trend' && (
-          <Path
-            d="M3 17l5-5 4 3 8-9M14 6h6v6"
-            stroke="url(#brandG)"
-            strokeWidth={1.8}
-            fill="none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        )}
-      </Svg>
-    </View>
-  );
-};
-
-const FEATURES = [
-  { icon: 'trophy', title: 'Sistema de progresso inteligente', desc: 'Análises avançadas e insights automáticos' },
-  { icon: 'star-medal', title: 'Conquistas e streaks', desc: 'Mantenha a consistência e desbloqueie conquistas' },
-  { icon: 'brain', title: 'IA que ajusta seus treinos', desc: 'Treinos personalizados que evoluem com você' },
-  { icon: 'heart-pulse', title: 'Recovery tracking diário', desc: 'Monitore fadiga, recuperação muscular e prontidão' },
-  { icon: 'run', title: 'Corridas com GPS', desc: 'Mapeie seus percursos e analise seu desempenho' },
-  { icon: 'apple', title: 'Nutrição baseada em metas', desc: 'Macros, calorias, suplementos e hidratação' },
-  { icon: 'bars', title: 'Estatísticas avançadas', desc: 'Gráficos detalhados de tudo que importa' },
-  { icon: 'trend', title: 'Evolução física visível', desc: 'Acompanhe medidas corporais e composição' },
-];
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -201,103 +62,39 @@ export default function LoginScreen() {
 
   return (
     <SafeScreen includeBottom>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Logo + brand */}
-        <View style={styles.heroBlock}>
-          <View style={styles.logoWrap}>
-            <Image
-              source={require('../assets/images/icon.png')}
-              style={styles.logoImg}
-              resizeMode="contain"
-            />
-          </View>
-          <View style={styles.brandRow}>
-            <Svg height={64} width={260}>
-              <Defs>
-                <SvgGrad id="labGradient" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor="#00B7FF" />
-                  <Stop offset="1" stopColor="#00FFB3" />
-                </SvgGrad>
-              </Defs>
-              <SvgText
-                fill="#FFFFFF"
-                fontSize={52}
-                fontWeight="700"
-                letterSpacing={-1.2}
-                fontFamily={Platform.select({
-                  ios: 'System',
-                  android: 'sans-serif',
-                  default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                })}
-                x={0}
-                y={50}
-              >
-                Vytha
-              </SvgText>
-              <SvgText
-                fill="url(#labGradient)"
-                fontSize={52}
-                fontWeight="700"
-                letterSpacing={-1.2}
-                fontFamily={Platform.select({
-                  ios: 'System',
-                  android: 'sans-serif',
-                  default: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-                })}
-                x={150}
-                y={50}
-              >
-                Lab
-              </SvgText>
-            </Svg>
-          </View>
-        </View>
+      <View style={styles.container}>
+        {/* Hero artwork — fills available space above the auth buttons */}
+        <Image
+          source={require('../assets/images/vythalab-login-bg.png')}
+          style={styles.hero}
+          resizeMode="contain"
+        />
 
-        {/* Tagline */}
-        <Text style={styles.tagline}>
-          A Integração completa de
-          {'\n'}
-          <Text style={styles.taglineBlue}>performance</Text>
-          <Text style={styles.taglineWhite}>, </Text>
-          <Text style={styles.taglineBlue}>nutrição</Text>
-          <Text style={styles.taglineWhite}> e </Text>
-          <Text style={styles.taglineGreen}>saúde.</Text>
-        </Text>
-
-        {/* Features list */}
-        <View style={styles.features}>
-          {FEATURES.map((f) => (
-            <View key={f.icon} style={styles.featureRow}>
-              <FeatureIcon name={f.icon} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.featureTitle}>{f.title}</Text>
-                <Text style={styles.featureDesc}>{f.desc}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        {/* Auth buttons */}
-        <View style={styles.authBlock}>
-          <GradientBorderButton
+        {/* Auth + footer block */}
+        <View style={styles.bottomBlock}>
+          {/* Google button — gradient border */}
+          <LinearGradient
             colors={[GRAD_BLUE, GRAD_TEAL, GRAD_GREEN]}
-            onPress={handleGoogleLogin}
-            testID="google-login-btn"
+            start={{ x: 0, y: 0.5 }}
+            end={{ x: 1, y: 0.5 }}
+            style={styles.btnOuter}
           >
-            <View style={styles.btnContent}>
-              <View style={styles.googleIcon}>
-                <Text style={styles.googleG}>G</Text>
+            <TouchableOpacity
+              testID="google-login-btn"
+              activeOpacity={0.8}
+              onPress={handleGoogleLogin}
+              style={styles.btnInner}
+            >
+              <View style={styles.btnContent}>
+                <View style={styles.googleIcon}>
+                  <Text style={styles.googleG}>G</Text>
+                </View>
+                <Text style={styles.btnLabel}>Entrar com Google</Text>
               </View>
-              <Text style={styles.btnLabel}>Entrar com Google</Text>
-            </View>
-          </GradientBorderButton>
+            </TouchableOpacity>
+          </LinearGradient>
 
-          <View style={{ height: 12 }} />
-
+          {/* Apple button — neutral border */}
           <View style={styles.appleOuter}>
             <TouchableOpacity
               testID="apple-login-btn"
@@ -311,74 +108,43 @@ export default function LoginScreen() {
               </View>
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Footer */}
-        <Text style={styles.everyDay}>EVERY DAY COUNTS.</Text>
-        <View style={styles.legalRow}>
-          <TouchableOpacity onPress={() => router.push('/privacy')} style={styles.privacyLink}>
-            <Text style={styles.privacyText}>Privacidade</Text>
-          </TouchableOpacity>
-          <Text style={styles.legalDot}>•</Text>
-          <TouchableOpacity onPress={() => router.push('/terms')} style={styles.privacyLink}>
-            <Text style={styles.privacyText}>Termos de Uso</Text>
-          </TouchableOpacity>
+          {/* Privacy & Terms */}
+          <View style={styles.legalRow}>
+            <TouchableOpacity onPress={() => router.push('/privacy')} style={styles.privacyLink}>
+              <Text style={styles.privacyText}>Privacidade</Text>
+            </TouchableOpacity>
+            <Text style={styles.legalDot}>•</Text>
+            <TouchableOpacity onPress={() => router.push('/terms')} style={styles.privacyLink}>
+              <Text style={styles.privacyText}>Termos de Uso</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </ScrollView>
+      </View>
     </SafeScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#000000' },
-  scrollContent: { paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40 },
-
-  // Hero
-  heroBlock: { alignItems: 'center', marginBottom: 12 },
-  logoWrap: {
-    width: 140,
-    height: 140,
-    alignItems: 'center',
-    justifyContent: 'center',
+  container: {
+    flex: 1,
+    backgroundColor: '#000000',
   },
-  logoImg: { width: 130, height: 130 },
-  brandRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 4 },
-  brandWhite: {
-    fontSize: 52,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    letterSpacing: -1.2,
+  // Hero artwork: takes all the vertical space above the bottom block.
+  // Image is 853×1844 (aspect ≈ 0.46) — using `contain` keeps everything
+  // visible without cropping the "EVERY DAY COUNTS." line.
+  hero: {
+    flex: 1,
+    width: '100%',
   },
-
-  // Tagline
-  tagline: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    lineHeight: 26,
-    marginTop: 14,
-    marginBottom: 28,
-    letterSpacing: -0.3,
+  // Bottom block — fixed footer area for buttons + legal links.
+  bottomBlock: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 12,
   },
-  taglineWhite: { color: '#FFFFFF' },
-  taglineBlue: { color: GRAD_TEAL, fontWeight: '800' },
-  taglineGreen: { color: GRAD_GREEN, fontWeight: '800' },
-
-  // Features
-  features: { gap: 16, marginBottom: 28 },
-  featureRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  featIconWrap: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureTitle: { fontSize: 15, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
-  featureDesc: { fontSize: 12, fontWeight: '500', color: '#A1A1AA', marginTop: 2, lineHeight: 16 },
-
-  // Buttons
-  authBlock: { gap: 0, marginTop: 8, marginBottom: 28 },
+  // Google gradient-border button
   btnOuter: {
     borderRadius: 14,
     padding: 1.5,
@@ -390,8 +156,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btnContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  btnLabel: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 },
+  btnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  btnLabel: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
   googleIcon: {
     width: 22,
     height: 22,
@@ -400,30 +175,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  googleG: { fontSize: 14, fontWeight: '900', color: '#EA4335' },
+  googleG: {
+    fontSize: 14,
+    fontWeight: '900',
+    color: '#EA4335',
+  },
+  // Apple neutral-border button
   appleOuter: {
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: '#3F3F46',
   },
-
-  // Footer
-  everyDay: {
-    fontSize: 11,
-    color: '#71717A',
-    fontWeight: '700',
-    letterSpacing: 4,
-    textAlign: 'center',
-    marginTop: 8,
-  },
+  // Legal links
   legalRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    marginTop: 14,
+    marginTop: 4,
   },
-  legalDot: { fontSize: 12, color: '#52525B', paddingHorizontal: 2 },
-  privacyLink: { paddingVertical: 6, paddingHorizontal: 8 },
-  privacyText: { fontSize: 12, color: '#A1A1AA', fontWeight: '500', textDecorationLine: 'underline' },
+  legalDot: {
+    fontSize: 12,
+    color: '#52525B',
+    paddingHorizontal: 2,
+  },
+  privacyLink: {
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  privacyText: {
+    fontSize: 12,
+    color: '#A1A1AA',
+    fontWeight: '500',
+    textDecorationLine: 'underline',
+  },
 });
