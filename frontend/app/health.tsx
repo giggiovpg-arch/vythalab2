@@ -313,7 +313,7 @@ export default function HealthScreen() {
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={styles.connectBigTitle}>Conectar smartwatch</Text>
               <Text style={styles.connectBigSub}>
-                FitKeep lê seus dados do Android Health Connect — funciona com Mi Fitness, Samsung Health, Fitbit, Garmin, Polar, Huawei Health e mais.
+                VythaLab lê seus dados do Android Health Connect — funciona com Mi Fitness, Samsung Health, Fitbit, Garmin, Polar, Huawei Health e mais.
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#000" />
@@ -492,7 +492,7 @@ export default function HealthScreen() {
           onPress={() =>
             Alert.alert(
               'Apagar dados sincronizados?',
-              'Isso remove todo o histórico de Saúde do FitKeep. Os dados originais no Health Connect permanecem.',
+              'Isso remove todo o histórico de Saúde do VythaLab. Os dados originais no Health Connect permanecem.',
               [
                 { text: 'Cancelar', style: 'cancel' },
                 {

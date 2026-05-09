@@ -205,7 +205,7 @@ export default function CoachChatScreen() {
             <View style={[styles.aiBadge, { backgroundColor: theme.accent }]}>
               <Ionicons name="sparkles" size={12} color="#000" />
             </View>
-            <Text style={styles.title}>Coach FitKeep</Text>
+            <Text style={styles.title}>Coach VythaLab</Text>
           </View>
           {quota && !quota.is_pro && (
             <Text style={styles.subtitle}>{quota.remaining}/{quota.limit} mensagens hoje</Text>

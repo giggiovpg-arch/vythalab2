@@ -8,12 +8,12 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   {
     title: '1. Aceitação dos Termos',
     body:
-      'Ao baixar, instalar, acessar ou utilizar o aplicativo FitKeep (o "App"), desenvolvido por Giovanni Greco ("nós", "FitKeep"), você ("Usuário") declara ter lido, compreendido e concordado integralmente com estes Termos de Uso e com a Política de Privacidade.\n\nSe você não concorda com qualquer disposição destes Termos, não utilize o App.',
+      'Ao baixar, instalar, acessar ou utilizar o aplicativo VythaLab (o "App"), desenvolvido por Giovanni Greco ("nós", "VythaLab"), você ("Usuário") declara ter lido, compreendido e concordado integralmente com estes Termos de Uso e com a Política de Privacidade.\n\nSe você não concorda com qualquer disposição destes Termos, não utilize o App.',
   },
   {
-    title: '2. Sobre o FitKeep',
+    title: '2. Sobre o VythaLab',
     body: [
-      'O FitKeep é um aplicativo de monitoramento pessoal de treinos e nutrição que oferece:',
+      'O VythaLab é um aplicativo de monitoramento pessoal de treinos e nutrição que oferece:',
       '• Registro de treinos com cargas, séries e repetições',
       '• Cálculo automático de PRs, volume e e1RM',
       '• Geração de treinos com IA (GPT-5.2)',
@@ -21,7 +21,7 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
       '• Leitura de código de barras (OpenFoodFacts)',
       '• Acompanhamento de água, suplementos, medidas e corridas',
       '• Lembretes e gamificação (XP, níveis, conquistas)',
-      '• Assinatura FitKeep Pro com recursos avançados',
+      '• Assinatura VythaLab Pro com recursos avançados',
     ],
   },
   {
@@ -67,9 +67,9 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   },
   {
     title: '5. Propriedade Intelectual',
-    subtitle: '5.1. Direitos do FitKeep',
+    subtitle: '5.1. Direitos do VythaLab',
     body:
-      'Código-fonte, design, marca "FitKeep", logotipos, layout, ícones, textos e funcionalidades pertencem exclusivamente a Giovanni Greco. Concedemos licença pessoal, não-exclusiva, intransferível e revogável para uso conforme estes Termos.',
+      'Código-fonte, design, marca "VythaLab", logotipos, layout, ícones, textos e funcionalidades pertencem exclusivamente a Giovanni Greco. Concedemos licença pessoal, não-exclusiva, intransferível e revogável para uso conforme estes Termos.',
   },
   {
     title: '',
@@ -78,14 +78,14 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
       'Os dados que você insere (treinos, refeições, fotos, anotações) permanecem de sua propriedade. Você nos concede licença não-exclusiva, mundial e gratuita para processar tais dados exclusivamente para operação do App, conforme a Política de Privacidade.',
   },
   {
-    title: '6. Plano Free e FitKeep Pro',
+    title: '6. Plano Free e VythaLab Pro',
     subtitle: '6.1. Plano Free',
     body:
       'Funcionalidades limitadas (ex: máx. 3 treinos salvos, limite diário de IA, sem detector de platô).',
   },
   {
     title: '',
-    subtitle: '6.2. FitKeep Pro',
+    subtitle: '6.2. VythaLab Pro',
     body: [
       '✓ Treinos ilimitados',
       '✓ Calculadora Katch-McArdle de macros',
@@ -124,12 +124,12 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   {
     title: '7. Disclaimer de IA',
     body: [
-      '⚠️ As sugestões geradas pela IA do FitKeep (treinos, cálculos nutricionais, estimativas por foto, sugestões de progressão, detecção de platô) são ESTIMATIVAS estatísticas e NÃO substituem a orientação de:',
+      '⚠️ As sugestões geradas pela IA do VythaLab (treinos, cálculos nutricionais, estimativas por foto, sugestões de progressão, detecção de platô) são ESTIMATIVAS estatísticas e NÃO substituem a orientação de:',
       '• Educadores físicos registrados (CREF)',
       '• Nutricionistas registrados (CRN)',
       '• Médicos ou outros profissionais de saúde',
       '',
-      'O FitKeep não realiza diagnóstico médico, prescrição de exercícios ou tratamento. Se você tem qualquer condição de saúde, consulte um profissional qualificado antes de iniciar qualquer programa.',
+      'O VythaLab não realiza diagnóstico médico, prescrição de exercícios ou tratamento. Se você tem qualquer condição de saúde, consulte um profissional qualificado antes de iniciar qualquer programa.',
       '',
       'A IA pode cometer erros. Verifique sempre as informações antes de tomar decisões importantes.',
     ],
@@ -138,7 +138,7 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
     title: '8. Limitação de Responsabilidade',
     body: [
       'Na máxima extensão permitida pela lei brasileira:',
-      '• O FitKeep é fornecido "como está" sem garantias',
+      '• O VythaLab é fornecido "como está" sem garantias',
       '• Não nos responsabilizamos por:',
       '   — Lesões decorrentes de treinos ou dietas sugeridas',
       '   — Imprecisão de estimativas geradas pela IA',
@@ -188,7 +188,7 @@ export default function TermsOfUseScreen() {
   const insets = useSafeAreaInsets();
 
   const handleEmail = () => {
-    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Termos%20de%20Uso%20-%20FitKeep').catch(() => {});
+    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Termos%20de%20Uso%20-%20VythaLab').catch(() => {});
   };
 
   return (
@@ -209,7 +209,7 @@ export default function TermsOfUseScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.metaCard}>
-          <Text style={styles.appName}>FitKeep</Text>
+          <Text style={styles.appName}>VythaLab</Text>
           <View style={styles.metaRow}>
             <Ionicons name="document-text-outline" size={14} color="#A1A1AA" />
             <Text style={styles.metaText}>Termos de Uso</Text>

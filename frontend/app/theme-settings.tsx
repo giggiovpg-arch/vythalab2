@@ -15,7 +15,7 @@ export default function ThemeSettingsScreen() {
     if (isPro && !user?.is_pro) {
       Alert.alert(
         'Tema Pro',
-        'Este tema é exclusivo para usuários FitKeep Pro. Quer fazer upgrade?',
+        'Este tema é exclusivo para usuários VythaLab Pro. Quer fazer upgrade?',
         [
           { text: 'Cancelar' },
           { text: 'Ver Pro', onPress: () => router.push('/paywall') },

@@ -9,7 +9,7 @@ export default function AccountDeletionScreen() {
   const insets = useSafeAreaInsets();
 
   const handleEmail = () => {
-    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Solicita%C3%A7%C3%A3o%20de%20Exclus%C3%A3o%20de%20Conta%20-%20FitKeep&body=Ol%C3%A1%2C%0A%0AGostaria%20de%20solicitar%20a%20exclus%C3%A3o%20da%20minha%20conta%20no%20FitKeep.%0A%0AE-mail%20cadastrado%3A%20%5Bseu%20e-mail%20Google%5D%0A%0AObrigado%2C').catch(() => {});
+    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Solicita%C3%A7%C3%A3o%20de%20Exclus%C3%A3o%20de%20Conta%20-%20VythaLab&body=Ol%C3%A1%2C%0A%0AGostaria%20de%20solicitar%20a%20exclus%C3%A3o%20da%20minha%20conta%20no%20VythaLab.%0A%0AE-mail%20cadastrado%3A%20%5Bseu%20e-mail%20Google%5D%0A%0AObrigado%2C').catch(() => {});
   };
 
   return (
@@ -34,10 +34,10 @@ export default function AccountDeletionScreen() {
           <View style={styles.bannerIcon}>
             <Ionicons name="trash-bin" size={28} color="#FFFFFF" />
           </View>
-          <Text style={styles.appName}>FitKeep</Text>
+          <Text style={styles.appName}>VythaLab</Text>
           <Text style={styles.devName}>por Giovanni Greco</Text>
           <Text style={styles.bannerSubtitle}>
-            Esta página descreve como solicitar a exclusão da sua conta e dos seus dados pessoais no aplicativo FitKeep.
+            Esta página descreve como solicitar a exclusão da sua conta e dos seus dados pessoais no aplicativo VythaLab.
           </Text>
         </View>
 
@@ -50,7 +50,7 @@ export default function AccountDeletionScreen() {
 
           <View style={styles.stepBox}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>1</Text></View>
-            <Text style={styles.stepText}>Abra o aplicativo FitKeep e faça login com sua conta Google.</Text>
+            <Text style={styles.stepText}>Abra o aplicativo VythaLab e faça login com sua conta Google.</Text>
           </View>
           <View style={styles.stepBox}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View>
@@ -94,7 +94,7 @@ export default function AccountDeletionScreen() {
           <View style={styles.stepBox}>
             <View style={styles.stepNumber}><Text style={styles.stepNumberText}>2</Text></View>
             <Text style={styles.stepText}>
-              Use o assunto: <Text style={styles.bold}>"Solicitação de Exclusão de Conta - FitKeep"</Text>.
+              Use o assunto: <Text style={styles.bold}>"Solicitação de Exclusão de Conta - VythaLab"</Text>.
             </Text>
           </View>
           <View style={styles.stepBox}>
@@ -133,7 +133,7 @@ export default function AccountDeletionScreen() {
             { icon: 'water', text: 'Registro de ingestão de água e suplementos' },
             { icon: 'analytics', text: 'Medidas corporais e fotos de progresso' },
             { icon: 'notifications', text: 'Lembretes configurados e tokens de notificação push' },
-            { icon: 'card', text: 'Status de assinatura FitKeep Pro e ID de transações' },
+            { icon: 'card', text: 'Status de assinatura VythaLab Pro e ID de transações' },
             { icon: 'sparkles', text: 'Histórico de uso da Inteligência Artificial' },
           ].map((item, i) => (
             <View key={i} style={styles.dataItem}>
@@ -217,7 +217,7 @@ export default function AccountDeletionScreen() {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.copyright}>© 2025 Giovanni Greco. FitKeep. Todos os direitos reservados.</Text>
+        <Text style={styles.copyright}>© 2025 Giovanni Greco. VythaLab. Todos os direitos reservados.</Text>
       </ScrollView>
     </View>
   );

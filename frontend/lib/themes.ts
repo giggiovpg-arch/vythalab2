@@ -1,4 +1,4 @@
-// Theme palette definitions for FitKeep Pro themes.
+// Theme palette definitions for VythaLab Pro themes.
 // Each theme defines `accent` (primary), `accentSoft` (subtle highlights),
 // `bgTint` (very dark tinted background — OLED-friendly), and `borderColor`.
 

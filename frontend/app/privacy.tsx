@@ -8,7 +8,7 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   {
     title: '1. Introdução',
     body:
-      'Bem-vindo(a) ao FitKeep, aplicativo de monitoramento de treinos e nutrição com inteligência artificial, desenvolvido e operado por Giovanni Greco ("nós", "Controlador"). Esta Política descreve como coletamos, usamos e protegemos seus dados, em conformidade com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).\n\nAo criar conta, fazer login ou utilizar o app, você declara ter lido e concordado com esta Política.',
+      'Bem-vindo(a) ao VythaLab, aplicativo de monitoramento de treinos e nutrição com inteligência artificial, desenvolvido e operado por Giovanni Greco ("nós", "Controlador"). Esta Política descreve como coletamos, usamos e protegemos seus dados, em conformidade com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).\n\nAo criar conta, fazer login ou utilizar o app, você declara ter lido e concordado com esta Política.',
   },
   {
     title: '2. Controlador dos Dados',
@@ -126,12 +126,12 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   {
     title: '10. Compras In-App',
     body:
-      'Assinaturas FitKeep Pro são processadas exclusivamente pelo Google Play Billing. Não temos acesso aos dados do seu cartão. Recebemos apenas: ID da transação, status da assinatura e data de expiração.',
+      'Assinaturas VythaLab Pro são processadas exclusivamente pelo Google Play Billing. Não temos acesso aos dados do seu cartão. Recebemos apenas: ID da transação, status da assinatura e data de expiração.',
   },
   {
     title: '11. Crianças e Adolescentes',
     body:
-      'O FitKeep não é direcionado a menores de 13 anos. Caso identifiquemos coleta inadvertida, excluiremos os dados imediatamente. Para usuários de 13 a 17 anos, recomendamos uso supervisionado por responsável.',
+      'O VythaLab não é direcionado a menores de 13 anos. Caso identifiquemos coleta inadvertida, excluiremos os dados imediatamente. Para usuários de 13 a 17 anos, recomendamos uso supervisionado por responsável.',
   },
   {
     title: '12. Inteligência Artificial',
@@ -155,7 +155,7 @@ export default function PrivacyPolicyScreen() {
   const insets = useSafeAreaInsets();
 
   const handleEmail = () => {
-    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Privacidade%20-%20FitKeep').catch(() => {});
+    Linking.openURL('mailto:contato@fitkeep.com.br?subject=Privacidade%20-%20VythaLab').catch(() => {});
   };
 
   return (
@@ -178,7 +178,7 @@ export default function PrivacyPolicyScreen() {
       >
         {/* Top meta */}
         <View style={styles.metaCard}>
-          <Text style={styles.appName}>FitKeep</Text>
+          <Text style={styles.appName}>VythaLab</Text>
           <View style={styles.metaRow}>
             <Ionicons name="calendar-outline" size={14} color="#A1A1AA" />
             <Text style={styles.metaText}>Última atualização: 06/06/2025</Text>

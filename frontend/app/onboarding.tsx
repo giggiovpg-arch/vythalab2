@@ -78,7 +78,7 @@ export default function OnboardingScreen() {
           {step === 0 && (
             <View>
               <Text style={styles.emoji}>👋</Text>
-              <Text style={styles.title}>Bem-vindo ao FitKeep!</Text>
+              <Text style={styles.title}>Bem-vindo ao VythaLab!</Text>
               <Text style={styles.subtitle}>Vamos personalizar sua experiência em 4 passos rápidos.</Text>
 
               <View style={styles.featureBox}>

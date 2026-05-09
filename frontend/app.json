@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "FitKeep",
-    "slug": "fitkeep",
+    "name": "VythaLab",
+    "slug": "vythalab",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "fitkeep",
+    "scheme": "vythalab",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "androidStatusBar": {
@@ -14,7 +14,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.fitkeep.app",
+      "bundleIdentifier": "com.vythalab.app",
       "buildNumber": "1",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Track your running route with GPS",
@@ -23,7 +23,7 @@
       }
     },
     "android": {
-      "package": "com.fitkeep.app",
+      "package": "com.vythalab.app",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
@@ -52,7 +52,7 @@
           "autoVerify": true,
           "data": [
             {
-              "scheme": "fitkeep",
+              "scheme": "vythalab",
               "host": "*",
               "pathPrefix": "/auth-callback"
             }

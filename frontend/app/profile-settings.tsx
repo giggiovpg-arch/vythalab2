@@ -229,7 +229,7 @@ export default function ProfileScreen() {
             <Text style={styles.calcSub}>
               {user?.is_pro
                 ? 'Calcule calorias e macros (Katch-McArdle)'
-                : 'Disponível no FitKeep Pro'}
+                : 'Disponível no VythaLab Pro'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
@@ -258,7 +258,7 @@ export default function ProfileScreen() {
               )}
             </View>
             <Text style={styles.calcSub}>
-              {user?.is_pro ? 'Planeje refeições e gere lista de compras' : 'Disponível no FitKeep Pro'}
+              {user?.is_pro ? 'Planeje refeições e gere lista de compras' : 'Disponível no VythaLab Pro'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
@@ -288,7 +288,7 @@ export default function ProfileScreen() {
               )}
             </View>
             <Text style={styles.calcSub}>
-              {user?.is_pro ? 'Fórmula Katch-McArdle (mais precisa)' : 'Disponível no FitKeep Pro'}
+              {user?.is_pro ? 'Fórmula Katch-McArdle (mais precisa)' : 'Disponível no VythaLab Pro'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
@@ -340,7 +340,7 @@ export default function ProfileScreen() {
               )}
             </View>
             <Text style={styles.calcSub}>
-              {user?.is_pro ? 'IA recalcula calorias com base no seu progresso real' : 'Disponível no FitKeep Pro'}
+              {user?.is_pro ? 'IA recalcula calorias com base no seu progresso real' : 'Disponível no VythaLab Pro'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
@@ -370,7 +370,7 @@ export default function ProfileScreen() {
               )}
             </View>
             <Text style={styles.calcSub}>
-              {user?.is_pro ? 'GPT-5.2 analisa sua semana e sugere ajustes' : 'Disponível no FitKeep Pro'}
+              {user?.is_pro ? 'GPT-5.2 analisa sua semana e sugere ajustes' : 'Disponível no VythaLab Pro'}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#71717A" />
@@ -482,7 +482,7 @@ export default function ProfileScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.subTitle, user?.is_pro && { color: '#000000' }]}>
-              {user?.is_pro ? 'FitKeep Pro Ativo' : 'Faça upgrade para Pro'}
+              {user?.is_pro ? 'VythaLab Pro Ativo' : 'Faça upgrade para Pro'}
             </Text>
             <Text style={[styles.subSub, user?.is_pro && { color: '#52525B' }]}>
               {user?.is_pro

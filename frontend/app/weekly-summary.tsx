@@ -26,7 +26,7 @@ export default function WeeklySummaryScreen() {
     if (!data) return;
     haptic.success();
     const c = data.current;
-    const txt = `💪 Minha semana no FitKeep\n\n• ${c.workouts} treinos\n• ${c.total_volume_kg}t volume total\n• ${c.avg_kcal} kcal média/dia\n• ${c.avg_protein}g protína média\n${data.total_prs > 0 ? `\n🏆 ${data.total_prs} novos PRs!` : ''}\n\n#FitKeep`;
+    const txt = `💪 Minha semana no VythaLab\n\n• ${c.workouts} treinos\n• ${c.total_volume_kg}t volume total\n• ${c.avg_kcal} kcal média/dia\n• ${c.avg_protein}g protína média\n${data.total_prs > 0 ? `\n🏆 ${data.total_prs} novos PRs!` : ''}\n\n#VythaLab`;
     try {
       if (Platform.OS === 'web') {
         if ((navigator as any).share) await (navigator as any).share({ text: txt });
@@ -103,7 +103,7 @@ export default function WeeklySummaryScreen() {
             </TouchableOpacity>
           </View>
         )}
-        <Text style={styles.footer}>FitKeep · Resumo Automático Semanal</Text>
+        <Text style={styles.footer}>VythaLab · Resumo Automático Semanal</Text>
       </ScrollView>
     </SafeScreen>
   );

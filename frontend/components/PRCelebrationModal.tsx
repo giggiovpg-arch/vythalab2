@@ -72,17 +72,17 @@ export default function PRCelebrationModal({ visible, prs, onClose }: Props) {
             <TouchableOpacity testID="pr-share-btn" onPress={async () => {
               haptic.success();
               const lines = prs.map(pr => `\u{1F3CB}\u{FE0F} ${pr.exercise_name}: ${pr.type === 'weight' ? `${pr.new_value}kg \u00D7 ${pr.reps} reps` : `1RM ${pr.new_value}kg`}`).join('\n');
-              const text = `\u{1F3C6} NOVO RECORDE PESSOAL!\n\n${lines}\n\n\u{1F4AA} Treinando com FitKeep`;
+              const text = `\u{1F3C6} NOVO RECORDE PESSOAL!\n\n${lines}\n\n\u{1F4AA} Treinando com VythaLab`;
               try {
                 if (Platform.OS === 'web') {
                   if ((navigator as any).share) {
-                    await (navigator as any).share({ text, title: 'Meu PR no FitKeep' });
+                    await (navigator as any).share({ text, title: 'Meu PR no VythaLab' });
                   } else {
                     await navigator.clipboard.writeText(text);
                     alert('Texto copiado! Cole no Instagram, WhatsApp ou onde quiser.');
                   }
                 } else {
-                  await Share.share({ message: text, title: 'Meu PR no FitKeep' });
+                  await Share.share({ message: text, title: 'Meu PR no VythaLab' });
                 }
               } catch {}
             }} style={[styles.btn, { flex: 1, backgroundColor: '#27272A', flexDirection: 'row', justifyContent: 'center', gap: 6 }]}>
