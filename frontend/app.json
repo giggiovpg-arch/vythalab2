@@ -118,10 +118,7 @@
     },
     "extra": {
       "router": {},
-      "eas": {
-        "projectId": "1e65a67a-2519-4444-b761-a4f4ffa3164b"
-      }
-    },
-    "owner": "vythalab"
+      "eas": {}
+    }
   }
 }
