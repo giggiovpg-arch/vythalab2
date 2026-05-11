@@ -727,6 +727,42 @@ agent_communication:
 
   - agent: "testing"
     message: |
+      ✅ Router-extraction smoke test PASSED — 25/25 assertions
+      (suite: /app/backend_test_routers_smoke.py).
+
+      Weekly Goals router (/app/backend/routers/weekly_goals.py):
+        • GET /api/weekly-goals/types → 200 (19 types)
+        • GET /api/weekly-goals → 200 with full shape
+          {goals[], completed_goals[], week_start, week_end, limit, is_pro}
+        • POST /api/weekly-goals → 200, returns goal_id (wg_*)
+        • POST /api/weekly-goals/{id}/complete → 200, marks completed_at,
+          goal moves into completed_goals[]
+        • DELETE /api/weekly-goals/{id} → 200
+        • PATCH /api/weekly-goals/{id} target=5 → 200
+        • EDGE: Free user 2nd active goal → 403 WEEKLY_GOAL_LIMIT_REACHED ✓
+
+      Notifications router (/app/backend/routers/notifications.py):
+        • GET /api/notifications/preferences → 200
+        • PUT /api/notifications/preferences → 200
+        • POST /api/notifications/restore-defaults → 200
+          (all *_dismissed flags reset to False)
+        • GET /api/notifications/reminders → 200 list
+        • POST /api/notifications/reminders → 200 (rem_* id)
+        • PUT /api/notifications/reminders/{rid} {enabled:false} → 200
+        • DELETE /api/notifications/reminders/{rid} → 200 {deleted:true}
+        • EDGE: POST invalid time "25:00" → 400 "invalid time, use HH:MM" ✓
+
+      Regression (previously-extracted routers unaffected):
+        • GET /api/water, /api/runs, /api/schedule, /api/dashboard
+          all → 200.
+
+      Auth /api/auth/me still works and reflects is_pro=false correctly.
+      Cleanup: all test goals + reminders deleted, user reset to free.
+      Routers are correctly wired via api_router.include_router() in
+      server.py L2997-3005.
+
+  - agent: "testing"
+    message: |
       ✅ Recovery + unread-count + mark-all-read endpoints VERIFIED (34/34 assertions
       pass). Test suite at /app/backend_test_recovery_notifs.py. All review-spec
       cases A1, A2, B1-B6, C1-C3, D1-D3, E1-E2, F1 executed end-to-end against
