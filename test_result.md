@@ -3554,3 +3554,55 @@ agent_communication:
         badge "CARDIO / TIMER" + counters BLOCOS / DURAÇÃO / DISTÂNCIA
         corretamente em vez dos padrões SÉRIES / REPS / PESO.
 
+
+agent_communication:
+    - agent: "main"
+      message: |
+        P1 BACKLOG IMPLEMENTADO — 5 frentes:
+
+        ✅ 1. Dashboard refetch on focus (/app/(tabs)/index.tsx)
+           useFocusEffect re-busca todos dados ao voltar pra aba Início
+           (após criar refeição, finalizar treino, etc.)
+
+        ✅ 2. Calendar bell icon → /notifications (/app/calendar.tsx)
+           Botão sino no header agora navega pro centro de notificações
+           existente (que já tem expo-notifications integrado).
+
+        ✅ 3. RPE Rewrite (/components/RPESelector.tsx)
+           - Substituiu bottom-sheet por MODAL CENTRADO premium
+           - Preview grande no topo (emoji 40px + cor + descrição)
+           - 5 pills coloridas toggle (RPE 6 verde / 7 lima / 8 amarelo /
+             9 laranja / 10 vermelho), cada com emoji + número
+           - Botões "Pular" + "Confirmar" (CTA branco)
+           - Plateau warning: detecta automaticamente se as últimas 2+
+             séries do exercício estão em RPE 9+ e sugere deload 10-20%
+           - workout-execution.tsx passa previousRpe + recentHighRpeCount
+             calculados dinamicamente
+
+        ✅ 4. Progress Charts Merged (/components/DualAxisChart.tsx + /(tabs)/progress.tsx)
+           - Novo componente DualAxisChart genérico (line + bar mixed)
+             suporta múltiplas series e até 2 eixos Y (esquerdo + direito)
+           - "Composição Corporal" combina 3 charts em 1:
+             Peso + Massa Muscular no eixo esquerdo (linhas sólidas)
+             % Gordura no eixo direito (linha laranja tracejada, marcada "D")
+           - "Corrida · Distância & Pace" combina 2 em 1:
+             Distância como BARRAS azuis (eixo esquerdo)
+             Pace como LINHA verde tracejada (eixo direito, min/km)
+           - Legenda com indicador "(D)" para series no eixo direito
+           - Empty state "Sem dados ainda" quando arrays vazios
+
+        ✅ 5. AdMob Banner (/components/AdMobBanner.tsx)
+           - STUB visual (a integração real requer react-native-google-mobile-ads
+             + build nativo EAS, comentários no arquivo explicam como finalizar)
+           - Mostra "Seja livre de anúncios — Vire Pro" com gradient
+             verde→cyan e label "Anúncio" no canto
+           - Detecta usuário Pro automaticamente via /api/auth/me
+             → não renderiza nada se is_pro=true
+           - Toque → router.push('/paywall')
+           - Montado no Dashboard logo após "Resumo da Semana"
+
+        Validações: /, /progress, /workout-execution, /calendar, /novo-treino
+        todos retornam HTTP 200. Composição Corporal chart visualmente
+        confirmado renderizando com dual-axis (Peso 31-89kg esquerda,
+        % Gordura 16-19% direita laranja tracejada).
+

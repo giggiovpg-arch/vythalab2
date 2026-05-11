@@ -612,11 +612,30 @@ export default function WorkoutExecutionScreen() {
         onClose={() => setPrsHit([])}
       />
 
-      {/* RPE Selector */}
+      {/* RPE Selector — with plateau awareness */}
       <RPESelector
         visible={!!rpeTarget}
         onClose={() => setRpeTarget(null)}
         onSelect={(rpe) => setRpeForTarget(rpe)}
+        previousRpe={
+          rpeTarget
+            ? (() => {
+                const ex = exercises[rpeTarget.exIdx];
+                // Find the most recent RPE value before this set
+                for (let i = rpeTarget.setIdx - 1; i >= 0; i--) {
+                  if (ex.sets[i].rpe) return ex.sets[i].rpe;
+                }
+                return undefined;
+              })()
+            : undefined
+        }
+        recentHighRpeCount={
+          rpeTarget
+            ? exercises[rpeTarget.exIdx].sets
+                .slice(0, rpeTarget.setIdx)
+                .filter((s) => s.rpe && s.rpe >= 9).length
+            : 0
+        }
       />
     </SafeScreen>
   );

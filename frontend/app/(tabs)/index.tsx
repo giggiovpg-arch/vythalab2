@@ -11,12 +11,14 @@ import { DashboardSkeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
 import { haptic } from '../../lib/haptic';
 import { useEffect, useState, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useHealthToday } from '../../hooks/useHealthToday';
+import AdMobBanner from '../../components/AdMobBanner';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -172,6 +174,14 @@ export default function DashboardScreen() {
   };
 
   useEffect(() => { fetchAll(); }, []);
+
+  // Refetch dashboard on tab focus (returning from execution, nutrition, etc.)
+  useFocusEffect(
+    useCallback(() => {
+      fetchAll();
+    }, []),
+  );
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await fetchAll();
@@ -481,6 +491,9 @@ export default function DashboardScreen() {
               <SummaryCard icon="bar-chart" value={wkAdh} label="Adesão" />
             </View>
           </View>
+
+          {/* AdMob banner (stub) — only for Free users, opens paywall */}
+          <AdMobBanner />
         </ScrollView>
       </View>
     </SafeScreen>

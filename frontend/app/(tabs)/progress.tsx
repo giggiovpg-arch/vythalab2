@@ -9,6 +9,7 @@ import { useTheme } from '../../context/ThemeContext';
 
 import Svg, { Polyline, Polygon, Circle, Text as SvgText, Line, Defs, LinearGradient, Stop } from 'react-native-svg';
 import MuscleHeatmap from '../../components/MuscleHeatmap';
+import DualAxisChart from '../../components/DualAxisChart';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 const SCREEN_W = Dimensions.get('window').width;
@@ -243,6 +244,21 @@ export default function ProgressScreen() {
   const fatData: DataPoint[] = measurementData.filter(d => d.body_fat).map(d => ({ date: d.date, value: d.body_fat }));
   const muscleData: DataPoint[] = measurementData.filter(d => d.muscle_mass).map(d => ({ date: d.date, value: d.muscle_mass }));
   const waterChartData: DataPoint[] = waterData.map(d => ({ date: d.date, value: d.cups || 0 }));
+
+  // Body composition aligned (Weight/BF/MM use same date axis from measurementData)
+  const compDates = measurementData.map(d => d.date);
+  const compWeight = measurementData.map(d => d.weight ?? NaN);
+  const compFat = measurementData.map(d => d.body_fat ?? NaN);
+  const compMuscle = measurementData.map(d => d.muscle_mass ?? NaN);
+
+  // Running data aligned (Distance + Pace on same date axis)
+  const runDates = runData.map(d => d.date);
+  const runDist = runData.map(d => d.distance_km ?? NaN);
+  const runPace = runData.map(d => {
+    const parts = (d.avg_pace || '').split(':');
+    if (parts.length !== 2) return NaN;
+    return parseFloat(parts[0]) + parseFloat(parts[1]) / 60;
+  });
   const bicepsData: DataPoint[] = measurementData.filter(d => d.biceps).map(d => ({ date: d.date, value: d.biceps }));
   const chestData: DataPoint[] = measurementData.filter(d => d.chest).map(d => ({ date: d.date, value: d.chest }));
   const waistData: DataPoint[] = measurementData.filter(d => d.waist).map(d => ({ date: d.date, value: d.waist }));
@@ -276,16 +292,16 @@ export default function ProgressScreen() {
         {/* Muscle Heatmap (always at top — most engaging visual) */}
         <MuscleHeatmap days={period} />
 
-        {/* Body Measurements */}
-        <View style={[styles.chartCard, cardTheme]}>
-          <MiniChart data={weightData} label="Peso" unit="kg" color={theme.accent} />
-        </View>
-        <View style={[styles.chartCard, cardTheme]}>
-          <MiniChart data={fatData} label="Gordura Corporal" unit="%" color="#A1A1AA" />
-        </View>
-        <View style={[styles.chartCard, cardTheme]}>
-          <MiniChart data={muscleData} label="Massa Muscular" unit="kg" color="#FFFFFF" />
-        </View>
+        {/* Body Composition — combined chart (Weight on left axis, BF% + Muscle Mass on right axis) */}
+        <DualAxisChart
+          title="Composição Corporal"
+          dates={compDates}
+          series={[
+            { label: 'Peso', color: theme.accent, unit: 'kg', type: 'line', values: compWeight },
+            { label: 'Massa Muscular', color: '#FFFFFF', unit: 'kg', type: 'line', values: compMuscle },
+            { label: '% Gordura', color: '#F97316', unit: '%', type: 'line', rightAxis: true, values: compFat },
+          ]}
+        />
 
         {/* Water Intake */}
         <View style={[styles.chartCard, cardTheme]}>
@@ -327,13 +343,15 @@ export default function ProgressScreen() {
           <MiniChart data={volChartData} label="Volume de Treino" unit="kg" color={theme.accent} />
         </View>
 
-        {/* Running Distance */}
-        <View style={[styles.chartCard, cardTheme]}>
-          <MiniChart data={distData} label="Corrida · Distância" unit="km" color="#A1A1AA" />
-        </View>
-        <View style={[styles.chartCard, cardTheme]}>
-          <MiniChart data={paceData} label="Corrida · Pace" unit="min/km" color="#FFFFFF" />
-        </View>
+        {/* Running — combined Distance (bar) + Pace (line right axis) */}
+        <DualAxisChart
+          title="Corrida · Distância & Pace"
+          dates={runDates}
+          series={[
+            { label: 'Distância', color: '#3B82F6', unit: 'km', type: 'bar', values: runDist },
+            { label: 'Pace', color: '#22C55E', unit: 'min/km', type: 'line', rightAxis: true, values: runPace },
+          ]}
+        />
       </ScrollView>
     </SafeScreen>
   );

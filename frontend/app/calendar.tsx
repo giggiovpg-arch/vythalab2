@@ -252,8 +252,8 @@ export default function CalendarScreen() {
               <ActivityIndicator color="#00F5B0" size="small" />
             </View>
           ) : (
-            <TouchableOpacity style={s.iconBtn}>
-              <Ionicons name="calendar-outline" size={22} color="#FFF" />
+            <TouchableOpacity style={s.iconBtn} onPress={() => router.push('/notifications')} testID="cal-bell-btn">
+              <Ionicons name="notifications-outline" size={22} color="#FFF" />
             </TouchableOpacity>
           )}
         </View>
