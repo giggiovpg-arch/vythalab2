@@ -1,36 +1,37 @@
+import React, { useState } from 'react';
 import {
   View,
   Text,
+  TouchableOpacity,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
   Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import { useState } from 'react';
-import SafeScreen from '../components/SafeScreen';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Brain, Apple, Activity, BarChart3 } from 'lucide-react-native';
+import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+const ACCENT_CYAN = '#00E5FF';
+const ACCENT_TEAL = '#00F5A0';
+const TEXT_PRIMARY = '#FFFFFF';
+const TEXT_MUTED = '#A1A1AA';
+
 /**
- * Login screen.
+ * Login screen — VythaLab branded.
  *
- * Previously this screen rendered a single full-screen background image with
- * invisible % hotspots overlaying it. On phones whose aspect ratio didn't
- * match the image, the hotspots landed on the wrong visual elements (e.g.
- * the "Google" tap actually fired the "Apple" handler). This rewrite uses
- * a proper, responsive React Native layout inside a ScrollView so:
- *   - It fits any device size (and the user can scroll if it doesn't).
- *   - Real buttons handle taps reliably.
- *   - Terms / Privacy links are real, accessible <Text> taps.
+ * Replaces the legacy image-hotspot pattern with a fully responsive, real-
+ * widget React Native layout. Uses lucide icons + a custom multi-color
+ * Google "G" SVG to match the design mockup.
  */
 export default function LoginScreen() {
   const router = useRouter();
@@ -48,8 +49,7 @@ export default function LoginScreen() {
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
       if (result.type === 'success' && result.url) {
-        const url = result.url;
-        const hashPart = url.split('#')[1];
+        const hashPart = result.url.split('#')[1];
         if (hashPart) {
           const params = new URLSearchParams(hashPart);
           const sessionId = params.get('session_id');
@@ -79,10 +79,6 @@ export default function LoginScreen() {
   };
 
   const handleAppleLogin = () => {
-    // Apple Sign-In requires a native Apple Developer setup (Bundle ID,
-    // Sign in with Apple service enabled, and `expo-apple-authentication`
-    // installed via a development build). Until that's configured, show
-    // a friendly notice rather than failing silently.
     if (Platform.OS !== 'ios') {
       Alert.alert(
         'Apple Sign-In',
@@ -99,36 +95,56 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeScreen includeBottom>
-      <LinearGradient
-        colors={['#000000', '#0A0A0A', '#000000']}
-        style={styles.bg}
-      >
+    <LinearGradient colors={['#000814', '#020617', '#000000']} style={{ flex: 1 }}>
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
-          bounces={false}
         >
-          {/* ───── Hero / Brand block ─────────────────────────── */}
-          <View style={styles.heroBlock}>
-            <View style={styles.logoCircle}>
-              <Ionicons name="fitness" size={48} color="#22C55E" />
+          {/* ───── Brand block ───────────────────────────── */}
+          <View style={styles.brandBlock}>
+            <View style={styles.logoOuter}>
+              <LinearGradient
+                colors={[ACCENT_CYAN, ACCENT_TEAL]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.logoBorder}
+              >
+                <View style={styles.logoInner}>
+                  <Activity size={70} color={TEXT_PRIMARY} strokeWidth={2.2} />
+                </View>
+              </LinearGradient>
             </View>
-            <Text style={styles.brand}>VythaLab</Text>
-            <Text style={styles.tagline}>
-              Seu laboratório completo de treino, nutrição e recuperação
+
+            <Text style={styles.brand}>
+              Vytha<Text style={styles.brandAccent}>Lab</Text>
             </Text>
+
+            <Text style={styles.tagline}>Performance, Nutrição e Saúde</Text>
           </View>
 
-          {/* ───── Feature highlights ─────────────────────────── */}
-          <View style={styles.features}>
-            <FeatureRow icon="barbell-outline" label="Treinos com tracking inteligente" />
-            <FeatureRow icon="restaurant-outline" label="Nutrição + foto → calorias com IA" />
-            <FeatureRow icon="pulse-outline" label="Recuperação e wearables" />
-            <FeatureRow icon="trophy-outline" label="Recordes, metas e conquistas" />
+          {/* ───── Feature list ─────────────────────────── */}
+          <View style={styles.featureList}>
+            <FeatureRow
+              icon={<Brain size={26} color={ACCENT_CYAN} strokeWidth={1.7} />}
+              label="Treinos inteligentes com IA"
+            />
+            <FeatureRow
+              icon={<Apple size={26} color={ACCENT_CYAN} strokeWidth={1.7} />}
+              label="Nutrição completa com macros"
+            />
+            <FeatureRow
+              icon={<Activity size={26} color={ACCENT_CYAN} strokeWidth={1.7} />}
+              label="Análise de métricas de saúde"
+            />
+            <FeatureRow
+              icon={<BarChart3 size={26} color={ACCENT_TEAL} strokeWidth={1.7} />}
+              label="Progresso visível em gráficos"
+              last
+            />
           </View>
 
-          {/* ───── Auth buttons ───────────────────────────────── */}
+          {/* ───── Auth buttons ─────────────────────────── */}
           <View style={styles.authBlock}>
             <TouchableOpacity
               testID="google-login-btn"
@@ -138,11 +154,11 @@ export default function LoginScreen() {
               style={[styles.authBtn, styles.googleBtn, loading && styles.authBtnDisabled]}
             >
               {loading ? (
-                <ActivityIndicator size="small" color="#000" />
+                <ActivityIndicator size="small" color={ACCENT_CYAN} />
               ) : (
                 <>
-                  <GoogleIcon />
-                  <Text style={styles.authBtnText}>Continuar com Google</Text>
+                  <GoogleGlyph />
+                  <Text style={styles.authBtnText}>Entrar com Google</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -154,179 +170,234 @@ export default function LoginScreen() {
               disabled={loading}
               style={[styles.authBtn, styles.appleBtn]}
             >
-              <Ionicons name="logo-apple" size={20} color="#FFF" />
-              <Text style={[styles.authBtnText, styles.appleBtnText]}>
-                Continuar com Apple
-              </Text>
+              <Apple size={22} color={TEXT_PRIMARY} fill={TEXT_PRIMARY} />
+              <Text style={styles.authBtnText}>Entrar com Apple</Text>
             </TouchableOpacity>
           </View>
 
-          {/* ───── Footer ─────────────────────────────────────── */}
+          {/* ───── Bottom tagline + footer links ────────── */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>
-              Ao continuar, você concorda com nossos
-            </Text>
+            <Text style={styles.motto}>FIT.  TRACK.  EVOLVE.</Text>
+
             <View style={styles.footerLinks}>
-              <TouchableOpacity
-                testID="terms-link"
-                onPress={() => router.push('/terms')}
-                hitSlop={10}
-              >
-                <Text style={styles.footerLink}>Termos de Uso</Text>
-              </TouchableOpacity>
-              <Text style={styles.footerSep}>•</Text>
               <TouchableOpacity
                 testID="privacy-link"
                 onPress={() => router.push('/privacy')}
-                hitSlop={10}
+                hitSlop={12}
               >
-                <Text style={styles.footerLink}>Política de Privacidade</Text>
+                <Text style={styles.footerLink}>Privacidade</Text>
+              </TouchableOpacity>
+              <Text style={styles.footerSep}>•</Text>
+              <TouchableOpacity
+                testID="terms-link"
+                onPress={() => router.push('/terms')}
+                hitSlop={12}
+              >
+                <Text style={styles.footerLink}>Termos de Uso</Text>
               </TouchableOpacity>
             </View>
           </View>
         </ScrollView>
-      </LinearGradient>
-    </SafeScreen>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
-/** Small bullet-row showing an Ionicon + label. */
-function FeatureRow({ icon, label }: { icon: any; label: string }) {
+// ───────────────────────────────────────────────────────
+// Sub-components
+// ───────────────────────────────────────────────────────
+
+function FeatureRow({
+  icon,
+  label,
+  last,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  last?: boolean;
+}) {
   return (
-    <View style={styles.featureRow}>
-      <View style={styles.featureIconWrap}>
-        <Ionicons name={icon} size={16} color="#22C55E" />
-      </View>
+    <View style={[styles.featureRow, !last && styles.featureRowDivider]}>
+      <View style={styles.featureIconWrap}>{icon}</View>
       <Text style={styles.featureLabel}>{label}</Text>
     </View>
   );
 }
 
-/** Inline Google "G" icon — avoids needing an extra asset import. */
-function GoogleIcon() {
+/**
+ * Multi-color Google "G" logo rendered as inline SVG so we don't pull in an
+ * extra raster asset.
+ */
+function GoogleGlyph() {
   return (
-    <View style={styles.googleIconWrap}>
-      <Text style={styles.googleIconText}>G</Text>
-    </View>
+    <Svg width={22} height={22} viewBox="0 0 48 48">
+      <Path
+        fill="#FFC107"
+        d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"
+      />
+      <Path
+        fill="#FF3D00"
+        d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"
+      />
+      <Path
+        fill="#4CAF50"
+        d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238C29.211 35.091 26.715 36 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"
+      />
+      <Path
+        fill="#1976D2"
+        d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571.001-.001.002-.001.003-.002l6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"
+      />
+    </Svg>
   );
 }
 
+// ───────────────────────────────────────────────────────
+// Styles
+// ───────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  bg: { flex: 1 },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 32,
+    paddingHorizontal: 28,
+    paddingTop: 40,
     paddingBottom: 24,
     justifyContent: 'space-between',
   },
-  // ───── Hero ───────────────────────────────────────────
-  heroBlock: {
+  // ───── Brand ─────────────────────────────────────────
+  brandBlock: {
     alignItems: 'center',
-    marginTop: 24,
+    marginBottom: 12,
   },
-  logoCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: 'rgba(34,197,94,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(34,197,94,0.35)',
+  logoOuter: {
+    width: 130,
+    height: 130,
+    borderRadius: 65,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    // Subtle cyan glow via shadow (iOS) + boxShadow (Android 14+)
+    shadowColor: ACCENT_CYAN,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.55,
+    shadowRadius: 18,
+    elevation: 12,
+  },
+  logoBorder: {
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 3,
+  },
+  logoInner: {
+    flex: 1,
+    width: '100%',
+    borderRadius: 62,
+    backgroundColor: '#000814',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   brand: {
-    color: '#FFFFFF',
-    fontSize: 36,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-    marginBottom: 8,
+    fontSize: 48,
+    fontWeight: '700',
+    color: TEXT_PRIMARY,
+    marginTop: 22,
+    letterSpacing: -1,
+  },
+  brandAccent: {
+    color: ACCENT_CYAN,
   },
   tagline: {
-    color: '#A1A1AA',
+    color: TEXT_MUTED,
     fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 300,
+    marginTop: 6,
+    letterSpacing: 0.3,
   },
   // ───── Feature list ──────────────────────────────────
-  features: {
-    marginTop: 36,
-    gap: 12,
+  featureList: {
+    marginTop: 28,
+    marginBottom: 24,
   },
   featureRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    paddingVertical: 14,
+    gap: 16,
+  },
+  featureRowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(0,229,255,0.15)',
   },
   featureIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: 'rgba(34,197,94,0.12)',
+    width: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  featureLabel: { color: '#E4E4E7', fontSize: 14, fontWeight: '500', flex: 1 },
-  // ───── Auth buttons ──────────────────────────────────
-  authBlock: { marginTop: 40, gap: 12 },
+  featureLabel: {
+    color: TEXT_PRIMARY,
+    fontSize: 15,
+    fontWeight: '500',
+    flex: 1,
+    letterSpacing: 0.2,
+  },
+  // ───── Buttons ───────────────────────────────────────
+  authBlock: {
+    gap: 14,
+    marginTop: 8,
+    marginBottom: 22,
+  },
   authBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    height: 52,
-    borderRadius: 14,
-    paddingHorizontal: 20,
+    gap: 12,
+    height: 56,
+    borderRadius: 30,
+    paddingHorizontal: 24,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderWidth: 1.5,
   },
   authBtnDisabled: { opacity: 0.6 },
   googleBtn: {
-    backgroundColor: '#FFFFFF',
+    borderColor: ACCENT_CYAN,
+    shadowColor: ACCENT_CYAN,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    elevation: 6,
   },
   appleBtn: {
-    backgroundColor: '#0A0A0A',
-    borderWidth: 1,
-    borderColor: '#27272A',
+    borderColor: '#3F3F46',
   },
   authBtnText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
-    color: '#000000',
+    color: TEXT_PRIMARY,
+    letterSpacing: 0.3,
   },
-  appleBtnText: { color: '#FFFFFF' },
-  googleIconWrap: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  googleIconText: {
-    fontSize: 14,
-    fontWeight: '900',
-    color: '#4285F4',
-  },
-  // ───── Footer ─────────────────────────────────────────
+  // ───── Footer ────────────────────────────────────────
   footer: {
-    marginTop: 32,
     alignItems: 'center',
+    gap: 14,
   },
-  footerText: { color: '#71717A', fontSize: 12 },
+  motto: {
+    color: '#52525B',
+    fontSize: 11,
+    letterSpacing: 4,
+    fontWeight: '600',
+  },
   footerLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
+    gap: 12,
   },
   footerLink: {
-    color: '#A1A1AA',
-    fontSize: 12,
-    fontWeight: '600',
+    color: TEXT_MUTED,
+    fontSize: 13,
+    fontWeight: '500',
     textDecorationLine: 'underline',
   },
-  footerSep: { color: '#52525B', fontSize: 12 },
+  footerSep: {
+    color: '#52525B',
+    fontSize: 12,
+  },
 });
