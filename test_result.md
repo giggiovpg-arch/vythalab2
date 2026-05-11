@@ -3814,3 +3814,36 @@ agent_communication:
         unified (or pro_features.py is updated to read db.run_sessions).
         Not blocking the review request, but main agent should unify
         before launch.
+
+
+    - agent: "main"
+      message: |
+        🎨 Dashboard P0 layout overhaul complete (frontend-only).
+
+        Files changed:
+        - /app/frontend/app/(tabs)/index.tsx (rewritten)
+
+        Changes:
+        1. Plano widget — fixed broken data fetch:
+           - Was calling /api/schedule/today and incorrectly trying to parse it as
+             array (response is { day, item }) → resulted in always-empty list.
+           - Now calls /api/schedule (full weekly map { mon..sun }) and stores in
+             weekSchedule state.
+           - Added 7-day horizontal date strip (today ± 3 days) with selectedDate
+             state. Selecting a date highlights the pill in cyan and updates the
+             "Plano" subtitle (e.g., "Hoje, 11 mai" / "Ter, 12 mai").
+           - Filter logic: dateToKey(selectedDate) → weekSchedule[key] resolves
+             the activity for that day (workout / running / rest).
+           - Proper empty state ("Sem atividade neste dia" + "Agendar treino" CTA).
+        2. Layout — separated all section cards into full-width rows:
+           - New <GradientCard> wrapper applies LinearGradient ['#0F172A','#111827'],
+             borderRadius 24, padding 16, marginBottom 16, subtle 6% white border.
+           - PlanoCard, NutritionTodayCard, RecoveryCard, DetectorCard (PRO),
+             ResumoSemanaCard are each their own full-width row.
+           - Detector card uses warm amber gradient (#1A1306 → #0F0A02) with PRO
+             badge, plateau ring icon, and inline text+CTA layout.
+           - 2x2 stat grid (Recovery/Sono/Passos/HR) and Coach AI banner kept.
+
+        Verification: screenshot taken at /tmp/dash_full.png shows the new layout
+        rendering correctly with the date strip highlighting today (Seg 11).
+        No backend changes required.

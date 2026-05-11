@@ -1,16 +1,16 @@
 /**
  * VythaLab — Dashboard (Início)
- * Translated from the Tailwind/Next.js reference into React Native.
+ * Refactored layout: full-width rows with LinearGradient cards.
+ * Plano widget now correctly filters scheduled activities by selectedDate.
  */
 import {
   View, Text, StyleSheet, ScrollView, RefreshControl, TouchableOpacity,
-  Modal, TextInput, Image, Alert,
+  Image,
 } from 'react-native';
 import SafeScreen from '../../components/SafeScreen';
 import { DashboardSkeleton } from '../../components/Skeleton';
 import { useToast } from '../../components/Toast';
-import { haptic } from '../../lib/haptic';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
@@ -42,16 +42,48 @@ interface DashboardData {
   recovery_pct?: number;
 }
 
-interface ScheduleItem {
-  type: 'workout' | 'run' | 'mobility';
-  title: string;
-  subtitle?: string;
-  workout_id?: string;
+// Backend day keys
+type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+const DAY_KEYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const DAY_SHORT_PT: Record<DayKey, string> = {
+  mon: 'Seg', tue: 'Ter', wed: 'Qua', thu: 'Qui', fri: 'Sex', sat: 'Sáb', sun: 'Dom',
+};
+// Map JS Date.getDay() (0=Sun..6=Sat) to DayKey
+function dateToKey(d: Date): DayKey {
+  const map: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  return map[d.getDay()];
 }
 
-// ---------- Reusable card components ----------
+interface ScheduleItem {
+  type: 'workout' | 'running' | 'rest';
+  workout_id?: string;
+  workout_name?: string;
+}
 
 type GradientPair = readonly [string, string];
+
+// Default gradient shared across full-width section cards
+const CARD_GRADIENT: GradientPair = ['#0F172A', '#111827'] as const;
+
+// ---------- Reusable components ----------
+
+function GradientCard({
+  children, style, gradient = CARD_GRADIENT,
+}: {
+  children: React.ReactNode;
+  style?: any;
+  gradient?: GradientPair;
+}) {
+  return (
+    <LinearGradient
+      colors={gradient}
+      start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+      style={[s.card, style]}
+    >
+      {children}
+    </LinearGradient>
+  );
+}
 
 function StatCard({
   title, value, subtitle, footer, gradient, footerColor = '#22C7FF',
@@ -133,8 +165,11 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
   const [muscleRecovery, setMuscleRecovery] = useState<{ name: string; status: string }[]>([]);
-  const [todaySchedule, setTodaySchedule] = useState<ScheduleItem[]>([]);
+  const [weekSchedule, setWeekSchedule] = useState<Record<DayKey, ScheduleItem | null>>({
+    mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null,
+  });
   const [plateauCount, setPlateauCount] = useState<number | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const toast = useToast();
   const [initialLoading, setInitialLoading] = useState(true);
   const { data: hc } = useHealthToday({ autoSync: true });
@@ -149,7 +184,7 @@ export default function DashboardScreen() {
       const [dashRes, recRes, schedRes, notifRes, plateauRes] = await Promise.all([
         fetch(`${BACKEND_URL}/api/dashboard`, { headers: h }),
         fetch(`${BACKEND_URL}/api/recovery`, { headers: h }).catch(() => null),
-        fetch(`${BACKEND_URL}/api/schedule/today`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/schedule`, { headers: h }).catch(() => null),
         fetch(`${BACKEND_URL}/api/notifications/unread-count`, { headers: h }).catch(() => null),
         fetch(`${BACKEND_URL}/api/insights/plateaus?weeks=8`, { headers: h }).catch(() => null),
       ]);
@@ -160,7 +195,15 @@ export default function DashboardScreen() {
       }
       if (schedRes && schedRes.ok) {
         const sd = await schedRes.json();
-        setTodaySchedule(Array.isArray(sd) ? sd : (sd.items || []));
+        // backend returns: { schedule: { mon, tue, ..., sun }, repeat_weekly }
+        const parsed: Record<DayKey, ScheduleItem | null> = {
+          mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null,
+        };
+        const src = sd?.schedule || {};
+        for (const k of DAY_KEYS) {
+          parsed[k] = src[k] || null;
+        }
+        setWeekSchedule(parsed);
       }
       if (notifRes && notifRes.ok) {
         const n = await notifRes.json();
@@ -188,6 +231,25 @@ export default function DashboardScreen() {
     await fetchAll();
     setRefreshing(false);
   }, []);
+
+  // 7-day strip centered on today (today is item 3)
+  const dateStrip = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const arr: Date[] = [];
+    for (let i = -3; i <= 3; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() + i);
+      arr.push(d);
+    }
+    return arr;
+  }, []);
+
+  // Activity for selected date (filtered from weekly schedule)
+  const selectedActivity = useMemo<ScheduleItem | null>(() => {
+    const key = dateToKey(selectedDate);
+    return weekSchedule[key];
+  }, [selectedDate, weekSchedule]);
 
   if (initialLoading) {
     return <SafeScreen><DashboardSkeleton /></SafeScreen>;
@@ -231,9 +293,6 @@ export default function DashboardScreen() {
     ? (hc.resting_hr < 65 ? 'Saudável' : hc.resting_hr < 80 ? 'Normal' : 'Elevado')
     : 'Conectar relógio';
 
-  // Schedule items (default fallback)
-  const scheduleItems: ScheduleItem[] = todaySchedule.length > 0 ? todaySchedule : [];
-
   // Muscle recovery — fallback list
   const muscleList = muscleRecovery.length > 0
     ? muscleRecovery.slice(0, 5)
@@ -254,6 +313,34 @@ export default function DashboardScreen() {
     ? `${Math.floor(data.total_duration_week_min / 60)}h`
     : '—';
   const wkAdh = data?.adherence_week_pct != null ? `${data.adherence_week_pct}%` : '—';
+
+  // Helpers for Plano widget
+  const planActivityIcon = (t?: string): keyof typeof Ionicons.glyphMap =>
+    t === 'running' ? 'walk' : t === 'rest' ? 'bed' : 'barbell';
+  const planActivityTitle = (it: ScheduleItem): string => {
+    if (it.type === 'workout') return it.workout_name || 'Treino';
+    if (it.type === 'running') return 'Corrida';
+    return 'Descanso';
+  };
+  const planActivitySub = (it: ScheduleItem): string => {
+    if (it.type === 'workout') return 'Treino agendado';
+    if (it.type === 'running') return 'Cardio agendado';
+    return 'Dia de descanso';
+  };
+
+  // Format selected date heading (e.g., "Hoje, 12 jun" or "Sex, 14 jun")
+  const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+  const sel0 = new Date(selectedDate); sel0.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((sel0.getTime() - today0.getTime()) / (1000 * 60 * 60 * 24));
+  const monthShort = sel0.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  const dayName = DAY_SHORT_PT[dateToKey(sel0)];
+  const selectedLabel = diffDays === 0
+    ? `Hoje, ${sel0.getDate()} ${monthShort}`
+    : diffDays === -1
+      ? `Ontem, ${sel0.getDate()} ${monthShort}`
+      : diffDays === 1
+        ? `Amanhã, ${sel0.getDate()} ${monthShort}`
+        : `${dayName}, ${sel0.getDate()} ${monthShort}`;
 
   return (
     <SafeScreen>
@@ -314,7 +401,7 @@ export default function DashboardScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* TOP STATS */}
+          {/* TOP STATS — 2x2 grid (kept) */}
           <View style={s.statsGrid}>
             <StatCard
               title="Recovery"
@@ -381,122 +468,168 @@ export default function DashboardScreen() {
             </LinearGradient>
           </TouchableOpacity>
 
-          {/* PLAN + NUTRITION */}
-          <View style={s.twoCol}>
-            {/* PLAN */}
-            <View style={[s.col, s.bigCard]}>
-              <View style={s.bigCardHeader}>
-                <Text style={s.bigCardTitle}>Plano</Text>
-                <TouchableOpacity onPress={() => router.push('/calendar')}>
-                  <Text style={s.linkText}>Ver tudo</Text>
-                </TouchableOpacity>
+          {/* ===== Full-width section rows ===== */}
+
+          {/* PLANO */}
+          <GradientCard>
+            <View style={s.cardHeader}>
+              <View>
+                <Text style={s.cardTitle}>Plano</Text>
+                <Text style={s.cardSubtitle}>{selectedLabel}</Text>
               </View>
-              <View style={{ marginTop: 16, gap: 16 }}>
-                {scheduleItems.length > 0 ? (
-                  scheduleItems.slice(0, 3).map((item, i) => (
-                    <WorkoutItem
-                      key={i}
-                      icon={item.type === 'run' ? 'walk' : item.type === 'mobility' ? 'body' : 'barbell'}
-                      title={item.title}
-                      subtitle={item.subtitle || ''}
-                      onPress={() => item.workout_id ? router.push(`/start-workout?id=${item.workout_id}` as any) : router.push('/calendar')}
-                    />
-                  ))
-                ) : (
-                  <>
-                    <WorkoutItem icon="barbell" title="Sem treino" subtitle="Agende no calendário" onPress={() => router.push('/calendar')} />
-                  </>
-                )}
-              </View>
+              <TouchableOpacity onPress={() => router.push('/calendar')}>
+                <Text style={s.linkText}>Ver tudo</Text>
+              </TouchableOpacity>
             </View>
 
-            {/* NUTRITION */}
-            <View style={[s.col, s.bigCard]}>
-              <Text style={s.bigCardTitle}>Nutrição Hoje</Text>
-              <View style={s.nutRingWrap}>
-                <LinearGradient
-                  colors={['#22D3EE', '#FBBF24', '#A78BFA']}
-                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                  style={s.nutRingOuter}
-                >
-                  <View style={s.nutRingInner}>
-                    <Text style={s.nutCal}>{ate.cal.toLocaleString('pt-BR')}</Text>
-                    <Text style={s.nutCalGoal}>/ {goals.calories.toLocaleString('pt-BR')} kcal</Text>
-                  </View>
-                </LinearGradient>
-              </View>
-              <View style={s.macrosRow}>
-                <MacroItem label="Proteína" value={`${ate.p}/${goals.protein}g`} />
-                <MacroItem label="Carbo" value={`${ate.c}/${goals.carbs}g`} />
-                <MacroItem label="Gordura" value={`${ate.f}/${goals.fat}g`} />
-              </View>
-            </View>
-          </View>
-
-          {/* RECOVERY + PLATEAU */}
-          <View style={s.twoCol}>
-            {/* Recovery list */}
-            <View style={[s.col, s.bigCard]}>
-              <View style={s.bigCardHeader}>
-                <Text style={s.bigCardTitle}>Recuperação</Text>
-                <TouchableOpacity onPress={() => router.push('/(tabs)/progress')}>
-                  <Text style={s.linkText}>Ver tudo</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={{ marginTop: 16, gap: 14 }}>
-                {muscleList.map((m) => (
-                  <View key={m.name} style={s.muscleRow}>
-                    <Text style={s.muscleName}>{m.name}</Text>
-                    <View style={s.readyTag}>
-                      <View style={s.readyDot} />
-                      <Text style={s.readyText}>Pronto</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            {/* Plateau Detector */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              style={[s.col, s.plateauCard]}
-              onPress={() => user?.is_pro ? router.push('/(tabs)/progress') : router.push('/paywall')}
+            {/* Date strip (7 days) */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={s.dateStrip}
+              style={{ marginTop: 14 }}
             >
-              <View style={s.bigCardHeader}>
-                <Text style={s.bigCardTitle}>Detector</Text>
+              {dateStrip.map((d) => {
+                const isSel = d.toDateString() === selectedDate.toDateString();
+                const isToday = d.toDateString() === new Date().toDateString();
+                return (
+                  <TouchableOpacity
+                    key={d.toISOString()}
+                    onPress={() => setSelectedDate(d)}
+                    activeOpacity={0.7}
+                    style={[s.dayPill, isSel && s.dayPillActive]}
+                  >
+                    <Text style={[s.dayPillLabel, isSel && s.dayPillLabelActive]}>
+                      {DAY_SHORT_PT[dateToKey(d)]}
+                    </Text>
+                    <Text style={[s.dayPillNum, isSel && s.dayPillNumActive]}>
+                      {d.getDate()}
+                    </Text>
+                    {isToday && !isSel && <View style={s.dayPillTodayDot} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <View style={{ marginTop: 18 }}>
+              {selectedActivity ? (
+                <WorkoutItem
+                  icon={planActivityIcon(selectedActivity.type)}
+                  title={planActivityTitle(selectedActivity)}
+                  subtitle={planActivitySub(selectedActivity)}
+                  onPress={() =>
+                    selectedActivity.workout_id
+                      ? router.push(`/start-workout?id=${selectedActivity.workout_id}` as any)
+                      : router.push('/calendar')
+                  }
+                />
+              ) : (
+                <View style={s.emptyPlan}>
+                  <Ionicons name="calendar-outline" size={28} color="#52525B" />
+                  <Text style={s.emptyPlanText}>Sem atividade neste dia</Text>
+                  <TouchableOpacity onPress={() => router.push('/calendar')} style={s.emptyPlanBtn}>
+                    <Text style={s.emptyPlanBtnText}>Agendar treino</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </GradientCard>
+
+          {/* NUTRIÇÃO HOJE */}
+          <GradientCard>
+            <View style={s.cardHeader}>
+              <Text style={s.cardTitle}>Nutrição Hoje</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/nutrition')}>
+                <Text style={s.linkText}>Detalhes</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={s.nutRingWrap}>
+              <LinearGradient
+                colors={['#22D3EE', '#FBBF24', '#A78BFA']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                style={s.nutRingOuter}
+              >
+                <View style={s.nutRingInner}>
+                  <Text style={s.nutCal}>{ate.cal.toLocaleString('pt-BR')}</Text>
+                  <Text style={s.nutCalGoal}>/ {goals.calories.toLocaleString('pt-BR')} kcal</Text>
+                </View>
+              </LinearGradient>
+            </View>
+            <View style={s.macrosRow}>
+              <MacroItem label="Proteína" value={`${ate.p}/${goals.protein}g`} />
+              <MacroItem label="Carbo" value={`${ate.c}/${goals.carbs}g`} />
+              <MacroItem label="Gordura" value={`${ate.f}/${goals.fat}g`} />
+            </View>
+          </GradientCard>
+
+          {/* RECUPERAÇÃO */}
+          <GradientCard>
+            <View style={s.cardHeader}>
+              <Text style={s.cardTitle}>Recuperação</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/progress')}>
+                <Text style={s.linkText}>Ver tudo</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ marginTop: 16, gap: 14 }}>
+              {muscleList.map((m) => (
+                <View key={m.name} style={s.muscleRow}>
+                  <Text style={s.muscleName}>{m.name}</Text>
+                  <View style={s.readyTag}>
+                    <View style={s.readyDot} />
+                    <Text style={s.readyText}>Pronto</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </GradientCard>
+
+          {/* DETECTOR DE PLATÔ (PRO) */}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => user?.is_pro ? router.push('/(tabs)/progress') : router.push('/paywall')}
+          >
+            <LinearGradient
+              colors={['#1A1306', '#0F0A02']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={[s.card, s.plateauCardBorder]}
+            >
+              <View style={s.cardHeader}>
+                <Text style={s.cardTitle}>Detector de Platô</Text>
                 <View style={s.proBadge}>
                   <Text style={s.proBadgeText}>PRO</Text>
                 </View>
               </View>
-              <View style={s.plateauRingWrap}>
+              <View style={s.plateauRow}>
                 <View style={s.plateauRing}>
-                  <Ionicons name="locate" size={44} color="#FBBF24" />
+                  <Ionicons name="locate" size={36} color="#FBBF24" />
+                </View>
+                <View style={{ flex: 1, marginLeft: 16 }}>
+                  <Text style={s.plateauText}>
+                    {plateauCount && plateauCount > 0
+                      ? `${plateauCount} exercício${plateauCount === 1 ? '' : 's'} podem estar estagnado${plateauCount === 1 ? '' : 's'}.`
+                      : 'Nenhum platô detectado.'}
+                  </Text>
+                  <Text style={s.plateauLink}>Ver análise →</Text>
                 </View>
               </View>
-              <Text style={s.plateauText}>
-                {plateauCount && plateauCount > 0
-                  ? `${plateauCount} exercício${plateauCount === 1 ? '' : 's'} podem estar estagnado${plateauCount === 1 ? '' : 's'}.`
-                  : 'Nenhum platô detectado.'}
-              </Text>
-              <Text style={s.plateauLink}>Ver análise →</Text>
-            </TouchableOpacity>
-          </View>
+            </LinearGradient>
+          </TouchableOpacity>
 
-          {/* WEEK SUMMARY */}
-          <View style={s.bigCard}>
-            <Text style={s.bigCardTitle}>Resumo da Semana</Text>
+          {/* RESUMO DA SEMANA */}
+          <GradientCard>
+            <Text style={s.cardTitle}>Resumo da Semana</Text>
             <View style={s.summaryGrid}>
               <SummaryCard icon="barbell" value={String(wkWorkouts)} label="Treinos" />
               <SummaryCard icon="flame" value={wkKcal} label="kcal" />
               <SummaryCard icon="time" value={wkDur} label="Duração" />
               <SummaryCard icon="bar-chart" value={wkAdh} label="Adesão" />
             </View>
-          </View>
+          </GradientCard>
 
           {/* Readiness Score (Pro feature) */}
           <ReadinessScoreCard />
 
-          {/* AdMob banner (stub) — only for Free users, opens paywall */}
+          {/* AdMob banner (stub) — only for Free users */}
           <AdMobBanner />
         </ScrollView>
       </View>
@@ -605,84 +738,118 @@ const s = StyleSheet.create({
   coachBadgeText: { color: '#22D3EE', fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
   coachDesc: { color: '#D4D4D8', fontSize: 12, fontWeight: '500', marginTop: 6, lineHeight: 17 },
 
-  // Two-col helpers
-  twoCol: { flexDirection: 'row', gap: 14, marginBottom: 16 },
-  col: { flex: 1 },
-  bigCard: {
-    backgroundColor: '#050505',
-    borderRadius: 22,
-    borderWidth: 1, borderColor: '#0F0F0F',
-    padding: 18,
+  // Unified full-width section card
+  card: {
+    width: '100%',
+    borderRadius: 24,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
   },
-  bigCardHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
-  bigCardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', letterSpacing: -0.5 },
+  cardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', letterSpacing: -0.5 },
+  cardSubtitle: { color: '#94A3B8', fontSize: 12, fontWeight: '500', marginTop: 2 },
   linkText: { color: '#22D3EE', fontSize: 12, fontWeight: '600' },
+
+  // Plan date strip
+  dateStrip: { gap: 8, paddingVertical: 2 },
+  dayPill: {
+    width: 56, paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  dayPillActive: {
+    backgroundColor: '#22D3EE',
+    borderColor: '#22D3EE',
+  },
+  dayPillLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
+  dayPillLabelActive: { color: '#0F172A' },
+  dayPillNum: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', marginTop: 2 },
+  dayPillNumActive: { color: '#0F172A' },
+  dayPillTodayDot: {
+    width: 4, height: 4, borderRadius: 2,
+    backgroundColor: '#22D3EE', marginTop: 4,
+  },
 
   // Plan items
   workoutItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   workoutLeft: { flex: 1, flexDirection: 'row', gap: 12, alignItems: 'center' },
   workoutIcon: {
-    width: 44, height: 44, borderRadius: 14, backgroundColor: '#18181B',
+    width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(34,211,238,0.10)',
     alignItems: 'center', justifyContent: 'center',
   },
   workoutTitle: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  workoutSubtitle: { color: '#71717A', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  workoutSubtitle: { color: '#94A3B8', fontSize: 12, fontWeight: '500', marginTop: 2 },
+
+  emptyPlan: {
+    alignItems: 'center', paddingVertical: 16, gap: 8,
+  },
+  emptyPlanText: { color: '#94A3B8', fontSize: 13, fontWeight: '500' },
+  emptyPlanBtn: {
+    marginTop: 6,
+    backgroundColor: 'rgba(34,211,238,0.14)',
+    paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999,
+    borderWidth: 1, borderColor: 'rgba(34,211,238,0.30)',
+  },
+  emptyPlanBtnText: { color: '#22D3EE', fontSize: 12, fontWeight: '700' },
 
   // Nutrition ring
   nutRingWrap: { alignItems: 'center', marginTop: 18 },
   nutRingOuter: {
-    width: 150, height: 150, borderRadius: 75,
+    width: 170, height: 170, borderRadius: 85,
     padding: 8,
     alignItems: 'center', justifyContent: 'center',
   },
   nutRingInner: {
     width: '100%', height: '100%', borderRadius: 999,
-    backgroundColor: '#000', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center',
   },
-  nutCal: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', letterSpacing: -0.5 },
-  nutCalGoal: { color: '#71717A', fontSize: 12, fontWeight: '500', marginTop: 2 },
+  nutCal: { color: '#FFFFFF', fontSize: 30, fontWeight: '900', letterSpacing: -0.5 },
+  nutCalGoal: { color: '#94A3B8', fontSize: 12, fontWeight: '500', marginTop: 2 },
   macrosRow: { flexDirection: 'row', gap: 6, marginTop: 22 },
-  macroLabel: { color: '#71717A', fontSize: 10, fontWeight: '600' },
-  macroValue: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', marginTop: 4 },
+  macroLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '600' },
+  macroValue: { color: '#FFFFFF', fontSize: 14, fontWeight: '800', marginTop: 4 },
 
   // Recovery
   muscleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  muscleName: { color: '#D4D4D8', fontSize: 14, fontWeight: '600' },
+  muscleName: { color: '#E2E8F0', fontSize: 14, fontWeight: '600' },
   readyTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   readyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34D399' },
   readyText: { color: '#34D399', fontSize: 12, fontWeight: '600' },
 
   // Plateau Detector
-  plateauCard: {
-    backgroundColor: '#0a0903',
-    borderRadius: 22,
-    borderWidth: 1, borderColor: '#3D2F08',
-    padding: 18,
+  plateauCardBorder: {
+    borderColor: '#3D2F08',
   },
   proBadge: {
     backgroundColor: '#FBBF24', borderRadius: 8,
     paddingHorizontal: 10, paddingVertical: 3,
   },
   proBadgeText: { color: '#000', fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
-  plateauRingWrap: { alignItems: 'center', marginTop: 24 },
+  plateauRow: { flexDirection: 'row', alignItems: 'center', marginTop: 18 },
   plateauRing: {
-    width: 100, height: 100, borderRadius: 50,
-    borderWidth: 9, borderColor: 'rgba(251,191,36,0.20)',
+    width: 80, height: 80, borderRadius: 40,
+    borderWidth: 8, borderColor: 'rgba(251,191,36,0.20)',
     alignItems: 'center', justifyContent: 'center',
   },
-  plateauText: { color: '#D4D4D8', fontSize: 12, fontWeight: '500', marginTop: 18, lineHeight: 17 },
-  plateauLink: { color: '#FBBF24', fontSize: 13, fontWeight: '700', marginTop: 12 },
+  plateauText: { color: '#E2E8F0', fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  plateauLink: { color: '#FBBF24', fontSize: 13, fontWeight: '700', marginTop: 8 },
 
   // Week summary
   summaryGrid: { flexDirection: 'row', gap: 10, marginTop: 18 },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#0A0A0A',
-    borderRadius: 14, borderWidth: 1, borderColor: '#0F0F0F',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
     padding: 12, alignItems: 'center',
   },
   summaryValue: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', marginTop: 8 },
-  summaryLabel: { color: '#71717A', fontSize: 10, fontWeight: '600', marginTop: 4 },
+  summaryLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '600', marginTop: 4 },
 });
