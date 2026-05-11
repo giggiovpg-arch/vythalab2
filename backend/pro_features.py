@@ -281,7 +281,7 @@ IMPORTANTE: schedule deve ter exatamente {data.weeks} semanas progressivas."""
     async def post_run_analysis(data: PostRunAnalysisRequest, request: Request):
         user = await get_current_user(request)
         _require_pro(user)
-        sess = await db.running_sessions.find_one(
+        sess = await db.run_sessions.find_one(
             {"session_id": data.session_id, "user_id": user["user_id"]},
             projection={"_id": 0},
         )
@@ -289,7 +289,7 @@ IMPORTANTE: schedule deve ter exatamente {data.weeks} semanas progressivas."""
             raise HTTPException(status_code=404, detail="Session not found")
 
         # Recent runs for trend context
-        recent = await db.running_sessions.find(
+        recent = await db.run_sessions.find(
             {"user_id": user["user_id"]},
             projection={"_id": 0},
         ).sort("created_at", -1).limit(10).to_list(10)
@@ -324,7 +324,7 @@ Responda APENAS JSON:
             import json as _json
             analysis = _json.loads(_strip_md(resp))
             # Persist
-            await db.running_sessions.update_one(
+            await db.run_sessions.update_one(
                 {"session_id": data.session_id},
                 {"$set": {"ai_analysis": analysis, "ai_analyzed_at": datetime.now(timezone.utc).isoformat()}},
             )
@@ -346,7 +346,7 @@ Responda APENAS JSON:
             {"user_id": uid, "created_at": {"$gte": week_ago}},
             projection={"_id": 0},
         ).to_list(50)
-        wk_runs = await db.running_sessions.find(
+        wk_runs = await db.run_sessions.find(
             {"user_id": uid, "created_at": {"$gte": week_ago}},
             projection={"_id": 0},
         ).to_list(50)
