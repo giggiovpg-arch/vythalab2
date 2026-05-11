@@ -707,6 +707,25 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: |
+      P3 REFACTOR COMPLETE ✅
+      
+      Backend: server.py 3946 → 3030 lines (-23%). Extracted:
+        - core/ (db, auth, logging, gamification) — 4 shared modules
+        - routers/water.py, runs.py, progress.py, schedule.py,
+          weekly_goals.py, notifications.py — 6 modular routers
+        Total: ~30 endpoints moved out of server.py with identical
+        behavior. Backend smoke tests pass 25/25 on extracted routes
+        and full regression on legacy server.py endpoints.
+      
+      Frontend: workout-execution.tsx 869 → 453 lines (-48%). Extracted:
+        - lib/workout-execution/{types, styles, useWorkoutTimer}.ts
+        - components/workout-execution/{CardioBlocks, StrengthSets,
+          WorkoutSummaryModal}.tsx
+        Pure presentational sub-components + custom timer hook. Lint
+        passes clean across all new files.
+
+  - agent: "main"
+    message: |
       P0 RESOLVED ✅ — Two related bugs in /api/pro/post-run-analysis fixed:
       (1) Collection unified to db.run_sessions (commit 28e217e).
       (2) Field-name mismatch fixed in pro_features.py L285/L328: queries now
