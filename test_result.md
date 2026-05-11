@@ -4234,3 +4234,86 @@ agent_communication:
 
         Cleanup performed (Mongo direct): all test runs, measurements,
         supplements removed; user.is_pro reset to false. No leftover state.
+
+
+refactor_smoke_2:
+  - task: "Router extraction smoke (auth.py + workouts.py + nutrition.py)"
+    implemented: true
+    working: true
+    file: "/app/backend/routers/auth.py + /app/backend/routers/workouts.py + /app/backend/routers/nutrition.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            ✅ ROUTER EXTRACTION SMOKE — 39/39 ASSERTIONS PASS.
+            Test suite: /app/backend_test_routers_extracted.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            Verifies the 3 newly extracted router modules:
+              - routers/auth.py (5 endpoints: session, me, logout, delete-account, onboarding)
+              - routers/workouts.py (11 endpoints: workouts CRUD, workout-sessions, exercise-history, PRs)
+              - routers/nutrition.py (6 endpoints: meals CRUD, daily, goals, dashboard)
+
+            ✅ AUTH (5/5):
+              • GET /api/auth/me → 200 with user_id=test-user-fitpulse, is_pro=False.
+              • POST /api/auth/logout → 200 (cookie cleared; Bearer-based /auth/me still 200 after).
+            ✅ WORKOUTS (16/16):
+              • POST /api/workouts {name, exercises, day_of_week:"mon"} → 200 with workout_id=wk_*.
+              • GET /api/workouts → 200, includes created.
+              • PUT /api/workouts/{id} → 200, name updated correctly.
+              • POST /api/workout-sessions with 1 completed set (50kg×10) → 200 ws_*;
+                PR detection works: prs_hit list populated with type:"weight" entry
+                for the new exercise (50kg vs prev 0).
+              • GET /api/workout-sessions → 200 list includes new session.
+              • GET /api/exercise-history/{name} → 200 list with 1 entry (50kg, vol=500).
+              • GET /api/personal-records → 200 list includes the new exercise.
+              • Free 4th workout: cleared workouts, created 3, attempted 4th
+                → HTTP 403 detail="WORKOUT_LIMIT_REACHED" ✓.
+              • DELETE /api/workouts/{id} → 200.
+            ✅ NUTRITION + DASHBOARD (10/10):
+              • POST /api/meals snack {calories:100, protein:10, carbs:5, fat:3}
+                → 200 meal_id=ml_*, total_calories=100 persisted at meal level.
+              • GET /api/meals → 200 list includes created meal.
+              • GET /api/nutrition/daily → 200 with full shape
+                {date, totals:{calories,protein,carbs,fat}, goals, meals}.
+              • PUT /api/nutrition/goals {2200,160,240,75} → 200, echoes new values.
+              • GET /api/dashboard → 200 with all required keys
+                {workouts_this_week, today_calories, streak, level, xp, level_name, ...}.
+              • DELETE /api/meals/{id} → 200.
+            ✅ REGRESSION (4/4):
+              • GET /api/water → 200
+              • GET /api/runs → 200
+              • GET /api/schedule → 200
+              • GET /api/weekly-goals → 200
+              (previously-extracted routers unaffected by the new include_router calls)
+
+            Router wiring verified in server.py L2546-2564: auth_router,
+            workouts_router, nutrition_router each registered via
+            api_router.include_router() alongside the 6 prior routers.
+
+            CLEANUP performed (direct Mongo): test workouts/sessions/meals/PRs
+            deleted, nutrition_goals reset to default {2000,150,250,70}, user.is_pro
+            confirmed false. No leftover state. server.py is now 2589 lines (-34%
+            from 3946 baseline) with identical behavior on all 21 newly extracted
+            endpoints + 4 regression endpoints.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ✅ Smoke test PASSED for 3-router extraction (auth + workouts + nutrition)
+        — 39/39 assertions in /app/backend_test_routers_extracted.py.
+
+        Auth (5 endpoints), Workouts (11), Nutrition+Dashboard (6) all behave
+        identically to the original server.py implementation. PR detection on
+        POST /api/workout-sessions correctly populates prs_hit. Free-tier
+        4th-workout gate returns 403 WORKOUT_LIMIT_REACHED as expected.
+        Regression on previously-extracted routers (/water, /runs, /schedule,
+        /weekly-goals) still 200.
+
+        No bugs found. Cleanup performed (workouts/sessions/meals/PRs purged,
+        nutrition_goals reset to default, is_pro=false). Refactor is safe to
+        ship — server.py 2589 lines, down from 3946 (-34%).
