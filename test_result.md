@@ -707,6 +707,26 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: |
+      P3 REFACTOR ROUND 2 ✅ — Continued the server.py extraction.
+
+      server.py: 3030 → 2185 lines (additional -28%; cumulative -45% from
+      3946 baseline). Newly extracted:
+        - routers/auth.py — /api/auth/* (5 endpoints)
+        - routers/workouts.py — workouts CRUD, sessions w/ PR detection,
+          exercise-history, personal-records (11 endpoints)
+        - routers/nutrition.py — meals CRUD, /nutrition/daily, /goals,
+          /dashboard (6 endpoints)
+        - routers/subscription.py — /profile, /subscription/*, /ai/usage,
+          IAP validate/restore/cancel (7 endpoints)
+        - routers/coach.py — /ai/coach/quota|history|chat (4 endpoints,
+          real GPT-5.2 + user-context injection)
+        - core/ai_usage.py — shared check_ai_limit / increment_ai_usage
+
+      Testing: 56/56 assertions PASS across all newly extracted routers
+      plus regression. Lint clean on both routers/ and core/.
+
+  - agent: "main"
+    message: |
       P3 REFACTOR COMPLETE ✅
       
       Backend: server.py 3946 → 3030 lines (-23%). Extracted:
