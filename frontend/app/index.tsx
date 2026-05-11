@@ -63,7 +63,7 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeScreen includeBottom={false}>
+    <SafeScreen includeBottom={true}>
       <ImageBackground
         source={require('../assets/images/vythalab-login-bg.png')}
         style={styles.bg}

@@ -1,6 +1,11 @@
+/**
+ * VythaLab — Bottom Tabs Layout.
+ * Ordem: Dashboard · Perfil · Saúde · Treinos · Nutrição.
+ * Progress e Running mantidos como rotas acessíveis mas escondidos do tab bar.
+ */
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, Platform, StatusBar, View } from 'react-native';
+import { Platform } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 
 const BOTTOM_TAB_PADDING = Platform.OS === 'android' ? 48 : 0;
@@ -37,6 +42,20 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="perfil"
+        options={{
+          title: 'Perfil',
+          tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="saude"
+        options={{
+          title: 'Saúde',
+          tabBarIcon: ({ color }) => <Ionicons name="heart-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="workouts"
         options={{
           title: 'Treinos',
@@ -50,18 +69,17 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <Ionicons name="nutrition-outline" size={22} color={color} />,
         }}
       />
+      {/* Hidden tabs — routes still navigable via router.push, but not visible in tab bar */}
       <Tabs.Screen
         name="progress"
         options={{
-          title: 'Progresso',
-          tabBarIcon: ({ color }) => <Ionicons name="analytics-outline" size={22} color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen
         name="running"
         options={{
-          title: 'Corrida',
-          tabBarIcon: ({ color }) => <Ionicons name="footsteps-outline" size={22} color={color} />,
+          href: null,
         }}
       />
     </Tabs>
