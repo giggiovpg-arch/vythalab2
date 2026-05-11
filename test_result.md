@@ -2183,6 +2183,60 @@ backend_v6_meal_calc:
                 from router as expected).
             ✅ S6 POST /api/subscription/cancel → 200, is_pro=false (cleanup).
 
+
+refactor_smoke_subscription_coach:
+  - task: "Router extraction smoke test — subscription + coach"
+    implemented: true
+    working: true
+    file: "/app/backend/routers/subscription.py, /app/backend/routers/coach.py, /app/backend/core/ai_usage.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 17/17 ASSERTIONS PASS. Suite: /app/backend_test.py
+            (external URL + Bearer test_session_fitpulse_123, real Mongo cleanup
+            via core/db.MONGO_URL + DB_NAME).
+
+            SUBSCRIPTION ROUTER (7/7):
+              ✅ GET /api/profile → 200, all 10 required keys present
+                 (user_id, email, name, streak, level, xp, total_workouts,
+                  total_prs, achievements_count, nutrition_goals).
+              ✅ GET /api/subscription/status → 200 {is_pro:false, pro_expiry_date:null}.
+              ✅ GET /api/ai/usage → 200 {count:0, limit:3, is_pro:false}.
+              ✅ GET /api/subscription/plans → 200, returns 2 plans
+                 (fitkeep_pro_monthly + fitkeep_pro_yearly).
+              ✅ POST /api/subscription/validate {fitkeep_pro_monthly, test-token,
+                 android} → 200 is_pro=true, pro_expiry_date ~30d out.
+              ✅ POST /api/subscription/restore → 200 is_pro=true (latest IAP within
+                 30-day window).
+              ✅ POST /api/subscription/cancel → 200 is_pro=false.
+
+            COACH ROUTER (6/6):
+              ✅ GET /api/ai/coach/quota → 200 {is_pro:false, limit:3, used:0, remaining:3}.
+              ✅ GET /api/ai/coach/history (initial) → 200 {messages:[]}.
+              ✅ POST /api/ai/coach/chat {"message":"Como está meu progresso essa semana?"}
+                 → 200 in 6.8s with reply 903 chars (REAL GPT-5.2 call, personalized
+                 reply addressing user by name "João"). user_message + assistant_message
+                 echoed back.
+              ✅ GET /api/ai/coach/history after chat → 200 with 2 messages, roles
+                 [user, assistant], oldest first.
+              ✅ DELETE /api/ai/coach/history → 200 {ok:true, deleted:2}.
+              ✅ Edge POST /api/ai/coach/chat {"message":""} → 400 detail="Mensagem vazia".
+
+            REGRESSION (4/4):
+              ✅ GET /api/auth/me, /api/dashboard, /api/workouts, /api/water all → 200.
+
+            Cleanup performed: db.users.is_pro=false, pro_expiry_date=null,
+            coach_chats and iap_purchases for test-user-fitpulse purged.
+            All routers wired correctly via api_router.include_router() in
+            server.py L2159-2160. core/ai_usage helpers used by both legacy
+            server.py code and new routers — no double-bookkeeping seen.
+            Refactor is production-ready.
+
+
             Shape validation on Pro success response confirmed: {name, items:[{name,calories,
             protein,carbs,fat}], totals:{calories,protein,carbs,fat}, notes?}. GPT-5.2 returned
             realistic BR/USDA values (200g frango grelhado ≈ 330 kcal 62g P + 100g arroz branco
