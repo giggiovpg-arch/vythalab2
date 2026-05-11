@@ -1,7 +1,6 @@
 /**
  * VythaLab — Bottom Tabs Layout.
- * Ordem: Dashboard · Perfil · Saúde · Treinos · Nutrição.
- * Progress e Running mantidos como rotas acessíveis mas escondidos do tab bar.
+ * Ordem: Dashboard · Saúde · Treinos · Corrida · Progresso · Nutrição · Perfil.
  */
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,9 +27,15 @@ export default function TabLayout() {
         tabBarActiveTintColor: theme.accent,
         tabBarInactiveTintColor: '#71717A',
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 9,
           fontWeight: '600',
           marginTop: 2,
+        },
+        tabBarIconStyle: {
+          marginBottom: -2,
+        },
+        tabBarItemStyle: {
+          paddingHorizontal: 0,
         },
       }}
     >
@@ -39,13 +44,6 @@ export default function TabLayout() {
         options={{
           title: 'Dashboard',
           tabBarIcon: ({ color }) => <Ionicons name="grid-outline" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="perfil"
-        options={{
-          title: 'Perfil',
-          tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} />,
         }}
       />
       <Tabs.Screen
@@ -63,25 +61,34 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="running"
+        options={{
+          title: 'Corrida',
+          tabBarIcon: ({ color }) => <Ionicons name="walk-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="progress"
+        options={{
+          title: 'Progresso',
+          tabBarIcon: ({ color }) => <Ionicons name="trending-up-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
         name="nutrition"
         options={{
           title: 'Nutrição',
           tabBarIcon: ({ color }) => <Ionicons name="nutrition-outline" size={22} color={color} />,
         }}
       />
-      {/* Hidden tabs — routes still navigable via router.push, but not visible in tab bar */}
       <Tabs.Screen
-        name="progress"
+        name="perfil"
         options={{
-          href: null,
+          title: 'Perfil',
+          tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} />,
         }}
       />
-      <Tabs.Screen
-        name="running"
-        options={{
-          href: null,
-        }}
-      />
+      {/* No hidden tabs — all sections visible. Other routes are outside (tabs)/ */}
     </Tabs>
   );
 }
