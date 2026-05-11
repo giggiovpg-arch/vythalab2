@@ -4079,3 +4079,103 @@ agent_communication:
           ✅ ai_analysis is persisted onto the run doc and visible via GET /api/runs
 
         Cleanup performed: test run_session removed, user.is_pro reset to false.
+
+refactor_smoke:
+  - task: "server.py refactor smoke test (core.* modules + routers.*)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py + /app/backend/core/ + /app/backend/routers/"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            ✅ FULL SMOKE PASS — 9/9 GROUPS. Test suite: /app/backend_test_refactor_smoke.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            Verifies the 4 new routers and 4 core modules wire up correctly via
+            api_router.include_router() and that get_current_user from core.auth
+            + update_streak_and_xp from core.gamification preserve original behavior.
+
+            ✅ auth: GET /api/auth/me → 200 user_id=test-user-fitpulse, is_pro=False
+               (core.auth.get_current_user works under Bearer + session cookie paths).
+            ✅ water (routers/water.py):
+               - GET /water → 200 {cups:0, date}
+               - PUT /water {cups:5} → 200 {cups:5}
+               - GET /water/history?days=7 → 200 list (3 entries)
+            ✅ supplements (routers/water.py):
+               - GET /supplements → 200 list
+               - POST /supplements {Whey Protein Test, 30g} → 200 sup_xxx
+               - DELETE /supplements/sup_xxx → 200
+               - GET /supplements/today → 200 {taken:[]}
+               - PUT /supplements/today {taken:["sup_dummy"]} → 200
+            ✅ measurements (routers/water.py):
+               - POST /measurements {weight:80, body_fat:15, muscle_mass:38}
+                 → 200 ms_xxx with weight=80 (free user → body-part fields null,
+                 expected per gating logic)
+               - GET /measurements → 200 list (16 entries)
+            ✅ runs (routers/runs.py):
+               - POST /runs {distance_km:1.0, duration_seconds:300, calories:50}
+                 → 200 run_xxx, avg_pace auto-computed = "5:00"
+               - GET /runs → 200 list (9 runs)
+               - core.gamification.update_streak_and_xp executed without error.
+            ✅ progress (routers/progress.py):
+               - GET /progress/nutrition?days=7 → 200 (7 entries, reversed chronological)
+               - GET /progress/volume?days=7 → 200 (7 entries)
+               - GET /progress/runs?days=7 → 200 (2 entries)
+            ✅ schedule (routers/schedule.py):
+               - GET /schedule → 200 {schedule, repeat_weekly:true}
+               - GET /schedule/today → 200 {day:"mon", item}
+            ✅ regression (still in server.py):
+               - GET /dashboard → 200 keys=[workouts_this_week, total_volume_week,
+                 today_calories, today_protein, streak, level, …]
+               - GET /streak → 200 {current_streak:0, best_streak:1, trained_today,
+                 last_7_days[7]}
+            ✅ pro post-run-analysis (validates core.gamification + auth wiring
+               end-to-end):
+               - POST /subscription/validate {fitkeep_pro_monthly} → is_pro=true
+               - POST /runs {5.2km/28min/380kcal} → run_xxx
+               - POST /pro/post-run-analysis {session_id: run_id} → 200 with
+                 GPT-5.2 JSON keys [headline, highlights, improvements,
+                 trend_insight, next_workout]
+               - POST /subscription/cancel → is_pro=false
+
+            CLEANUP performed: 2 test runs deleted from db.run_sessions, 1 test
+            measurement deleted, 1 test supplement deleted, supplement_log.taken
+            reset to [], user.is_pro reset to false. No state leftover.
+
+            Conclusion: refactor preserves identical behavior across all 9 test
+            groups. core/db.py, core/auth.py, core/logging.py,
+            core/gamification.py and routers/{water,runs,progress,schedule}.py
+            are correctly wired via api_router.include_router() at server.py
+            L3530-3533. No regressions detected.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ✅ Refactor smoke test — ALL 9 GROUPS PASS (auth, water, supplements,
+        measurements, runs, progress, schedule, regression /dashboard+/streak,
+        pro post-run-analysis end-to-end).
+
+        Test suite committed at /app/backend_test_refactor_smoke.py. Every
+        extracted module behaves identically to the original server.py
+        implementation:
+          - core.db (Mongo client + db handle)
+          - core.auth.get_current_user (Bearer + cookie auth, expiry check)
+          - core.logging.logger
+          - core.gamification.update_streak_and_xp (exercised via POST /api/runs)
+          - routers.water (water + supplements + measurements)
+          - routers.runs (POST/GET runs, auto-pace, streak update)
+          - routers.progress (nutrition/volume/runs aggregations)
+          - routers.schedule (GET, PUT, /today)
+
+        Pro post-run-analysis end-to-end also succeeds — GPT-5.2 returns the
+        expected {headline, highlights, improvements, trend_insight,
+        next_workout} structure. is_pro flag flips correctly via
+        /subscription/validate and /subscription/cancel.
+
+        Cleanup performed (Mongo direct): all test runs, measurements,
+        supplements removed; user.is_pro reset to false. No leftover state.

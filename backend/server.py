@@ -1,9 +1,7 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
 import os
-import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
@@ -11,23 +9,20 @@ import uuid
 import httpx
 from datetime import datetime, timezone, timedelta
 
+# Centralized infrastructure (shared across routers)
+from core.db import db, client
+from core.auth import get_current_user
+from core.logging import logger
+from core.gamification import update_streak_and_xp
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
-
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
 
 # Create the main app
 app = FastAPI()
 
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
-
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
 
 # ===== MODELS =====
 # Pydantic models extracted to models.py for modularity
@@ -40,29 +35,7 @@ from models import (
 from achievements_catalog import ACHIEVEMENTS, CATEGORIES
 
 # ===== AUTH HELPERS =====
-
-async def get_current_user(request: Request) -> dict:
-    session_token = request.cookies.get("session_token")
-    if not session_token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            session_token = auth_header[7:]
-    if not session_token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
-    session = await db.user_sessions.find_one({"session_token": session_token}, {"_id": 0})
-    if not session:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    expires_at = session["expires_at"]
-    if isinstance(expires_at, str):
-        expires_at = datetime.fromisoformat(expires_at)
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at < datetime.now(timezone.utc):
-        raise HTTPException(status_code=401, detail="Session expired")
-    user = await db.users.find_one({"user_id": session["user_id"]}, {"_id": 0})
-    if not user:
-        raise HTTPException(status_code=401, detail="User not found")
-    return user
+# `get_current_user` is provided by core.auth (imported above).
 
 # ===== AUTH ROUTES =====
 
@@ -1738,68 +1711,7 @@ async def get_dashboard(request: Request):
 
 # ===== ACHIEVEMENTS LEGACY (deprecated — replaced by /api/achievements catalog endpoint below) =====
 # Old hardcoded list removed; new full catalog with 110+ items lives in achievements_catalog.py and is served by the new GET /api/achievements handler further down.
-
-async def update_streak_and_xp(user_id: str):
-    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
-    if not user:
-        return
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
-    last_activity = user.get("last_activity_date", "")
-    if last_activity == today:
-        return
-    if last_activity == yesterday:
-        new_streak = user.get("streak", 0) + 1
-    else:
-        new_streak = 1
-    xp = user.get("xp", 0) + 25
-    level = max(1, xp // 500 + 1)
-    # Check streak achievements
-    new_achievements = list(user.get("achievements", []))
-    total_sessions = await db.workout_sessions.count_documents({"user_id": user_id})
-    total_meals = await db.meals.count_documents({"user_id": user_id})
-    total_prs = await db.personal_records.count_documents({"user_id": user_id})
-    if total_sessions >= 1 and "first_workout" not in new_achievements:
-        new_achievements.append("first_workout")
-        xp += 50
-    if new_streak >= 3 and "streak_3" not in new_achievements:
-        new_achievements.append("streak_3")
-        xp += 100
-    if new_streak >= 7 and "streak_7" not in new_achievements:
-        new_achievements.append("streak_7")
-        xp += 200
-    if new_streak >= 30 and "streak_30" not in new_achievements:
-        new_achievements.append("streak_30")
-        xp += 500
-    if total_sessions >= 10 and "workouts_10" not in new_achievements:
-        new_achievements.append("workouts_10")
-        xp += 200
-    if total_sessions >= 50 and "workouts_50" not in new_achievements:
-        new_achievements.append("workouts_50")
-        xp += 500
-    if total_meals >= 10 and "meals_logged_10" not in new_achievements:
-        new_achievements.append("meals_logged_10")
-        xp += 100
-    if total_meals >= 50 and "meals_logged_50" not in new_achievements:
-        new_achievements.append("meals_logged_50")
-        xp += 250
-    if total_prs >= 1 and "pr_first" not in new_achievements:
-        new_achievements.append("pr_first")
-        xp += 100
-    if total_prs >= 10 and "pr_10" not in new_achievements:
-        new_achievements.append("pr_10")
-        xp += 250
-    level = max(1, xp // 500 + 1)
-    await db.users.update_one(
-        {"user_id": user_id},
-        {"$set": {
-            "streak": new_streak,
-            "xp": xp,
-            "level": level,
-            "achievements": new_achievements,
-            "last_activity_date": today
-        }}
-    )
+# `update_streak_and_xp` is provided by core.gamification (imported above).
 
 # ===== AI ROUTES =====
 
@@ -2871,218 +2783,10 @@ async def training_pulse(request: Request, weeks: int = 12):
     }
 
 
-# ===== WATER INTAKE ROUTES =====
+# ===== WATER / SUPPLEMENTS / MEASUREMENTS / RUNS / PROGRESS =====
+# Moved to routers/water.py, routers/runs.py, routers/progress.py.
+# Wired up at the bottom of this file via app.include_router().
 
-@api_router.get("/water")
-async def get_water_intake(request: Request):
-    user = await get_current_user(request)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    record = await db.water_intake.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
-    return record or {"user_id": user["user_id"], "date": today, "cups": 0}
-
-@api_router.put("/water")
-async def update_water_intake(request: Request):
-    body = await request.json()
-    user = await get_current_user(request)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    cups = body.get("cups", 0)
-    await db.water_intake.update_one(
-        {"user_id": user["user_id"], "date": today},
-        {"$set": {"cups": cups, "date": today, "user_id": user["user_id"]}},
-        upsert=True
-    )
-    return {"date": today, "cups": cups}
-
-@api_router.get("/water/history")
-async def get_water_history(request: Request, days: int = 30):
-    user = await get_current_user(request)
-    records = await db.water_intake.find(
-        {"user_id": user["user_id"]}, {"_id": 0}
-    ).sort("date", -1).to_list(days)
-    return list(reversed(records))
-
-# ===== SUPPLEMENTS ROUTES =====
-
-class SupplementCreate(BaseModel):
-    name: str
-    quantity: str
-    unit: str  # grams, scoops, capsules
-
-@api_router.get("/supplements")
-async def get_supplements(request: Request):
-    user = await get_current_user(request)
-    supplements = await db.supplements.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
-    return supplements
-
-@api_router.post("/supplements")
-async def create_supplement(data: SupplementCreate, request: Request):
-    user = await get_current_user(request)
-    supp = {
-        "supplement_id": f"sup_{uuid.uuid4().hex[:8]}",
-        "user_id": user["user_id"],
-        "name": data.name,
-        "quantity": data.quantity,
-        "unit": data.unit,
-    }
-    await db.supplements.insert_one(supp)
-    supp.pop("_id", None)
-    return supp
-
-@api_router.delete("/supplements/{supplement_id}")
-async def delete_supplement(supplement_id: str, request: Request):
-    user = await get_current_user(request)
-    await db.supplements.delete_one({"supplement_id": supplement_id, "user_id": user["user_id"]})
-    return {"message": "Deleted"}
-
-@api_router.get("/supplements/today")
-async def get_supplements_today(request: Request):
-    user = await get_current_user(request)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    record = await db.supplement_log.find_one({"user_id": user["user_id"], "date": today}, {"_id": 0})
-    return record or {"date": today, "taken": []}
-
-@api_router.put("/supplements/today")
-async def update_supplements_today(request: Request):
-    body = await request.json()
-    user = await get_current_user(request)
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    taken = body.get("taken", [])
-    await db.supplement_log.update_one(
-        {"user_id": user["user_id"], "date": today},
-        {"$set": {"taken": taken, "date": today, "user_id": user["user_id"]}},
-        upsert=True
-    )
-    return {"date": today, "taken": taken}
-
-# ===== BODY MEASUREMENTS ROUTES =====
-
-class BodyMeasurement(BaseModel):
-    weight: Optional[float] = None
-    body_fat: Optional[float] = None
-    muscle_mass: Optional[float] = None
-    biceps: Optional[float] = None
-    chest: Optional[float] = None
-    waist: Optional[float] = None
-    thighs: Optional[float] = None
-    shoulders: Optional[float] = None
-    calves: Optional[float] = None
-
-@api_router.post("/measurements")
-async def create_measurement(data: BodyMeasurement, request: Request):
-    user = await get_current_user(request)
-    is_pro = user.get("is_pro", False)
-    measurement = {
-        "measurement_id": f"ms_{uuid.uuid4().hex[:10]}",
-        "user_id": user["user_id"],
-        "weight": data.weight,
-        "body_fat": data.body_fat,
-        "muscle_mass": data.muscle_mass,
-        # Detailed body part measurements are PRO-only
-        "biceps": data.biceps if is_pro else None,
-        "chest": data.chest if is_pro else None,
-        "waist": data.waist if is_pro else None,
-        "thighs": data.thighs if is_pro else None,
-        "shoulders": data.shoulders if is_pro else None,
-        "calves": data.calves if is_pro else None,
-        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    await db.body_measurements.insert_one(measurement)
-    measurement.pop("_id", None)
-    return measurement
-
-@api_router.get("/measurements")
-async def get_measurements(request: Request, limit: int = 60):
-    user = await get_current_user(request)
-    measurements = await db.body_measurements.find(
-        {"user_id": user["user_id"]}, {"_id": 0}
-    ).sort("date", -1).to_list(limit)
-    return list(reversed(measurements))
-
-# ===== RUNNING ROUTES =====
-
-class RunSessionCreate(BaseModel):
-    distance_km: float
-    duration_seconds: int
-    avg_pace: Optional[str] = None  # min/km
-    calories_burned: float = 0
-    route_points: List[Dict[str, float]] = []  # [{lat, lng}]
-
-@api_router.post("/runs")
-async def create_run_session(data: RunSessionCreate, request: Request):
-    user = await get_current_user(request)
-    pace_str = data.avg_pace
-    if not pace_str and data.duration_seconds > 0 and data.distance_km > 0:
-        pace_sec = data.duration_seconds / data.distance_km
-        pace_min = int(pace_sec // 60)
-        pace_rem = int(pace_sec % 60)
-        pace_str = f"{pace_min}:{pace_rem:02d}"
-    run = {
-        "run_id": f"run_{uuid.uuid4().hex[:10]}",
-        "user_id": user["user_id"],
-        "distance_km": data.distance_km,
-        "duration_seconds": data.duration_seconds,
-        "avg_pace": pace_str,
-        "calories_burned": data.calories_burned,
-        "route_points": data.route_points[:500],  # limit stored points
-        "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "created_at": datetime.now(timezone.utc).isoformat()
-    }
-    await db.run_sessions.insert_one(run)
-    run.pop("_id", None)
-    await update_streak_and_xp(user["user_id"])
-    return run
-
-@api_router.get("/runs")
-async def get_run_sessions(request: Request, limit: int = 20):
-    user = await get_current_user(request)
-    runs = await db.run_sessions.find(
-        {"user_id": user["user_id"]}, {"_id": 0}
-    ).sort("created_at", -1).to_list(limit)
-    return runs
-
-# ===== PROGRESS ROUTES =====
-
-@api_router.get("/progress/nutrition")
-async def get_nutrition_progress(request: Request, days: int = 7):
-    user = await get_current_user(request)
-    if not user.get("is_pro", False):
-        days = min(days, 7)
-    user_id = user["user_id"]
-    result = []
-    for i in range(days):
-        date = (datetime.now(timezone.utc) - timedelta(days=i)).strftime("%Y-%m-%d")
-        meals = await db.meals.find({"user_id": user_id, "date": date}, {"_id": 0}).to_list(100)
-        total_cal = sum(m.get("total_calories", 0) for m in meals)
-        total_prot = sum(m.get("total_protein", 0) for m in meals)
-        total_carbs = sum(m.get("total_carbs", 0) for m in meals)
-        total_fat = sum(m.get("total_fat", 0) for m in meals)
-        result.append({"date": date, "calories": total_cal, "protein": total_prot, "carbs": total_carbs, "fat": total_fat})
-    return list(reversed(result))
-
-@api_router.get("/progress/volume")
-async def get_volume_progress(request: Request, days: int = 30):
-    user = await get_current_user(request)
-    if not user.get("is_pro", False):
-        days = min(days, 7)
-    user_id = user["user_id"]
-    result = []
-    for i in range(days):
-        date = (datetime.now(timezone.utc) - timedelta(days=i)).strftime("%Y-%m-%d")
-        sessions = await db.workout_sessions.find({"user_id": user_id, "date": date}, {"_id": 0}).to_list(50)
-        total_vol = sum(s.get("total_volume", 0) for s in sessions)
-        result.append({"date": date, "volume": total_vol})
-    return list(reversed(result))
-
-@api_router.get("/progress/runs")
-async def get_run_progress(request: Request, days: int = 30):
-    user = await get_current_user(request)
-    user_id = user["user_id"]
-    start_date = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
-    runs = await db.run_sessions.find(
-        {"user_id": user_id, "date": {"$gte": start_date}}, {"_id": 0}
-    ).sort("date", 1).to_list(100)
-    return runs
 
 # ===== NOTIFICATION PREFERENCES =====
 
@@ -3398,114 +3102,9 @@ async def get_muscle_recovery(request: Request):
 
 
 
-# =============================================================
-# Weekly Schedule (Calendário) — repeating weekly agenda
-# =============================================================
+# ===== WEEKLY SCHEDULE =====
+# Moved to routers/schedule.py (wired below via app.include_router()).
 
-# Day keys used by the frontend (segunda..domingo, Portuguese-safe)
-VALID_DAY_KEYS = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
-VALID_SCHEDULE_TYPES = {"workout", "running", "rest"}
-
-# Python weekday() returns 0=Monday .. 6=Sunday
-WEEKDAY_TO_KEY = {0: "mon", 1: "tue", 2: "wed", 3: "thu", 4: "fri", 5: "sat", 6: "sun"}
-
-
-class ScheduleItem(BaseModel):
-    type: str  # "workout" | "running" | "rest"
-    workout_id: Optional[str] = None
-    workout_name: Optional[str] = None
-
-
-class ScheduleUpdate(BaseModel):
-    schedule: Dict[str, Optional[ScheduleItem]]  # key = "mon","tue"...
-    repeat_weekly: bool = True
-
-
-def _empty_schedule() -> Dict[str, None]:
-    return {k: None for k in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}
-
-
-@api_router.get("/schedule")
-async def get_schedule(request: Request):
-    user = await get_current_user(request)
-    doc = await db.schedules.find_one({"user_id": user["user_id"]}, {"_id": 0})
-    if not doc:
-        return {"schedule": _empty_schedule(), "repeat_weekly": True}
-    # Ensure all 7 keys exist
-    sched = doc.get("schedule") or {}
-    merged = _empty_schedule()
-    for k, v in sched.items():
-        if k in VALID_DAY_KEYS:
-            merged[k] = v
-    return {
-        "schedule": merged,
-        "repeat_weekly": doc.get("repeat_weekly", True),
-    }
-
-
-@api_router.put("/schedule")
-async def update_schedule(body: ScheduleUpdate, request: Request):
-    user = await get_current_user(request)
-    # Validate input
-    clean_schedule: Dict[str, Any] = {}
-    for k in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]:
-        v = body.schedule.get(k)
-        if v is None:
-            clean_schedule[k] = None
-            continue
-        if v.type not in VALID_SCHEDULE_TYPES:
-            raise HTTPException(status_code=400, detail=f"Invalid type for {k}")
-        item = {"type": v.type}
-        if v.type == "workout":
-            if not v.workout_id:
-                raise HTTPException(status_code=400, detail=f"workout_id required for {k}")
-            # Verify workout exists and belongs to user
-            w = await db.workouts.find_one(
-                {"workout_id": v.workout_id, "user_id": user["user_id"]}, {"_id": 0}
-            )
-            if not w:
-                raise HTTPException(status_code=404, detail=f"workout not found for {k}")
-            item["workout_id"] = v.workout_id
-            item["workout_name"] = w.get("name", v.workout_name or "Treino")
-        clean_schedule[k] = item
-
-    await db.schedules.update_one(
-        {"user_id": user["user_id"]},
-        {
-            "$set": {
-                "user_id": user["user_id"],
-                "schedule": clean_schedule,
-                "repeat_weekly": body.repeat_weekly,
-                "updated_at": datetime.utcnow(),
-            }
-        },
-        upsert=True,
-    )
-    return {"schedule": clean_schedule, "repeat_weekly": body.repeat_weekly}
-
-
-@api_router.get("/schedule/today")
-async def get_schedule_today(request: Request):
-    """Returns today's scheduled item for Dashboard widget."""
-    user = await get_current_user(request)
-    today_key = WEEKDAY_TO_KEY[datetime.utcnow().weekday()]
-    doc = await db.schedules.find_one({"user_id": user["user_id"]}, {"_id": 0})
-    if not doc:
-        return {"day": today_key, "item": None}
-    sched = doc.get("schedule") or {}
-    item = sched.get(today_key)
-    # If it's a workout and we have the id, hydrate full workout for quick start
-    if item and item.get("type") == "workout" and item.get("workout_id"):
-        w = await db.workouts.find_one(
-            {"workout_id": item["workout_id"], "user_id": user["user_id"]}, {"_id": 0}
-        )
-        if w:
-            item = {
-                **item,
-                "workout_name": w.get("name", item.get("workout_name")),
-                "workout": w,
-            }
-    return {"day": today_key, "item": item}
 
 
 # =============================================================
@@ -3921,7 +3520,20 @@ from health_connect_routes import build_health_router
 health_router = build_health_router(db, get_current_user)
 
 
-# Include the router (now includes coach endpoints)
+# ===== MODULAR ROUTERS (extracted from server.py) =====
+# Each router groups a cohesive set of endpoints. They live under /app/backend/routers/.
+from routers.water import router as water_router
+from routers.runs import router as runs_router
+from routers.progress import router as progress_router
+from routers.schedule import router as schedule_router
+
+api_router.include_router(water_router)
+api_router.include_router(runs_router)
+api_router.include_router(progress_router)
+api_router.include_router(schedule_router)
+
+
+# Include the router (now includes coach endpoints + modular routers above)
 app.include_router(api_router)
 app.include_router(health_router)
 
