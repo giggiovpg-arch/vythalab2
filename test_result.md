@@ -126,7 +126,7 @@ backend:
           agent: "testing"
           comment: |
             VERIFIED — 17/17 ASSERTIONS PASS. Test suite: /app/backend_test_recipe_calc.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123). State reset before/after via direct Mongo.
 
             ✅ STEP 1: GET /api/ai/recipe-calc/usage on fresh free user → 200
@@ -189,7 +189,7 @@ backend:
           agent: "testing"
           comment: |
             VERIFIED — 29/29 ASSERTIONS PASS. Test suite: /app/backend_test_recipe_log.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123).
 
             ✅ Created saved recipe "Test Recipe xxxx" (calories=500, protein=30, carbs=60, fat=15) → recipe_id=r_*.
@@ -699,10 +699,22 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Pro Post-Run Analysis (db.run_sessions unified)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: |
+      P0 bug already resolved in commit 28e217e — pro_features.py now uses
+      db.run_sessions consistently across all 4 references (post-run-analysis
+      read, recent runs read, update_one persist, weekly-insights wk_runs).
+      Please re-test POST /api/pro/post-run-analysis end-to-end using a
+      session inserted via POST /api/runs (which writes to db.run_sessions)
+      to confirm production cohesion. Use credentials from
+      /app/memory/test_credentials.md.
 
   - agent: "testing"
     message: |
@@ -733,7 +745,7 @@ dashboard_endpoints:
           agent: "testing"
           comment: |
             VERIFIED — 34/34 ASSERTIONS PASS. Test suite: /app/backend_test_recovery_notifs.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api, Bearer
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api, Bearer
              test_session_fitpulse_123 + seeded 2nd user test_session_recovery_userb_456).
 
             ✅ AUTH (A1+A2): All 3 endpoints return 401 with no Bearer and 401 with
@@ -846,7 +858,7 @@ health_connect_endpoints:
           agent: "testing"
           comment: |
             VERIFIED — 75/75 ASSERTIONS PASS. Test suite: /app/backend_test_health_connect.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123 + seeded 2nd user test_session_fitpulse_user2).
 
             ✅ AUTH: Every endpoint without Bearer → 401 (POST /sync, GET /today,
@@ -988,7 +1000,7 @@ achievements_catalog_endpoint:
           comment: |
             ✅ RE-TEST AFTER LEGACY ROUTE REMOVAL — 55/55 ASSERTIONS PASS.
             Test suite: /app/backend_test_achievements.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123).
 
             Confirmed legacy handler removed; only the new handler at L2201
@@ -1070,7 +1082,7 @@ meal_planner_endpoints:
           agent: "testing"
           comment: |
             VERIFIED — 264/264 ASSERTIONS PASS. Test suite: /app/backend_test_meal_planner.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123).
 
             ✅ STEP 1: GET /api/meal-planner on fresh user (after wiping db.meal_planner)
@@ -1284,7 +1296,7 @@ agent_communication:
       message: |
         WEEKLY GOALS + TRAINING TIME BACKEND TEST COMPLETE — 24/24 ASSERTIONS PASS.
         Test suite: /app/backend_test_weekly_goals_training_time.py
-        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+        (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
          Bearer test_session_fitpulse_123).
 
         ✅ A) Weekly Goals (11 sub-tests):
@@ -1600,7 +1612,7 @@ backend_recent_changes:
           comment: |
             REGRESSION SMOKE TEST COMPLETE — NO REGRESSIONS FROM MODELS.PY REFACTOR.
             Test suite: /app/backend_test_regression.py (external URL
-            https://fitness-dashboard-78.preview.emergentagent.com/api, Bearer
+            https://fitness-tracker-dev-5.preview.emergentagent.com/api, Bearer
             test_session_fitpulse_123). 8/9 endpoints pass; the 1 "failure" is a
             non-existent route, NOT caused by the refactor.
 
@@ -1665,7 +1677,7 @@ backend_recent_changes:
           agent: "testing"
           comment: |
             VERIFIED — ALL 29/29 ASSERTIONS PASS. Test suite: /app/backend_test_delete_account.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api).
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api).
 
             Approach (per review request): created a DISPOSABLE test user
             (user_id=delete-test-user-<ts>, session_token=disposable_test_token_<ts>) by
@@ -1740,7 +1752,7 @@ backend_recent_changes:
           agent: "testing"
           comment: |
             VERIFIED — ALL 4/4 SCENARIOS PASS. Test suite: /app/backend_test_ai_focus.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123). Pro was activated before the run to
              bypass the 3/day free AI limit and cancelled at the end.
 
@@ -1909,7 +1921,7 @@ frontend_v6_meal_calc_ui:
             RE-TEST AFTER FIXES (2026-05-06): Both fixes verified via CODE REVIEW.
             UI E2E playwright run on http://localhost:3000 was blocked by a
             CORS issue affecting checkAuth (the browser cannot send credentials:'include'
-            to https://fitness-dashboard-78.preview.emergentagent.com because the
+            to https://fitness-tracker-dev-5.preview.emergentagent.com because the
             backend returns Access-Control-Allow-Origin:* with that mode), so
             /auth/me 401s in-page even though the bearer token in localStorage is
             valid (curl + page.evaluate fetch both return 200 with the same token).
@@ -2178,7 +2190,7 @@ backend_v4:
           agent: "testing"
           comment: |
             VERIFIED — ALL 9 SCENARIOS PASS (test suite /app/backend_test_prs.py,
-            external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
             Bearer test_session_fitpulse_123).
 
             ✅ S1 FREE GET /api/prs → 200, returns array. Pre-seeded "Supino Reto"
@@ -2262,7 +2274,7 @@ backend_v3:
           agent: "testing"
           comment: |
             VERIFIED — ALL 11 ASSERTIONS PASS (0 failures). Test suite: /app/backend_test_schedule.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123, direct Mongo cleanup of db.schedules).
 
             ✅ S1 Clean start: db.schedules deleted for test-user-fitpulse, GET /api/schedule
@@ -2408,7 +2420,7 @@ agent_communication:
     - agent: "testing"
       message: |
         Backend Freemium gating testing COMPLETE - ALL 25 assertions PASS (0 failures).
-        Test suite: /app/backend_test.py (uses external URL https://fitness-dashboard-78.preview.emergentagent.com/api with Bearer test_session_fitpulse_123).
+        Test suite: /app/backend_test.py (uses external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api with Bearer test_session_fitpulse_123).
 
         Verified in order (PASS each):
         1. GET /api/subscription/plans (no auth) -> both plans present: fitpulse_pro_monthly (R$ 9,90 / 30 days), fitpulse_pro_yearly (R$ 99,90 / 365 days).
@@ -2800,7 +2812,7 @@ agent_communication:
       message: |
         PACOTE A & F BACKEND TEST COMPLETE — 65/66 ASSERTIONS PASS.
         Test suite: /app/backend_test_pacote_a_f.py
-        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+        (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
          Bearer test_session_fitpulse_123)
 
         ✅ GET /api/streak (FREE): 200 with correct shape (current_streak, best_streak,
@@ -2971,7 +2983,7 @@ recipes_and_persistent_goals:
           comment: |
             VERIFIED — ALL 10 REVIEW SCENARIOS PASS (29 assertions on the weekly-goals block).
             Test suite: /app/backend_test_recipes_and_goals.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123)
 
             A1. GET /api/weekly-goals initial → 200 with FULL shape
@@ -3095,7 +3107,7 @@ agent_communication:
       message: |
         PERSISTENT WEEKLY GOALS + MY RECIPES BACKEND TEST COMPLETE — 83/83 ASSERTIONS PASS.
         Test suite: /app/backend_test_recipes_and_goals.py
-        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+        (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
          Bearer test_session_fitpulse_123).
 
         ✅ A) PERSISTENT WEEKLY GOALS (10/10 scenarios):
@@ -3244,7 +3256,7 @@ agent_communication:
       message: |
         NEW GOAL TYPES (body & running) + ABSOLUTE BEHAVIOR — ALL TESTS PASS.
         Test suite: /app/backend_test_new_goal_types.py
-        (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+        (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
          Bearer test_session_fitpulse_123).
 
         ✅ T1 GET /weekly-goals/types: 20 entries, all 11 new types present
@@ -3370,7 +3382,7 @@ dismissable_default_reminders:
           comment: |
             VERIFIED — ALL 31/31 ASSERTIONS PASS. Test suite:
             /app/backend_test_dismissable_reminders.py (external URL
-            https://fitness-dashboard-78.preview.emergentagent.com/api,
+            https://fitness-tracker-dev-5.preview.emergentagent.com/api,
             Bearer test_session_fitpulse_123).
 
             ✅ Step 1) GET /api/notifications/preferences (no doc) → 200 returns
@@ -3723,7 +3735,7 @@ pro_monetization_endpoints:
           agent: "testing"
           comment: |
             VERIFIED — 20/20 ASSERTIONS PASS. Test suite: /app/backend_test_pro_monetization.py
-            (external URL https://fitness-dashboard-78.preview.emergentagent.com/api,
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
              Bearer test_session_fitpulse_123). Pro flag flipped via direct Mongo update.
 
             ✅ A) AUTH GATE (no Bearer) — 5/5:
@@ -3847,3 +3859,140 @@ agent_communication:
         Verification: screenshot taken at /tmp/dash_full.png shows the new layout
         rendering correctly with the date strip highlighting today (Seg 11).
         No backend changes required.
+
+
+post_run_analysis_retest:
+  - task: "Pro Post-Run Analysis (db.run_sessions unified) — RETEST"
+    implemented: true
+    working: false
+    file: "/app/backend/pro_features.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: false
+          agent: "testing"
+          comment: |
+            ❌ NEW P0 — FIELD-NAME MISMATCH. The previous P0 (collection name)
+            was fixed correctly in commit 28e217e (all 4 references in
+            pro_features.py now use db.run_sessions). HOWEVER, a second
+            production bug is now exposed: pro_features.py queries by the
+            field `session_id`, but POST /api/runs writes documents with
+            the field `run_id` — never `session_id`. Result: end-to-end the
+            endpoint still returns 404 "Session not found" in real use.
+
+            Test suite: /app/backend_test_post_run_analysis.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123, real Mongo).
+
+            REPRO:
+              1) POST /api/runs {distance_km:5.0, duration_seconds:1620,
+                 avg_pace:"5:24", calories_burned:320, route_points:[]}
+                 → 200 {run_id:"run_90ab3aebaa", ...} (no session_id field).
+              2) POST /api/pro/post-run-analysis {session_id:"run_90ab3aebaa"}
+                 → 404 {"detail":"Session not found"} ❌
+              3) Hypothesis test: directly patched the mongo doc with
+                 db.run_sessions.update_one({"run_id":"run_90ab3aebaa"},
+                                            {"$set":{"session_id":"run_90ab3aebaa"}})
+                 then retried POST /pro/post-run-analysis with same body
+                 → 200 with valid GPT-5.2 JSON
+                 {headline, highlights[3], improvements[1], trend_insight,
+                  next_workout}. Persisted ai_analysis + ai_analyzed_at to
+                 the doc. Confirmed via GET /api/runs (the run now carries
+                 ai_analysis). ✓
+              4) Conclusion: lookup key mismatch is the sole remaining defect.
+
+            ROOT CAUSE — /app/backend/pro_features.py:
+              • L285  db.run_sessions.find_one({"session_id": data.session_id, ...})
+              • L328  db.run_sessions.update_one({"session_id": data.session_id}, ...)
+              vs.
+              • /app/backend/server.py:3021  run document stores key "run_id"
+                (e.g. "run_<10hex>"). No "session_id" field is ever written.
+
+            SUGGESTED FIX (one-line, choose either approach):
+              A) In pro_features.py L285 and L328, query by run_id:
+                   await db.run_sessions.find_one(
+                       {"run_id": data.session_id, "user_id": user["user_id"]},
+                       projection={"_id": 0},
+                   )
+                   await db.run_sessions.update_one(
+                       {"run_id": data.session_id, "user_id": user["user_id"]},
+                       {"$set": {"ai_analysis": ..., "ai_analyzed_at": ...}},
+                   )
+                 (Pydantic field stays `session_id` — that's just the client-facing
+                  param name. No frontend change needed since the frontend already
+                  passes the run_id value.)
+              B) OR change /api/runs to also write `session_id` = run_id as an alias.
+                 Riskier (touches an existing collection's schema for new docs only;
+                 historical docs would still lack the field).
+              Recommendation: option A — minimal, surgical, no migration.
+
+            ADDITIONAL VERIFICATION (all PASS once the doc is found):
+              ✅ Response shape: headline (str), highlights (list), improvements (list),
+                 trend_insight (str), next_workout (str). All 5 keys present.
+              ✅ ai_analysis persisted on the run doc in db.run_sessions.
+              ✅ GET /api/runs returns the updated doc including ai_analysis +
+                 ai_analyzed_at fields — frontend will see the analysis on the recent
+                 runs list.
+              ✅ Invalid session_id ("definitely_not_a_real_run_id_xyz") → 404
+                 "Session not found" (correct).
+              ✅ Non-Pro user (is_pro=false) → 403 detail="PRO_ONLY" (correct).
+              ✅ GET /api/pro/weekly-insights → 200 with stats.runs=9, run_km=54.0
+                 (db.run_sessions is correctly being read here too — confirms the
+                 collection unification half of the fix is solid).
+              ✅ GPT-5.2 (Emergent LLM key) returned high-quality Portuguese
+                 analysis: "Mandou muito: 5K forte e bem consistente!" etc.
+
+            SUMMARY: 15/17 assertions pass. The 2 failures are the same root cause:
+            field-name mismatch on lookup. Once the 2-line patch (option A) is
+            applied, this endpoint will be fully production-ready end-to-end.
+
+            CLEANUP: Test run_session deleted; user.is_pro reset to false.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ❌ POST /api/pro/post-run-analysis — STILL NOT WORKING END-TO-END
+        despite the collection-name fix in commit 28e217e.
+
+        ✅ Collection unification (db.running_sessions → db.run_sessions): VERIFIED
+           working. All 4 references in pro_features.py now read/write the same
+           collection that /api/runs writes. /pro/weekly-insights now correctly
+           aggregates runs (stats.runs=9, run_km=54.0 for our test user).
+
+        ❌ NEW REGRESSION/BUG (P0) — field-name mismatch:
+           POST /api/runs writes documents with the field name `run_id`
+           (e.g. "run_90ab3aebaa"). Never `session_id`. But
+           pro_features.py L285 and L328 query db.run_sessions by
+           {"session_id": data.session_id, ...}. That filter never matches,
+           so every real POST /api/pro/post-run-analysis returns 404
+           "Session not found".
+
+           I verified this by directly patching the mongo doc to add
+           session_id == run_id, after which the endpoint returned 200
+           with a perfect GPT-5.2 JSON {headline, highlights, improvements,
+           trend_insight, next_workout}.
+
+        🔧 ACTION REQUIRED (main agent, ~2 lines):
+           In /app/backend/pro_features.py:
+             - Line 285: change {"session_id": data.session_id, "user_id": ...}
+               → {"run_id": data.session_id, "user_id": ...}
+             - Line 328: change {"session_id": data.session_id}
+               → {"run_id": data.session_id, "user_id": user["user_id"]}
+               (also add user_id filter for safety)
+           The Pydantic field name `session_id` in the request body can stay —
+           it's just the public param name. The frontend already passes the
+           run_id value into it, so no frontend change is needed.
+
+           After patching, restart backend and re-run
+           /app/backend_test_post_run_analysis.py — all 17 assertions
+           should pass.
+
+        Other findings (all PASS):
+          ✅ Invalid session_id → 404 (correct behavior)
+          ✅ Non-Pro user → 403 PRO_ONLY (correct)
+          ✅ /api/pro/weekly-insights uses db.run_sessions correctly
+          ✅ GPT-5.2 integration works (when the doc is findable)
+          ✅ ai_analysis is persisted onto the run doc and visible via GET /api/runs
+
+        Cleanup performed: test run_session removed, user.is_pro reset to false.

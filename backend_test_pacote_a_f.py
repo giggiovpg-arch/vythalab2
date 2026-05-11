@@ -8,7 +8,7 @@ import json
 import time
 import requests
 
-BASE_URL = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 TOKEN = "test_session_fitpulse_123"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 

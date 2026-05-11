@@ -14,7 +14,7 @@ import asyncio
 import requests
 from motor.motor_asyncio import AsyncIOMotorClient
 
-BASE_URL = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 TOKEN = "test_session_fitpulse_123"
 USER_ID = "test-user-fitpulse"
 HEADERS = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}

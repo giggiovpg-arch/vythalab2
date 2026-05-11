@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 import httpx
 from motor.motor_asyncio import AsyncIOMotorClient
 
-EXTERNAL_URL = "https://fitness-dashboard-78.preview.emergentagent.com"
+EXTERNAL_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com"
 API = f"{EXTERNAL_URL}/api"
 BEARER = "test_session_fitpulse_123"
 USER_ID = "test-user-fitpulse"

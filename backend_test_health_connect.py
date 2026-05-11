@@ -14,7 +14,7 @@ import requests
 from datetime import datetime, timezone, timedelta
 from pymongo import MongoClient
 
-BASE = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 PRIMARY_TOKEN = "test_session_fitpulse_123"
 PRIMARY_UID = "test-user-fitpulse"
 

@@ -4,7 +4,7 @@ Backend test suite for FitKeep:
 - Training Time Analysis (FREE)
 - Regression checks
 
-External URL: https://fitness-dashboard-78.preview.emergentagent.com/api
+External URL: https://fitness-tracker-dev-5.preview.emergentagent.com/api
 Bearer: test_session_fitpulse_123
 """
 
@@ -12,7 +12,7 @@ import requests
 import json
 from datetime import datetime, timedelta, timezone
 
-BASE = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 TOKEN = "test_session_fitpulse_123"
 H = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 

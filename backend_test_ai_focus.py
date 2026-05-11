@@ -6,7 +6,7 @@ import json
 import requests
 import sys
 
-BASE = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 TOKEN = "test_session_fitpulse_123"
 H = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 

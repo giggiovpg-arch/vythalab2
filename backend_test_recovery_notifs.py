@@ -15,7 +15,7 @@ from datetime import datetime, timezone, timedelta
 import requests
 from motor.motor_asyncio import AsyncIOMotorClient
 
-BACKEND_URL = "https://fitness-dashboard-78.preview.emergentagent.com"
+BACKEND_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com"
 API = f"{BACKEND_URL}/api"
 
 # User A (existing)

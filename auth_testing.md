@@ -33,15 +33,15 @@ print('User ID: ' + userId);
 ## Step 2: Test Backend APIs
 ```bash
 # Test auth endpoint
-curl -X GET "https://fitness-dashboard-78.preview.emergentagent.com/api/auth/me" \
+curl -X GET "https://fitness-tracker-dev-5.preview.emergentagent.com/api/auth/me" \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN"
 
 # Test dashboard
-curl -X GET "https://fitness-dashboard-78.preview.emergentagent.com/api/dashboard" \
+curl -X GET "https://fitness-tracker-dev-5.preview.emergentagent.com/api/dashboard" \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN"
 
 # Test workouts
-curl -X POST "https://fitness-dashboard-78.preview.emergentagent.com/api/workouts" \
+curl -X POST "https://fitness-tracker-dev-5.preview.emergentagent.com/api/workouts" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -d '{"name": "Test Workout", "exercises": [{"name": "Bench Press", "sets": 3, "reps": 10, "weight": 60, "rest_seconds": 90}]}'
@@ -58,5 +58,5 @@ await page.context.add_cookies([{
     "secure": true,
     "sameSite": "None"
 }]);
-await page.goto("https://fitness-dashboard-78.preview.emergentagent.com");
+await page.goto("https://fitness-tracker-dev-5.preview.emergentagent.com");
 ```

@@ -1,0 +1,140 @@
+<analysis>**original_problem_statement**: 
+User wants to build VythaLab (formerly FitKeep), a comprehensive, AI-powered fitness tracking application. 
+**PRODUCT REQUIREMENTS:**
+- Minimalist, modern UI design.
+- Google Authentication & Apple Sign In (visual).
+- Workout tracking, Nutrition tracking (calories, macros, photo-to-calories AI, barcode scanner).
+- Health Connect Integration (Steps, HR, Sleep, Active Calories).
+- Progress Dashboard (charts, muscle heatmap, recovery status).
+- AI Personal Trainer Chat (Conversational).
+- Daily water and Supplement intake tracker.
+- Achievements & Gamification.
+- Freemium Paywall & Feature Gating via Google Play Billing.
+
+**User's preferred language**: Portuguese (pt-BR). (INSTRUCT NEXT AGENT: You MUST automatically detect the user's primary language from their messages inside the <trajectory> tag and INSTRUCT next agent to respond in Portuguese (pt-BR) only)
+
+**what currently exists?** 
+A polished React Native Expo app (VythaLab) with a FastAPI backend. The Dashboard () was just fully refactored to feature a 7-day horizontal selector (calling ), using full-width standalone cards with dark gradients (). The bottom tab navigation () has been updated to fit 7 visible tabs: Dashboard, Saúde, Treinos, Corrida, Progresso, Nutrição, Perfil. Pro Monetization features are integrated on the backend ().
+
+**Last working item**: 
+    - Last item agent was working: Restoring the Progresso and Corrida tabs to the bottom navigation menu and adjusting the label padding/font sizes so that all 7 tabs can comfortably fit on mobile screens without being hidden via .
+    - Status: USER VERIFICATION PENDING
+    - Agent Testing Done: Y
+    - Which testing method agent to use?: screenshot tool
+    - User Testing Done: N
+
+**All Pending/In progress Issue list**: 
+  - Issue 1: Database Collection Name Mismatch in Pro Features (P0)
+     - Attempted fixes: Identified in  by testing agent, but main agent did not fix it yet.
+     - Next debug checklist: Open . Find all references to  and change them to  to match the rest of the application's DB schema.
+     - Why fix this issue and what will be achieved with the fix?: Will prevent crashing/500 errors on  and unify data reads.
+     - Status: NOT STARTED
+     - Is recurring issue? N
+     - Should Test frontend/backend/both after fix?: backend
+     - Blocked on other issue: None
+
+**In progress Task List**: 
+  *(No tasks are currently in progress; layout and tabs have just been resolved)*
+
+**Upcoming and Future Tasks**
+  - Task 1 (P1): **Implement Real Google Play Billing ()**. (Currently mocked).
+  - Task 2 (P2): **Apple Health Sync** (iOS equivalent to Health Connect).
+  - Task 3 (P3): **Refactor **. Break down the massive 3900+ line monolithic file into modular FastAPI routers (, , etc.).
+  - Task 4 (P3): **Refactor **. The frontend cardio + audio coach logic is getting extremely large and needs to be split up.
+  - Task 5 (P4): **Real AdMob integration** (Currently mocked with a stub component).
+
+**Completed work in this session**
+- Fixed Dashboard Plano Widget: Changed API call from  to  and added a 7-day selector UI. (DONE)
+- Dashboard UI Overhaul: Separated , , , and  into individual full-width rows with gradients. (DONE)
+- Fixed Bottom Navigation visibility: Restored Corrida and Progresso to the tabs menu () and optimized padding/sizing to fit 7 tabs. (DONE)
+
+**Earlier issues found/mentioned but not fixed**
+   - Issue 1:  monolithic file
+     - Debug checklist: Break down  into smaller FastAPI routers. Update imports.
+     - Why to solve this issue and what will be achieved with this?: Code maintainability and scalability.
+     - Should Test frontend/backend/both after fix: backend
+     - Is recurring issue? Y
+   - Issue 2: Emergent Native Build Dialog caching old App Name/Icon
+     - Debug checklist: Wait for user to confirm if support cleared their server cache. App is officially VythaLab, not FitKeep.
+     - Why to solve this issue and what will be achieved with this?: Accurate EAS/native builds.
+     - Should Test frontend/backend/both after fix: NA
+     - Is recurring issue? N
+
+**Known issue recurrence from previous fork**
+  - Issue recurrence in previous fork: 0
+  - Recurrence count: 0
+  - Status: RESOLVED
+
+**Code Architecture**
+running_sessions
+
+**Key Technical Concepts**
+- **Frontend**: React Native, Expo Router.
+- **Backend**: FastAPI, Motor (Async MongoDB).
+- **Pro Features**: GPT-5.2 used for generation,  for TTS Audio Coaching.
+
+**key DB schema**
+  - : Collection used for Post-Run Analysis (Note:  wrongly calls it ).
+  - : Queried by the Dashboard for the 7-day workout plan view.
+
+**changes in tech stack**
+  - No new libraries added in this session.
+
+**All files of reference** 
+  -  (Heavily modified for Dashboard UI and weekly schedule data)
+  -  (Modified to fit 7 bottom tabs)
+  -  (Contains the bug to be fixed)
+  -  (Updated by agent)
+
+**Areas that need refactoring**: 
+-  (Must be split into modular routers).
+-  (Needs splitting).
+
+**key api endpoints**
+  -  (Used heavily now instead of )
+  -  (Bugged due to DB collection mismatch)
+
+**Critical Info for New Agent** 
+- **Bottom Navigation**: The bottom nav menu in  now deliberately holds 7 tabs. The padding/fonts were specifically sized down to make them fit. Do not hide them again with .
+- **Language**: Always respond to the user in Portuguese (pt-BR).
+
+**documents and test reports created in this job** 
+  - 
+  -  (Used to bypass local storage absence during screenshot tests).
+
+**Last 10 User Messages and any pending HUMAN messages** 
+ - (User): A seção progresso não está visível no menu bottow row nav (COMPLETED)
+ - (User): Resume (COMPLETED)
+ - (User): The Corrida section is no longer visível on the bottom row Nav menu (COMPLETED)
+ - (User): Prosseguir com P0 (COMPLETED)
+
+**Project Health Check:**
+- Broken:  likely failing because it queries  instead of .
+- Mocked: AdMob Banner, Google Play Billing (IAP).
+
+**3rd Party Integrations** 
+  - OpenAI GPT-5.2 — uses Emergent LLM Key
+  - Health Connect (Android API) — Native Device feature
+  - Google Play Billing — Mocked
+  - AdMob — Mocked
+
+**Testing status**
+  - Testing agent used after significant changes: YES (Backend test run in background flagged a bug).
+  - Troubleshoot agent used after agent stuck in loop: NO
+  - Test files created: None
+  - Known regressions: None
+
+**Credentials to test flow:**
+Check  (Contains  etc., to bypass auth screens when doing screenshot tests).
+
+**What agent forgot to execute**
+The agent read the  flag about  using  instead of , but entirely forgot to fix it before working on the frontend tab issues.
+
+**Debugging checklist for current issue**
+    Issue: Unify DB collection name in .
+    
+    Backend files to check:
+    - : Find  and rename to .
+    
+    Database to check:
+    - Ensure MongoDB collections are standardizing on .</analysis>

@@ -7,7 +7,7 @@ import os
 import sys
 import requests
 
-BASE = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BASE = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 HEADERS = {
     "Authorization": "Bearer test_session_fitpulse_123",
     "Content-Type": "application/json",

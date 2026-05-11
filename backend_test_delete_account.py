@@ -20,7 +20,7 @@ load_dotenv("/app/backend/.env")
 
 MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]
-BACKEND_URL = "https://fitness-dashboard-78.preview.emergentagent.com/api"
+BACKEND_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
 
 ORIGINAL_TOKEN = "test_session_fitpulse_123"
 
