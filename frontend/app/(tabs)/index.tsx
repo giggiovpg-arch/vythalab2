@@ -293,15 +293,24 @@ export default function DashboardScreen() {
     ? (hc.resting_hr < 65 ? 'Saudável' : hc.resting_hr < 80 ? 'Normal' : 'Elevado')
     : 'Conectar relógio';
 
-  // Muscle recovery — fallback list
+  // Muscle recovery — fallback list when /api/recovery hasn't returned yet.
+  // Backend returns all 12 muscle groups; we render them ALL on the Dashboard
+  // recovery card so the user gets a complete view without leaving the screen.
   const muscleList = muscleRecovery.length > 0
-    ? muscleRecovery.slice(0, 5)
+    ? muscleRecovery
     : [
         { name: 'Peito', status: 'ready' },
         { name: 'Costas', status: 'ready' },
+        { name: 'Ombros', status: 'ready' },
         { name: 'Bíceps', status: 'ready' },
         { name: 'Tríceps', status: 'ready' },
+        { name: 'Antebraços', status: 'ready' },
+        { name: 'Abdômen', status: 'ready' },
+        { name: 'Oblíquos', status: 'ready' },
         { name: 'Quadríceps', status: 'ready' },
+        { name: 'Posteriores', status: 'ready' },
+        { name: 'Glúteos', status: 'ready' },
+        { name: 'Panturrilhas', status: 'ready' },
       ];
 
   // Week summary derived
@@ -470,11 +479,11 @@ export default function DashboardScreen() {
 
           {/* ===== Full-width section rows ===== */}
 
-          {/* PLANO */}
+          {/* PLANO DO DIA */}
           <GradientCard>
             <View style={s.cardHeader}>
               <View>
-                <Text style={s.cardTitle}>Plano</Text>
+                <Text style={s.cardTitle}>Plano do Dia</Text>
                 <Text style={s.cardSubtitle}>{selectedLabel}</Text>
               </View>
               <TouchableOpacity onPress={() => router.push('/calendar')}>
@@ -562,24 +571,29 @@ export default function DashboardScreen() {
             </View>
           </GradientCard>
 
-          {/* RECUPERAÇÃO */}
+          {/* RECUPERAÇÃO — shows ALL 12 muscle groups; "Ver tudo" link removed
+              because the destination (/progress) did not actually show the
+              recovery detail and was misleading. */}
           <GradientCard>
             <View style={s.cardHeader}>
               <Text style={s.cardTitle}>Recuperação</Text>
-              <TouchableOpacity onPress={() => router.push('/(tabs)/progress')}>
-                <Text style={s.linkText}>Ver tudo</Text>
-              </TouchableOpacity>
             </View>
-            <View style={{ marginTop: 16, gap: 14 }}>
-              {muscleList.map((m) => (
-                <View key={m.name} style={s.muscleRow}>
-                  <Text style={s.muscleName}>{m.name}</Text>
-                  <View style={s.readyTag}>
-                    <View style={s.readyDot} />
-                    <Text style={s.readyText}>Pronto</Text>
+            <View style={{ marginTop: 16, gap: 12 }}>
+              {muscleList.map((m: any) => {
+                const isReady = (m.status || 'ready') === 'ready';
+                const readyIn = typeof m.ready_in_hours === 'number' ? m.ready_in_hours : 0;
+                return (
+                  <View key={m.name} style={s.muscleRow}>
+                    <Text style={s.muscleName}>{m.name}</Text>
+                    <View style={isReady ? s.readyTag : s.restingTag}>
+                      <View style={isReady ? s.readyDot : s.restingDot} />
+                      <Text style={isReady ? s.readyText : s.restingText}>
+                        {isReady ? 'Pronto' : `Descansando ${readyIn > 0 ? `(${readyIn}h)` : ''}`}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-              ))}
+                );
+              })}
             </View>
           </GradientCard>
 
@@ -823,6 +837,9 @@ const s = StyleSheet.create({
   readyTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   readyDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34D399' },
   readyText: { color: '#34D399', fontSize: 12, fontWeight: '600' },
+  restingTag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  restingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FBBF24' },
+  restingText: { color: '#FBBF24', fontSize: 12, fontWeight: '600' },
 
   // Plateau Detector
   plateauCardBorder: {
