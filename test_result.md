@@ -707,6 +707,16 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: |
+      P0 RESOLVED ✅ — Two related bugs in /api/pro/post-run-analysis fixed:
+      (1) Collection unified to db.run_sessions (commit 28e217e).
+      (2) Field-name mismatch fixed in pro_features.py L285/L328: queries now
+          use {"run_id": data.session_id} (POST /api/runs writes run_id).
+      Re-test: 16/16 assertions PASS. ai_analysis is persisted on the run doc
+      and surfaces via GET /api/runs. 403 for non-Pro and 404 for invalid id
+      verified. Endpoint is production-ready end-to-end.
+
+  - agent: "main"
+    message: |
       P0 bug already resolved in commit 28e217e — pro_features.py now uses
       db.run_sessions consistently across all 4 references (post-run-analysis
       read, recent runs read, update_one persist, weekly-insights wk_runs).
