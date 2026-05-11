@@ -30,6 +30,7 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import SafeScreen from '../components/SafeScreen';
 import { handleProGate } from '../lib/proGate';
+import { isTimerBasedExercise, FULL_BODY_EXERCISES, CARDIO_EXERCISES } from '../lib/cardio';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -160,10 +161,16 @@ const MUSCLES: {
     ],
   },
   {
+    key: 'fullbody',
+    name: 'Corpo Inteiro',
+    icon: 'flame',
+    exercises: FULL_BODY_EXERCISES,
+  },
+  {
     key: 'cardio',
     name: 'Cardio',
     icon: 'heart',
-    exercises: ['Esteira', 'Bicicleta', 'Elíptico', 'Pular Corda', 'Burpee', 'Mountain Climber'],
+    exercises: CARDIO_EXERCISES,
   },
 ];
 
@@ -215,13 +222,14 @@ export default function NovoTreinoScreen() {
 
   const addExercise = (n: string) => {
     Keyboard.dismiss();
+    const cardio = isTimerBasedExercise(n);
     const ex: Exercise = {
       exercise_id: Math.random().toString(36).substring(2, 9),
       name: n,
-      sets: 3,
-      reps: 12,
+      sets: cardio ? 1 : 3,
+      reps: cardio ? 20 : 12,     // minutos para cardio, reps para força
       weight: 0,
-      rest_seconds: 60,
+      rest_seconds: cardio ? 30 : 60,
     };
     setExercises((prev) => [...prev, ex]);
     setMusclePickerOpen(null);
@@ -487,35 +495,73 @@ export default function NovoTreinoScreen() {
                       </TouchableOpacity>
                     </View>
 
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <Counter
-                        label="SÉRIES"
-                        value={ex.sets}
-                        onMinus={() => adjust(ex.exercise_id, 'sets', -1, 1)}
-                        onPlus={() => adjust(ex.exercise_id, 'sets', 1)}
-                        onEdit={(v) =>
-                          updateExercise(ex.exercise_id, 'sets', parseInt(v, 10) || 0)
-                        }
-                      />
-                      <Counter
-                        label="REPS"
-                        value={ex.reps}
-                        onMinus={() => adjust(ex.exercise_id, 'reps', -1, 1)}
-                        onPlus={() => adjust(ex.exercise_id, 'reps', 1)}
-                        onEdit={(v) =>
-                          updateExercise(ex.exercise_id, 'reps', parseInt(v, 10) || 0)
-                        }
-                      />
-                      <Counter
-                        label="PESO (KG)"
-                        value={ex.weight}
-                        onMinus={() => adjust(ex.exercise_id, 'weight', -1, 0)}
-                        onPlus={() => adjust(ex.exercise_id, 'weight', 1)}
-                        onEdit={(v) =>
-                          updateExercise(ex.exercise_id, 'weight', parseFloat(v) || 0)
-                        }
-                      />
-                    </View>
+                    {isTimerBasedExercise(ex.name) ? (
+                      <>
+                        <View style={s.cardioBadge}>
+                          <Ionicons name="timer-outline" color={COLORS.primary} size={14} />
+                          <Text style={s.cardioBadgeText}>CARDIO / TIMER</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 10 }}>
+                          <Counter
+                            label="BLOCOS"
+                            value={ex.sets}
+                            onMinus={() => adjust(ex.exercise_id, 'sets', -1, 1)}
+                            onPlus={() => adjust(ex.exercise_id, 'sets', 1)}
+                            onEdit={(v) =>
+                              updateExercise(ex.exercise_id, 'sets', parseInt(v, 10) || 0)
+                            }
+                          />
+                          <Counter
+                            label="DURAÇÃO (MIN)"
+                            value={ex.reps}
+                            onMinus={() => adjust(ex.exercise_id, 'reps', -1, 1)}
+                            onPlus={() => adjust(ex.exercise_id, 'reps', 1)}
+                            onEdit={(v) =>
+                              updateExercise(ex.exercise_id, 'reps', parseInt(v, 10) || 0)
+                            }
+                          />
+                          <Counter
+                            label="DISTÂNCIA (KM)"
+                            value={ex.weight}
+                            onMinus={() => adjust(ex.exercise_id, 'weight', -1, 0)}
+                            onPlus={() => adjust(ex.exercise_id, 'weight', 1)}
+                            onEdit={(v) =>
+                              updateExercise(ex.exercise_id, 'weight', parseFloat(v) || 0)
+                            }
+                          />
+                        </View>
+                      </>
+                    ) : (
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <Counter
+                          label="SÉRIES"
+                          value={ex.sets}
+                          onMinus={() => adjust(ex.exercise_id, 'sets', -1, 1)}
+                          onPlus={() => adjust(ex.exercise_id, 'sets', 1)}
+                          onEdit={(v) =>
+                            updateExercise(ex.exercise_id, 'sets', parseInt(v, 10) || 0)
+                          }
+                        />
+                        <Counter
+                          label="REPS"
+                          value={ex.reps}
+                          onMinus={() => adjust(ex.exercise_id, 'reps', -1, 1)}
+                          onPlus={() => adjust(ex.exercise_id, 'reps', 1)}
+                          onEdit={(v) =>
+                            updateExercise(ex.exercise_id, 'reps', parseInt(v, 10) || 0)
+                          }
+                        />
+                        <Counter
+                          label="PESO (KG)"
+                          value={ex.weight}
+                          onMinus={() => adjust(ex.exercise_id, 'weight', -1, 0)}
+                          onPlus={() => adjust(ex.exercise_id, 'weight', 1)}
+                          onEdit={(v) =>
+                            updateExercise(ex.exercise_id, 'weight', parseFloat(v) || 0)
+                          }
+                        />
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
@@ -779,6 +825,26 @@ const s = StyleSheet.create({
     borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  cardioBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,245,176,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,245,176,0.30)',
+    marginBottom: 10,
+  },
+  cardioBadgeText: {
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.6,
   },
 
   // COUNTERS

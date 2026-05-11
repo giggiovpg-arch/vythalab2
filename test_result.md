@@ -3509,3 +3509,48 @@ agent_communication:
         ✅ Pull-to-refresh com tintColor verde.
         Visual validado via screenshot tool com auth.
 
+
+agent_communication:
+    - agent: "main"
+      message: |
+        CARDIO OVERHAUL IMPLEMENTADO — 3 frentes:
+
+        ✅ /app/frontend/lib/cardio.ts (NOVO helper)
+           - isTimerBasedExercise(name): detecta cardio + corpo inteiro
+           - isPureCardio(name): só os puros cardio
+           - formatDuration(s): mm:ss
+           - estimateCardioCalories(name, sec, weight): MET-based kcal
+           - CARDIO_EXERCISES (14 itens: Esteira, Bicicleta, Pular Corda, etc.)
+           - FULL_BODY_EXERCISES (19 itens: Burpee, Mountain Climber,
+             Jumping Jacks, Box Jump, Battle Rope, etc.)
+
+        ✅ /app/frontend/app/novo-treino.tsx (UPDATED)
+           - Nova categoria "Corpo Inteiro" (ícone flame) com 19 exercícios
+           - Cardio category expandida (Esteira, Bicicleta, Elíptico,
+             Pular Corda, Spinning, Remo, Stair, Stepper, Natação, ...)
+           - Counters dinâmicos: cardio mostra BLOCOS / DURAÇÃO (MIN) /
+             DISTÂNCIA (KM) em vez de SÉRIES / REPS / PESO (KG)
+           - Badge "CARDIO / TIMER" aparece automaticamente
+           - addExercise() detecta cardio e seta defaults: 1 bloco x
+             20 min x 0 km, rest 30s
+
+        ✅ /app/frontend/app/workout-execution.tsx (UPDATED)
+           - SetData: novos campos cardioRunning, cardioStartedAt
+           - ExerciseData: isCardio, targetMinutes, targetKm
+           - Timer tick effect agora faz BOTH: rest countdown +
+             cardio count-UP (incrementa set.reps em segundos por block)
+           - startCardioBlock(): só 1 bloco pode rodar por vez (pausa outros)
+           - stopCardioBlock(): pausa/finaliza
+           - resetCardioBlock(): zera o cronômetro
+           - updateCardioDistance(): edita km do bloco
+           - UI condicional: ex.isCardio renderiza CARDIO BLOCK UI
+             (timer grande mm:ss, progress bar do target, kcal estimadas,
+             botões Iniciar verde / Pausar amarelo / Concluir azul /
+             Reset cinza, badges "EM ANDAMENTO" e "Concluído")
+           - Não-cardio: mantém UI tradicional sets/reps/peso intacta
+           - Rest timer só aparece para não-cardio (cardio não precisa)
+
+        Visual validado via screenshot: adicionei "Esteira" e o card mostrou
+        badge "CARDIO / TIMER" + counters BLOCOS / DURAÇÃO / DISTÂNCIA
+        corretamente em vez dos padrões SÉRIES / REPS / PESO.
+

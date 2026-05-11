@@ -9,18 +9,22 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
+import { isTimerBasedExercise, formatDuration, estimateCardioCalories } from '../lib/cardio';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 interface SetData {
   set_number: number;
-  reps: number;
-  weight: number;
+  reps: number;          // duração em segundos quando exercício é cardio
+  weight: number;        // distância em km quando exercício é cardio
   completed: boolean;
   previous_reps?: number;
   previous_weight?: number;
   rpe?: number;
+  // Cardio-only runtime fields (não persistidos):
+  cardioRunning?: boolean;
+  cardioStartedAt?: number;  // timestamp ms quando o start foi apertado
 }
 
 interface ExerciseData {
@@ -29,6 +33,10 @@ interface ExerciseData {
   rest_seconds: number;
   timerActive: boolean;
   timerSeconds: number;
+  // Cardio fields:
+  isCardio?: boolean;
+  targetMinutes?: number;   // duração planejada
+  targetKm?: number;        // distância planejada
 }
 
 export default function WorkoutExecutionScreen() {
@@ -51,27 +59,89 @@ export default function WorkoutExecutionScreen() {
     };
   }, []);
 
-  // Timer tick effect
+  // Timer tick effect (rest timer countdown + cardio count-up)
   useEffect(() => {
     const interval = setInterval(() => {
       setExercises(prev => {
         let changed = false;
         const updated = prev.map((ex, idx) => {
+          let newEx = ex;
           if (ex.timerActive && ex.timerSeconds > 0) {
             changed = true;
-            return { ...ex, timerSeconds: ex.timerSeconds - 1 };
+            newEx = { ...newEx, timerSeconds: newEx.timerSeconds - 1 };
           } else if (ex.timerActive && ex.timerSeconds <= 0) {
             changed = true;
             Vibration.vibrate([0, 400, 200, 400]);
-            return { ...ex, timerActive: false, timerSeconds: 0 };
+            newEx = { ...newEx, timerActive: false, timerSeconds: 0 };
           }
-          return ex;
+          // Cardio count-up: increment seconds in set.reps for any running block
+          if (newEx.isCardio) {
+            const runningIdx = newEx.sets.findIndex((s) => s.cardioRunning);
+            if (runningIdx >= 0) {
+              changed = true;
+              const newSets = newEx.sets.map((s, i) =>
+                i === runningIdx ? { ...s, reps: s.reps + 1 } : s,
+              );
+              newEx = { ...newEx, sets: newSets };
+            }
+          }
+          return newEx;
         });
         return changed ? updated : prev;
       });
     }, 1000);
     return () => clearInterval(interval);
   }, []);
+
+  // ─── Cardio block controls ───────────────────────────
+  const startCardioBlock = (exIdx: number, setIdx: number) => {
+    haptic.medium();
+    const updated = exercises.map((ex, ei) => ({
+      ...ex,
+      sets: ex.sets.map((s, si) => {
+        if (ei === exIdx && si === setIdx) {
+          return { ...s, cardioRunning: true, cardioStartedAt: Date.now() };
+        }
+        // Pause other running cardio blocks (only one at a time)
+        if (s.cardioRunning) return { ...s, cardioRunning: false };
+        return s;
+      }),
+    }));
+    setExercises(updated);
+  };
+
+  const stopCardioBlock = (exIdx: number, setIdx: number, complete: boolean) => {
+    haptic.light();
+    const updated = [...exercises];
+    updated[exIdx].sets[setIdx] = {
+      ...updated[exIdx].sets[setIdx],
+      cardioRunning: false,
+      completed: complete ? true : updated[exIdx].sets[setIdx].completed,
+    };
+    setExercises(updated);
+  };
+
+  const resetCardioBlock = (exIdx: number, setIdx: number) => {
+    haptic.light();
+    const updated = [...exercises];
+    updated[exIdx].sets[setIdx] = {
+      ...updated[exIdx].sets[setIdx],
+      reps: 0,
+      cardioRunning: false,
+      completed: false,
+      cardioStartedAt: undefined,
+    };
+    setExercises(updated);
+  };
+
+  const updateCardioDistance = (exIdx: number, setIdx: number, kmStr: string) => {
+    const updated = [...exercises];
+    updated[exIdx].sets[setIdx] = {
+      ...updated[exIdx].sets[setIdx],
+      weight: parseFloat(kmStr) || 0,
+    };
+    setExercises(updated);
+  };
 
   const loadWorkout = async () => {
     try {
@@ -93,6 +163,7 @@ export default function WorkoutExecutionScreen() {
       const prevExercises = previousData?.exercises || [];
 
       const exs: ExerciseData[] = workoutData.exercises.map((ex: any) => {
+        const cardio = isTimerBasedExercise(ex.name);
         const prevEx = prevExercises.find((pe: any) => pe.exercise_name === ex.name);
         const prevSets = prevEx?.sets || [];
         return {
@@ -100,10 +171,13 @@ export default function WorkoutExecutionScreen() {
           rest_seconds: ex.rest_seconds || 60,
           timerActive: false,
           timerSeconds: 0,
+          isCardio: cardio,
+          targetMinutes: cardio ? (ex.reps || 20) : undefined,
+          targetKm: cardio ? (ex.weight || 0) : undefined,
           sets: Array.from({ length: ex.sets }, (_, i) => ({
             set_number: i + 1,
-            reps: prevSets[i]?.reps || ex.reps,
-            weight: prevSets[i]?.weight || ex.weight,
+            reps: cardio ? 0 : (prevSets[i]?.reps || ex.reps),
+            weight: cardio ? 0 : (prevSets[i]?.weight || ex.weight),
             completed: false,
             previous_reps: prevSets[i]?.reps,
             previous_weight: prevSets[i]?.weight,
@@ -265,17 +339,145 @@ export default function WorkoutExecutionScreen() {
               onApply={(w, r) => applySuggestion(exIdx, w, r)}
             />
 
-            {/* Column Headers */}
-            <View style={styles.colHeaders}>
-              <Text style={[styles.colH, { width: 32 }]}>Série</Text>
-              <Text style={[styles.colH, { flex: 1 }]}>Anterior</Text>
-              <Text style={[styles.colH, { width: 56 }]}>Reps</Text>
-              <Text style={[styles.colH, { width: 64 }]}>Peso(kg)</Text>
-              <Text style={[styles.colH, { width: 32 }]}></Text>
-            </View>
+            {ex.isCardio ? (
+              <>
+                {/* CARDIO BLOCK UI */}
+                {(ex.targetMinutes || ex.targetKm) && (
+                  <View style={styles.cardioTargetRow}>
+                    <Ionicons name="flag-outline" size={14} color="#A1A1AA" />
+                    <Text style={styles.cardioTargetText}>
+                      Meta: {ex.targetMinutes ? `${ex.targetMinutes} min` : ''}
+                      {ex.targetMinutes && ex.targetKm ? '  ·  ' : ''}
+                      {ex.targetKm ? `${ex.targetKm} km` : ''}
+                    </Text>
+                  </View>
+                )}
+                {ex.sets.map((set, setIdx) => {
+                  const elapsed = set.reps; // seconds
+                  const targetSec = (ex.targetMinutes || 0) * 60;
+                  const pct = targetSec > 0 ? Math.min(100, (elapsed / targetSec) * 100) : 0;
+                  const kcal = estimateCardioCalories(ex.exercise_name, elapsed);
+                  return (
+                    <View
+                      key={setIdx}
+                      style={[
+                        styles.cardioBlock,
+                        set.completed && styles.cardioBlockDone,
+                        set.cardioRunning && styles.cardioBlockRunning,
+                      ]}
+                    >
+                      <View style={styles.cardioBlockHeader}>
+                        <Text style={styles.cardioBlockNum}>Bloco {set.set_number}</Text>
+                        {set.cardioRunning && (
+                          <View style={styles.cardioLiveDot}>
+                            <View style={styles.cardioLiveDotInner} />
+                            <Text style={styles.cardioLiveText}>EM ANDAMENTO</Text>
+                          </View>
+                        )}
+                        {set.completed && !set.cardioRunning && (
+                          <View style={styles.cardioDoneBadge}>
+                            <Ionicons name="checkmark-circle" size={14} color="#22C55E" />
+                            <Text style={styles.cardioDoneText}>Concluído</Text>
+                          </View>
+                        )}
+                      </View>
 
-            {/* Sets */}
-            {ex.sets.map((set, setIdx) => (
+                      <Text style={[styles.cardioBigTimer, set.cardioRunning && { color: '#22C55E' }]}>
+                        {formatDuration(elapsed)}
+                      </Text>
+
+                      {targetSec > 0 && (
+                        <View style={styles.cardioProgBg}>
+                          <View
+                            style={[
+                              styles.cardioProgFill,
+                              { width: `${pct}%`, backgroundColor: pct >= 100 ? '#22C55E' : '#3B82F6' },
+                            ]}
+                          />
+                        </View>
+                      )}
+
+                      <View style={styles.cardioStatsRow}>
+                        <View style={styles.cardioStatCol}>
+                          <Text style={styles.cardioStatLbl}>Distância (km)</Text>
+                          <TextInput
+                            style={styles.cardioDistanceInput}
+                            value={String(set.weight || '')}
+                            onChangeText={(v) => updateCardioDistance(exIdx, setIdx, v)}
+                            keyboardType="numeric"
+                            placeholder="0"
+                            placeholderTextColor="#52525B"
+                            testID={`cardio-km-${exIdx}-${setIdx}`}
+                          />
+                        </View>
+                        <View style={styles.cardioStatCol}>
+                          <Text style={styles.cardioStatLbl}>Kcal estimadas</Text>
+                          <Text style={styles.cardioStatVal}>{kcal}</Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.cardioActionsRow}>
+                        {!set.cardioRunning ? (
+                          <TouchableOpacity
+                            style={styles.cardioStartBtn}
+                            onPress={() => startCardioBlock(exIdx, setIdx)}
+                            testID={`cardio-start-${exIdx}-${setIdx}`}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="play" size={20} color="#000" />
+                            <Text style={styles.cardioStartText}>
+                              {elapsed > 0 ? 'Continuar' : 'Iniciar'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <TouchableOpacity
+                            style={styles.cardioStopBtn}
+                            onPress={() => stopCardioBlock(exIdx, setIdx, false)}
+                            testID={`cardio-stop-${exIdx}-${setIdx}`}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="pause" size={20} color="#000" />
+                            <Text style={styles.cardioStopText}>Pausar</Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {elapsed > 0 && !set.completed && (
+                          <TouchableOpacity
+                            style={styles.cardioCompleteBtn}
+                            onPress={() => stopCardioBlock(exIdx, setIdx, true)}
+                            testID={`cardio-complete-${exIdx}-${setIdx}`}
+                            activeOpacity={0.85}
+                          >
+                            <Ionicons name="checkmark" size={20} color="#FFF" />
+                          </TouchableOpacity>
+                        )}
+
+                        <TouchableOpacity
+                          style={styles.cardioResetBtn}
+                          onPress={() => resetCardioBlock(exIdx, setIdx)}
+                          testID={`cardio-reset-${exIdx}-${setIdx}`}
+                          activeOpacity={0.85}
+                        >
+                          <Ionicons name="refresh" size={18} color="#A1A1AA" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {/* Column Headers */}
+                <View style={styles.colHeaders}>
+                  <Text style={[styles.colH, { width: 32 }]}>Série</Text>
+                  <Text style={[styles.colH, { flex: 1 }]}>Anterior</Text>
+                  <Text style={[styles.colH, { width: 56 }]}>Reps</Text>
+                  <Text style={[styles.colH, { width: 64 }]}>Peso(kg)</Text>
+                  <Text style={[styles.colH, { width: 32 }]}></Text>
+                </View>
+
+                {/* Sets */}
+                {ex.sets.map((set, setIdx) => (
               <View key={setIdx}>
                 <View style={[styles.setRow, set.completed && styles.setRowDone]}>
                   <Text style={[styles.setNum, set.completed && styles.doneText]}>{set.set_number}</Text>
@@ -337,9 +539,11 @@ export default function WorkoutExecutionScreen() {
                 )}
               </View>
             ))}
+              </>
+            )}
 
-            {/* Timer Row (inline below sets) */}
-            {ex.timerActive && (
+            {/* Timer Row (inline below sets) - only for non-cardio */}
+            {!ex.isCardio && ex.timerActive && (
               <View style={styles.timerRow}>
                 <TouchableOpacity testID={`timer-minus-${exIdx}`} onPress={() => adjustTimer(exIdx, -10)} style={styles.timerBtn}>
                   <Text style={styles.timerBtnText}>-10s</Text>
@@ -478,4 +682,155 @@ const styles = StyleSheet.create({
   rpePillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   rpePillEmpty: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: '#27272A', borderStyle: 'dashed', marginLeft: 32 },
   rpePillEmptyText: { fontSize: 10, color: '#71717A', fontWeight: '700' },
+});
+
+// ─── Cardio block styles ───────────────────────────
+const cardioStyles = StyleSheet.create({
+  /* placeholder to satisfy unused */
+});
+
+// Append cardio styles into the main `styles` object via Object.assign
+Object.assign(styles, {
+  cardioTargetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 4,
+    paddingTop: 4,
+    paddingBottom: 8,
+  },
+  cardioTargetText: { color: '#A1A1AA', fontSize: 12, fontWeight: '600' },
+
+  cardioBlock: {
+    backgroundColor: '#0A0A0A',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#1F1F22',
+    padding: 14,
+    marginBottom: 10,
+    gap: 10,
+  },
+  cardioBlockRunning: { borderColor: '#22C55E60', backgroundColor: '#062416' },
+  cardioBlockDone: { borderColor: '#22C55E40', opacity: 0.85 },
+
+  cardioBlockHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cardioBlockNum: { color: '#FFF', fontSize: 13, fontWeight: '900', letterSpacing: 0.3 },
+  cardioLiveDot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(34,197,94,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(34,197,94,0.4)',
+  },
+  cardioLiveDotInner: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#22C55E',
+  },
+  cardioLiveText: { color: '#22C55E', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  cardioDoneBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(34,197,94,0.10)',
+  },
+  cardioDoneText: { color: '#22C55E', fontSize: 11, fontWeight: '800' },
+
+  cardioBigTimer: {
+    color: '#FFF',
+    fontSize: 56,
+    fontWeight: '900',
+    letterSpacing: -2,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+
+  cardioProgBg: {
+    height: 6,
+    backgroundColor: '#1F1F22',
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  cardioProgFill: { height: 6, borderRadius: 3 },
+
+  cardioStatsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  cardioStatCol: {
+    flex: 1,
+    backgroundColor: '#121214',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1F1F22',
+  },
+  cardioStatLbl: { color: '#71717A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5, marginBottom: 4 },
+  cardioStatVal: { color: '#FFF', fontSize: 18, fontWeight: '900' },
+  cardioDistanceInput: {
+    color: '#FFF',
+    fontSize: 18,
+    fontWeight: '900',
+    padding: 0,
+    margin: 0,
+  },
+
+  cardioActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  cardioStartBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#22C55E',
+    borderRadius: 14,
+    paddingVertical: 14,
+  },
+  cardioStartText: { color: '#000', fontSize: 15, fontWeight: '900' },
+  cardioStopBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FACC15',
+    borderRadius: 14,
+    paddingVertical: 14,
+  },
+  cardioStopText: { color: '#000', fontSize: 15, fontWeight: '900' },
+  cardioCompleteBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#3B82F6',
+  },
+  cardioResetBtn: {
+    width: 50,
+    height: 50,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1F1F22',
+    borderWidth: 1,
+    borderColor: '#27272A',
+  },
 });
