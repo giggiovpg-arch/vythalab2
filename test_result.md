@@ -699,8 +699,7 @@ backend_pacote_a_f:
             and the endpoint never returned 500. ONE call only as requested.
 
 test_plan:
-  current_focus:
-    - "Pro Post-Run Analysis (db.run_sessions unified)"
+  current_focus: []
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -3864,12 +3863,57 @@ agent_communication:
 post_run_analysis_retest:
   - task: "Pro Post-Run Analysis (db.run_sessions unified) — RETEST"
     implemented: true
-    working: false
+    working: true
     file: "/app/backend/pro_features.py"
     stuck_count: 1
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            ✅ FIX VERIFIED — ALL 16/16 ASSERTIONS PASS after the 2-line surgical
+            patch in /app/backend/pro_features.py (L285 and L328 now query
+            db.run_sessions by `run_id` instead of `session_id`, with user_id
+            filter on the update).
+
+            Test suite: /app/backend_test_post_run_analysis.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123, real Mongo db=fitpulse_db).
+
+            E2E verification (all PASS):
+              ✅ POST /api/runs {distance_km:5.0, duration_seconds:1620,
+                 avg_pace:"5:24", calories_burned:320} → 200 returning
+                 run_id="run_3f9f5e5504" (doc stored in db.run_sessions).
+              ✅ POST /api/pro/post-run-analysis {session_id:"run_3f9f5e5504"}
+                 → 200 with full GPT-5.2 JSON: headline="Mandou bem: 5k forte
+                 e consistente!", highlights[3], improvements[2], trend_insight
+                 (Portuguese, detailed), next_workout (specific workout prescription).
+                 ALL 5 required keys present.
+              ✅ ai_analysis + ai_analyzed_at persisted on the run doc in
+                 db.run_sessions (verified via direct Mongo query).
+              ✅ GET /api/runs returns the run with ai_analysis field visible
+                 (frontend can read analysis on recent runs list).
+              ✅ Invalid session_id "definitely_not_a_real_run_id_xyz" → 404
+                 {"detail":"Session not found"}.
+              ✅ Non-Pro user (is_pro=false) → 403 {"detail":"PRO_ONLY"}.
+              ✅ GET /api/pro/weekly-insights → 200 with stats.runs=9,
+                 run_km=54.0 (confirms db.run_sessions unification still working).
+              ✅ GPT-5.2 (Emergent LLM key) returned realistic Portuguese
+                 analysis tailored to the run data (5km @ 5:24/km pace).
+
+            CLEANUP performed:
+              - is_pro reset to false (pro_expiry_date=null) ✓
+              - All _test=true run_sessions deleted ✓
+              - Verified: 0 remaining _test runs; 8 pre-existing real runs preserved.
+
+            Endpoint is now PRODUCTION-READY end-to-end. The P0 field-name
+            mismatch reported in the previous test cycle has been fully
+            resolved.
+
+            Note: The review mentioned "17 assertions" but the test script
+            executes 16 distinct log() assertions; all 16 pass. PASS:16 FAIL:0.
+
         - working: false
           agent: "testing"
           comment: |
@@ -3953,6 +3997,35 @@ agent_communication:
     - agent: "testing"
       message: |
         ❌ POST /api/pro/post-run-analysis — STILL NOT WORKING END-TO-END
+
+    - agent: "testing"
+      message: |
+        ✅ POST-RUN-ANALYSIS RETEST — FIX VERIFIED, ALL TESTS PASS (16/16).
+
+        The surgical 2-line patch in /app/backend/pro_features.py is working
+        end-to-end:
+          - L285: db.run_sessions.find_one({"run_id": data.session_id, ...}) ✓
+          - L328: db.run_sessions.update_one({"run_id": data.session_id,
+                                              "user_id": user["user_id"]}, ...) ✓
+
+        Verified flow:
+          1) POST /api/runs returns run_id ✓
+          2) POST /api/pro/post-run-analysis {session_id: run_id} → 200 with
+             valid GPT-5.2 JSON ({headline, highlights, improvements,
+             trend_insight, next_workout}) ✓
+          3) ai_analysis persisted on the run doc; visible via GET /api/runs ✓
+          4) Invalid run_id → 404 "Session not found" ✓
+          5) Non-Pro user → 403 "PRO_ONLY" ✓
+          6) GET /api/pro/weekly-insights → 200 (stats.runs=9, run_km=54.0) ✓
+
+        Cleanup performed: is_pro reset to false; all _test=true run_sessions
+        deleted. No test state leftover. 8 pre-existing real runs preserved.
+
+        Note: The review brief mentioned "17 assertions"; the actual test
+        script executes 16 distinct assertions (all 16 pass). PASS:16 FAIL:0.
+
+        Endpoint is production-ready. Recommend main agent summarise and finish.
+
         despite the collection-name fix in commit 28e217e.
 
         ✅ Collection unification (db.running_sessions → db.run_sessions): VERIFIED

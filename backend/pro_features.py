@@ -282,7 +282,7 @@ IMPORTANTE: schedule deve ter exatamente {data.weeks} semanas progressivas."""
         user = await get_current_user(request)
         _require_pro(user)
         sess = await db.run_sessions.find_one(
-            {"session_id": data.session_id, "user_id": user["user_id"]},
+            {"run_id": data.session_id, "user_id": user["user_id"]},
             projection={"_id": 0},
         )
         if not sess:
@@ -325,7 +325,7 @@ Responda APENAS JSON:
             analysis = _json.loads(_strip_md(resp))
             # Persist
             await db.run_sessions.update_one(
-                {"session_id": data.session_id},
+                {"run_id": data.session_id, "user_id": user["user_id"]},
                 {"$set": {"ai_analysis": analysis, "ai_analyzed_at": datetime.now(timezone.utc).isoformat()}},
             )
             return analysis
