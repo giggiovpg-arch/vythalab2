@@ -16,6 +16,8 @@ import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Switch } from 'react-native';
+import { isAudioCoachEnabled, setAudioCoachEnabled, audioCoach } from '../lib/audioCoach';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -163,6 +165,63 @@ function GoalProgress({ label, current, target, unit, pct }: { label: string; cu
     </View>
   );
 }
+
+
+function AudioCoachToggle() {
+  const [enabled, setEnabled] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    isAudioCoachEnabled().then((v) => {
+      setEnabled(v);
+      setLoaded(true);
+    });
+  }, []);
+  const toggle = async (v: boolean) => {
+    setEnabled(v);
+    await setAudioCoachEnabled(v);
+    if (v) {
+      // Welcome cue
+      setTimeout(() => audioCoach.custom('Audio coach ativado. Vamos juntos!'), 200);
+    }
+  };
+  if (!loaded) return null;
+  return (
+    <View style={{
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 12,
+      paddingHorizontal: 12,
+      gap: 12,
+      borderRadius: 14,
+      backgroundColor: 'rgba(0,245,176,0.06)',
+      borderWidth: 1,
+      borderColor: 'rgba(0,245,176,0.2)',
+      marginTop: 6,
+    }}>
+      <View style={{
+        width: 40, height: 40, borderRadius: 12,
+        backgroundColor: 'rgba(0,245,176,0.18)',
+        alignItems: 'center', justifyContent: 'center',
+      }}>
+        <Ionicons name="mic" size={20} color="#00F5B0" />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '800' }}>Audio Coach</Text>
+        <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>
+          Voz no treino · IA · Pro
+        </Text>
+      </View>
+      <Switch
+        value={enabled}
+        onValueChange={toggle}
+        thumbColor="#FFF"
+        trackColor={{ false: '#3F3F46', true: '#00F5B0' }}
+        testID="audio-coach-toggle"
+      />
+    </View>
+  );
+}
+
 
 // ─── Main screen ────────────────────────────────────────
 export default function ProfileScreen() {
@@ -461,6 +520,9 @@ export default function ProfileScreen() {
           <MenuRow icon="apps" color="#22D3EE" label="Widgets" onPress={navTo('/theme-settings')} />
           <MenuRow icon="notifications" color="#FBBF24" label="Notificações" onPress={navTo('/notifications')} />
           <MenuRow icon="speedometer" color="#22E59A" label="Unidades" onPress={navTo('/theme-settings')} />
+          <MenuRow icon="trail-sign" color="#F97316" label="Plano de Corrida" sub="IA · Pro" onPress={navTo('/running-plan')} />
+          <MenuRow icon="sparkles" color="#A855F7" label="Insights Semanais" sub="IA · Pro" onPress={navTo('/weekly-insights')} />
+          <AudioCoachToggle />
         </CollapsibleSection>
 
         {/* METAS ATIVAS */}

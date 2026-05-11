@@ -3925,6 +3925,13 @@ health_router = build_health_router(db, get_current_user)
 app.include_router(api_router)
 app.include_router(health_router)
 
+# Pro monetization features (Readiness, Running Plan, Post-Run Analysis, Weekly Insights)
+from pro_features import build_pro_router
+pro_router = build_pro_router(db, get_current_user)
+api_router_pro = APIRouter(prefix="/api")
+api_router_pro.include_router(pro_router)
+app.include_router(api_router_pro)
+
 
 app.add_middleware(
     CORSMiddleware,

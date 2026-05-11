@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useHealthToday } from '../../hooks/useHealthToday';
 import AdMobBanner from '../../components/AdMobBanner';
+import ReadinessScoreCard from '../../components/ReadinessScoreCard';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
@@ -491,6 +492,9 @@ export default function DashboardScreen() {
               <SummaryCard icon="bar-chart" value={wkAdh} label="Adesão" />
             </View>
           </View>
+
+          {/* Readiness Score (Pro feature) */}
+          <ReadinessScoreCard />
 
           {/* AdMob banner (stub) — only for Free users, opens paywall */}
           <AdMobBanner />

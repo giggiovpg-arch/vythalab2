@@ -10,6 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { isTimerBasedExercise, formatDuration, estimateCardioCalories } from '../lib/cardio';
+import { audioCoach } from '../lib/audioCoach';
 
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
@@ -72,7 +73,15 @@ export default function WorkoutExecutionScreen() {
           } else if (ex.timerActive && ex.timerSeconds <= 0) {
             changed = true;
             Vibration.vibrate([0, 400, 200, 400]);
+            audioCoach.restDone();
             newEx = { ...newEx, timerActive: false, timerSeconds: 0 };
+          }
+          // Audio coach: warn at 10s and 3s of rest timer
+          if (newEx.timerActive && newEx.timerSeconds === 10) {
+            audioCoach.rest10();
+          }
+          if (newEx.timerActive && newEx.timerSeconds === 3) {
+            audioCoach.rest3();
           }
           // Cardio count-up: increment seconds in set.reps for any running block
           if (newEx.isCardio) {
@@ -203,9 +212,14 @@ export default function WorkoutExecutionScreen() {
     updated[exIdx].sets[setIdx].completed = !wasCompleted;
     if (!wasCompleted) {
       haptic.medium();
+      audioCoach.setComplete();
       // Start timer for this exercise
       updated[exIdx].timerActive = true;
       updated[exIdx].timerSeconds = updated[exIdx].rest_seconds;
+      // Voice announce rest start (only if rest > 15s, avoid spam)
+      if (updated[exIdx].rest_seconds >= 15) {
+        audioCoach.restStart(updated[exIdx].rest_seconds);
+      }
     } else {
       haptic.light();
       // Clear RPE if uncompleted

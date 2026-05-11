@@ -29,7 +29,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (loading) return;
     const inTabs = segments[0] === '(tabs)';
-    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode', 'templates', 'onboarding', 'recipe-generator', 'meal-planner', 'records', 'calendar', 'calendar-details', 'novo-treino', 'weekly-goals', 'training-time', 'my-recipes', 'theme-settings'].includes(segments[0] || '');
+    const isModal = ['paywall', 'workout-execution', 'exercise-history', 'achievements', 'profile-settings', 'notifications', 'auth-callback', 'plate-calculator', 'scan-barcode', 'templates', 'onboarding', 'recipe-generator', 'meal-planner', 'records', 'calendar', 'calendar-details', 'novo-treino', 'running-plan', 'post-run-analysis', 'weekly-insights', 'weekly-goals', 'training-time', 'my-recipes', 'theme-settings'].includes(segments[0] || '');
     const isPublic = ['privacy', 'terms', 'account-deletion'].includes(segments[0] || '');
     // Redirect logged-in users that haven't onboarded
     if (user && !user.has_onboarded && segments[0] !== 'onboarding' && !isPublic) {
@@ -128,6 +128,9 @@ export default function RootLayout() {
             <Stack.Screen name="calendar" options={{ presentation: 'modal' }} />
             <Stack.Screen name="calendar-details" options={{ presentation: 'modal' }} />
             <Stack.Screen name="novo-treino" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="running-plan" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="post-run-analysis" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="weekly-insights" options={{ presentation: 'modal' }} />
           </Stack>
         </ToastProvider>
       </ThemeProvider>
