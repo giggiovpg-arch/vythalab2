@@ -4,7 +4,7 @@
  */
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 
 const BOTTOM_TAB_PADDING = Platform.OS === 'android' ? 48 : 0;
@@ -16,26 +16,28 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: theme.bgTint,
-          borderTopColor: theme.borderColor,
-          borderTopWidth: 1,
-          paddingTop: 8,
-          paddingBottom: BOTTOM_TAB_PADDING,
-          height: 60 + BOTTOM_TAB_PADDING,
+          backgroundColor: 'rgba(2,6,23,0.92)',
+          borderTopColor: 'rgba(0,229,255,0.08)',
+          borderTopWidth: StyleSheet.hairlineWidth,
+          paddingTop: 10,
+          paddingBottom: BOTTOM_TAB_PADDING + 6,
+          height: 68 + BOTTOM_TAB_PADDING,
           elevation: 0,
         },
-        tabBarActiveTintColor: theme.accent,
-        tabBarInactiveTintColor: '#71717A',
+        tabBarActiveTintColor: '#00F5A0',
+        tabBarInactiveTintColor: '#52525B',
         tabBarLabelStyle: {
-          fontSize: 9,
-          fontWeight: '600',
-          marginTop: 2,
+          fontSize: 9.5,
+          fontWeight: '700',
+          marginTop: 3,
+          letterSpacing: 0.15,
         },
         tabBarIconStyle: {
-          marginBottom: -2,
+          marginBottom: 0,
         },
         tabBarItemStyle: {
           paddingHorizontal: 0,
+          paddingVertical: 2,
         },
       }}
     >
