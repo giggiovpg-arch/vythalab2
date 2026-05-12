@@ -211,7 +211,13 @@ export default function SaudeScreen() {
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
   useEffect(() => {
-    HealthSync.isAvailable().then((ok) => setConnected(!!ok));
+    (async () => {
+      try {
+        if (!HealthSync.isSupported()) { setConnected(false); return; }
+        const st = await HealthSync.getState();
+        setConnected(!!st?.permissionsGranted);
+      } catch { setConnected(false); }
+    })();
   }, []);
 
   const onRefresh = useCallback(async () => {
@@ -285,13 +291,17 @@ export default function SaudeScreen() {
   // Compact connect button when wearable not connected
   const onConnect = async () => {
     try {
-      const ok = await HealthSync.requestAuthorization();
-      if (ok) {
+      const status = await HealthSync.ensurePermissions();
+      if (status === 'ok') {
         setConnected(true);
         await refresh();
         await fetchAll();
-      } else if (Platform.OS !== 'android') {
+      } else if (status === 'unsupported') {
         Alert.alert('Indisponível', 'Sincronização via wearable disponível apenas no Android (Health Connect).');
+      } else if (status === 'no_install') {
+        Alert.alert('Health Connect', 'Instale o app Health Connect para sincronizar seu wearable.');
+      } else {
+        Alert.alert('Permissão negada', 'Conceda as permissões no Health Connect para sincronizar.');
       }
     } catch (e) { console.log(e); }
   };

@@ -4572,3 +4572,26 @@ agent_communication:
           5) Component weights sum to 1.0 exactly.
           6) When user has weight_kg+height_cm+age → tdee_est is a positive int.
           7) After test, clean up seeded health_metrics for the test user.
+      - working: true
+        agent: "testing"
+        comment: |
+          VERIFIED — 60/60 assertions pass.
+          Auth guard 401, fresh-user shape, weights={sleep:0.35,rhr:0.25,
+          hrv:0.20,load:0.20} sum=1.0, high-recovery (480/58/70/250) →
+          score=89 tier=optimal, low-recovery (240/88/25/1200) → score=35
+          tier=fatigue, TDEE personalization (75kg/178cm/30y/m) = 2662 kcal,
+          missing biosignals do NOT crash. All cleanup performed.
+      - working: true
+        agent: "main"
+        comment: |
+          BONUS FIX after testing — Saúde frontend screen was crashing with
+          "HealthSync.default.isAvailable is not a function" because the
+          rewrite called functions that don't exist in lib/healthSync.ts.
+          Fixed: replaced HealthSync.isAvailable() with HealthSync.isSupported()
+          + HealthSync.getState() in /app/frontend/app/health.tsx (useEffect),
+          and replaced HealthSync.requestAuthorization() with
+          HealthSync.ensurePermissions() in onConnect. Verified visually via
+          screenshot: new Biohacking Lab design now renders correctly
+          (Health Status hero with readiness ring 74 MODERATE, 4 vital chips
+          incl. TDEE 2.9k, AI Health Insights, Sleep Analytics, Nervous
+          System). No more uncaught errors.
