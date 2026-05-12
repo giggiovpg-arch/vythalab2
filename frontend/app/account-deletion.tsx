@@ -133,7 +133,7 @@ export default function AccountDeletionScreen() {
             { icon: 'water', text: 'Registro de ingestão de água e suplementos' },
             { icon: 'analytics', text: 'Medidas corporais e fotos de progresso' },
             { icon: 'notifications', text: 'Lembretes configurados e tokens de notificação push' },
-            { icon: 'card', text: 'Status de assinatura VythaLab Pro e ID de transações' },
+            { icon: 'card', text: 'Status de assinatura VythaLab+ e ID de transações' },
             { icon: 'sparkles', text: 'Histórico de uso da Inteligência Artificial' },
           ].map((item, i) => (
             <View key={i} style={styles.dataItem}>

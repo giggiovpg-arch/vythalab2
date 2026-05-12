@@ -90,7 +90,7 @@ export default function TemplatesScreen() {
               {t.is_pro && (
                 <View style={styles.proBadge}>
                   <Ionicons name="diamond" size={10} color="#000" />
-                  <Text style={styles.proText}>PRO</Text>
+                  <Text style={styles.proText}>+</Text>
                 </View>
               )}
             </View>

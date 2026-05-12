@@ -80,9 +80,7 @@ export default function MedidasScreen() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        Alert.alert('Salvo!', 'Medidas registradas. O gráfico em Progresso será atualizado.', [
-          { text: 'OK', onPress: () => router.back() },
-        ]);
+        router.back();
       } else {
         Alert.alert('Erro', 'Falha ao salvar medidas.');
       }
@@ -99,7 +97,7 @@ export default function MedidasScreen() {
         <Text style={[s.fieldLbl, locked && { color: '#52525B' }]}>{f.label}</Text>
         {locked && (
           <View style={s.proPill}>
-            <Text style={s.proPillText}>PRO</Text>
+            <Text style={s.proPillText}>+</Text>
           </View>
         )}
       </View>
@@ -144,8 +142,7 @@ export default function MedidasScreen() {
           <Text style={s.sectionLabel}>MEDIDAS MUSCULARES</Text>
           {!isPro && (
             <View style={s.proHeaderPill}>
-              <Ionicons name="diamond" size={9} color="#000" />
-              <Text style={s.proHeaderText}>PRO</Text>
+              <Text style={s.proHeaderText}>+</Text>
             </View>
           )}
         </View>
@@ -194,11 +191,11 @@ const s = StyleSheet.create({
   sectionLabel: { color: '#71717A', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, marginBottom: 10, marginTop: 8 },
   proHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22 },
   proHeaderPill: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999,
+    width: 22, height: 22, borderRadius: 11,
+    alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FBBF24', marginTop: 8,
   },
-  proHeaderText: { color: '#000', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  proHeaderText: { color: '#000', fontSize: 14, fontWeight: '900', lineHeight: 15 },
 
   unlockBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -227,10 +224,11 @@ const s = StyleSheet.create({
   fieldIconLocked: { backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' },
   fieldLbl: { color: '#A1A1AA', fontSize: 11, fontWeight: '800', flex: 1 },
   proPill: {
-    paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
+    width: 18, height: 18, borderRadius: 9,
+    alignItems: 'center', justifyContent: 'center',
     backgroundColor: '#FBBF24',
   },
-  proPillText: { color: '#000', fontSize: 7, fontWeight: '900', letterSpacing: 0.4 },
+  proPillText: { color: '#000', fontSize: 12, fontWeight: '900', lineHeight: 13 },
   fieldRow: {
     flexDirection: 'row', alignItems: 'center',
     borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',

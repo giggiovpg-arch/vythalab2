@@ -158,7 +158,9 @@ async def create_measurement(data: BodyMeasurement, request: Request):
 @router.get("/measurements")
 async def get_measurements(request: Request, limit: int = 60):
     user = await get_current_user(request)
+    # Sort newest first (date desc, then created_at desc for same-day stability),
+    # then reverse so chart receives oldest-to-newest chronological order.
     measurements = await db.body_measurements.find(
         {"user_id": user["user_id"]}, {"_id": 0}
-    ).sort("date", -1).to_list(limit)
+    ).sort([("date", -1), ("created_at", -1)]).to_list(limit)
     return list(reversed(measurements))

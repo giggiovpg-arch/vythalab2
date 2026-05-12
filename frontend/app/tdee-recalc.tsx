@@ -45,7 +45,7 @@ export default function TDEERecalcScreen() {
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Ionicons name="chevron-back" size={24} color="#FFF" /></TouchableOpacity>
         <Text style={styles.title}>TDEE Auto-Recalcular</Text>
-        <View style={styles.proPill}><Text style={styles.proText}>PRO</Text></View>
+        <View style={styles.proPill}><Text style={styles.proText}>+</Text></View>
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16 }}>

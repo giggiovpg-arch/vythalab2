@@ -126,7 +126,7 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
   {
     title: '10. Compras In-App',
     body:
-      'Assinaturas VythaLab Pro são processadas exclusivamente pelo Google Play Billing. Não temos acesso aos dados do seu cartão. Recebemos apenas: ID da transação, status da assinatura e data de expiração.',
+      'Assinaturas VythaLab+ são processadas exclusivamente pelo Google Play Billing. Não temos acesso aos dados do seu cartão. Recebemos apenas: ID da transação, status da assinatura e data de expiração.',
   },
   {
     title: '11. Crianças e Adolescentes',

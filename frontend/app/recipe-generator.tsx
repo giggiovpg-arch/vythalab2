@@ -110,7 +110,7 @@ export default function RecipeGeneratorScreen() {
             <Text style={styles.title}>Gerador de Receitas</Text>
             <Text style={styles.subtitle}>IA cria receita com seus ingredientes</Text>
           </View>
-          <View style={styles.proBadge}><Text style={styles.proText}>PRO</Text></View>
+          <View style={styles.proBadge}><Text style={styles.proText}>+</Text></View>
         </View>
 
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 80 }}>

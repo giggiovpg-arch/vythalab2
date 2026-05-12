@@ -84,7 +84,7 @@ export default function ReadinessScoreCard() {
           </View>
           <View style={s.proBadge}>
             <Ionicons name="star" size={11} color="#000" />
-            <Text style={s.proBadgeText}>PRO</Text>
+            <Text style={s.proBadgeText}>+</Text>
           </View>
         </View>
       </TouchableOpacity>

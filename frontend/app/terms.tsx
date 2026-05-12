@@ -21,7 +21,7 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
       '• Leitura de código de barras (OpenFoodFacts)',
       '• Acompanhamento de água, suplementos, medidas e corridas',
       '• Lembretes e gamificação (XP, níveis, conquistas)',
-      '• Assinatura VythaLab Pro com recursos avançados',
+      '• Assinatura VythaLab+ com recursos avançados',
     ],
   },
   {
@@ -78,14 +78,14 @@ const SECTIONS: { title: string; body: string | string[]; subtitle?: string }[] 
       'Os dados que você insere (treinos, refeições, fotos, anotações) permanecem de sua propriedade. Você nos concede licença não-exclusiva, mundial e gratuita para processar tais dados exclusivamente para operação do App, conforme a Política de Privacidade.',
   },
   {
-    title: '6. Plano Free e VythaLab Pro',
+    title: '6. Plano Free e VythaLab+',
     subtitle: '6.1. Plano Free',
     body:
       'Funcionalidades limitadas (ex: máx. 3 treinos salvos, limite diário de IA, sem detector de platô).',
   },
   {
     title: '',
-    subtitle: '6.2. VythaLab Pro',
+    subtitle: '6.2. VythaLab+',
     body: [
       '✓ Treinos ilimitados',
       '✓ Calculadora Katch-McArdle de macros',

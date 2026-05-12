@@ -127,7 +127,7 @@ export default function AchievementsScreen() {
                       <View style={[styles.miniBarFill, { width: `${Math.round(a.progress_ratio * 100)}%` }]} />
                     </View>
                   )}
-                  {a.pro_only && <View style={styles.proTag}><Text style={styles.proTagText}>PRO</Text></View>}
+                  {a.pro_only && <View style={styles.proTag}><Text style={styles.proTagText}>+</Text></View>}
                 </TouchableOpacity>
               );
             })}

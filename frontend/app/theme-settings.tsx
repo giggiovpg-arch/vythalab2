@@ -15,7 +15,7 @@ export default function ThemeSettingsScreen() {
     if (isPro && !user?.is_pro) {
       Alert.alert(
         'Tema Pro',
-        'Este tema é exclusivo para usuários VythaLab Pro. Quer fazer upgrade?',
+        'Este tema é exclusivo para usuários VythaLab+. Quer fazer upgrade?',
         [
           { text: 'Cancelar' },
           { text: 'Ver Pro', onPress: () => router.push('/paywall') },
@@ -87,7 +87,7 @@ export default function ThemeSettingsScreen() {
                 {t.isPro ? (
                   <View style={[styles.proPill, locked && { opacity: 0.7 }]}>
                     <Ionicons name="star" size={9} color="#000" />
-                    <Text style={styles.proPillText}>PRO</Text>
+                    <Text style={styles.proPillText}>+</Text>
                   </View>
                 ) : (
                   <View style={styles.freePill}>

@@ -22,6 +22,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { handleProGate } from '../../lib/proGate';
+import { useAuth } from '../../context/AuthContext';
 import { ListSkeleton } from '../../components/Skeleton';
 import { haptic } from '../../lib/haptic';
 
@@ -68,6 +69,12 @@ const MEAL_TYPES = [
 
 export default function NutritionScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const isPro = !!user?.is_pro;
+  const gatedPush = (route: string) => {
+    if (isPro) router.push(route as any);
+    else router.push('/paywall' as any);
+  };
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [tab, setTab] = useState<'resumo' | 'refeicoes' | 'nutrientes'>('resumo');
   const [goalsModalOpen, setGoalsModalOpen] = useState(false);
@@ -572,58 +579,62 @@ export default function NutritionScreen() {
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
-              onPress={() => router.push('/macro-calculator')}
+              onPress={() => gatedPush('/macro-calculator')}
               testID="nut-tool-calc"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
                 <Ionicons name="calculator" size={16} color={COLORS.green} />
               </View>
               <Text style={s.toolLbl}>Calculadora</Text>
-              <View style={s.toolProBadge}><Text style={s.toolProBadgeText}>PRO</Text></View>
+              {!isPro && <View style={s.toolPlusBadge}><Text style={s.toolPlusBadgeText}>+</Text></View>}
             </TouchableOpacity>
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
-              onPress={() => router.push('/macros-coach')}
+              onPress={() => gatedPush('/macros-coach')}
               testID="nut-tool-macros"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
                 <Ionicons name="sparkles" size={16} color="#A78BFA" />
               </View>
               <Text style={s.toolLbl}>Macros AI</Text>
+              {!isPro && <View style={s.toolPlusBadge}><Text style={s.toolPlusBadgeText}>+</Text></View>}
             </TouchableOpacity>
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
-              onPress={() => router.push('/meal-planner')}
+              onPress={() => gatedPush('/meal-planner')}
               testID="nut-tool-planner"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(0,229,255,0.18)', borderColor: 'rgba(0,229,255,0.40)' }]}>
                 <Ionicons name="calendar" size={16} color="#00E5FF" />
               </View>
               <Text style={s.toolLbl}>Plano</Text>
+              {!isPro && <View style={s.toolPlusBadge}><Text style={s.toolPlusBadgeText}>+</Text></View>}
             </TouchableOpacity>
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
-              onPress={() => router.push('/tdee-recalc')}
+              onPress={() => gatedPush('/tdee-recalc')}
               testID="nut-tool-tdee"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(251,191,36,0.18)', borderColor: 'rgba(251,191,36,0.40)' }]}>
                 <Ionicons name="trending-up" size={16} color="#FBBF24" />
               </View>
               <Text style={s.toolLbl}>TDEE</Text>
+              {!isPro && <View style={s.toolPlusBadge}><Text style={s.toolPlusBadgeText}>+</Text></View>}
             </TouchableOpacity>
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
-              onPress={() => router.push('/recipe-generator')}
+              onPress={() => gatedPush('/recipe-generator')}
               testID="nut-tool-recipes"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(244,114,182,0.18)', borderColor: 'rgba(244,114,182,0.40)' }]}>
                 <Ionicons name="bulb" size={16} color="#F472B6" />
               </View>
               <Text style={s.toolLbl}>Receitas</Text>
+              {!isPro && <View style={s.toolPlusBadge}><Text style={s.toolPlusBadgeText}>+</Text></View>}
             </TouchableOpacity>
           </View>
         </View>
@@ -1165,13 +1176,15 @@ const s = StyleSheet.create({
     borderWidth: 1, marginBottom: 6,
   },
   toolLbl: { color: '#FFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
-  toolProBadge: {
+  toolPlusBadge: {
     position: 'absolute', top: 4, right: 4,
     backgroundColor: '#FBBF24',
-    paddingHorizontal: 5, paddingVertical: 1,
-    borderRadius: 4,
+    minWidth: 16, height: 16,
+    paddingHorizontal: 4,
+    alignItems: 'center', justifyContent: 'center',
+    borderRadius: 8,
   },
-  toolProBadgeText: { color: '#000', fontSize: 7, fontWeight: '900', letterSpacing: 0.4 },
+  toolPlusBadgeText: { color: '#000', fontSize: 11, fontWeight: '900', lineHeight: 12 },
 
   // EDIT META button
   editMetaBtn: {

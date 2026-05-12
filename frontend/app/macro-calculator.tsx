@@ -18,7 +18,7 @@
  *   Gordura  = 25% das kcal totais → ÷ 9 kcal
  *   Carboidratos = restante kcal ÷ 4
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, ActivityIndicator, Platform,
@@ -56,6 +56,25 @@ export default function MacroCalculator() {
   const router = useRouter();
   const { user } = useAuth();
   const isPro = !!user?.is_pro;
+
+  // Hard guard — free users never see the calculator content.
+  useEffect(() => {
+    if (user !== undefined && !isPro) {
+      router.replace('/paywall');
+    }
+  }, [user, isPro, router]);
+
+  // While auth still loading or redirecting, show nothing.
+  if (!isPro) {
+    return (
+      <SafeScreen includeBottom>
+        <LinearGradient colors={['#020617', '#000000', '#020617']} style={StyleSheet.absoluteFill} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator color="#00F5B0" />
+        </View>
+      </SafeScreen>
+    );
+  }
 
   const [sex, setSex] = useState<Sex>('m');
   const [age, setAge] = useState('30');
@@ -160,8 +179,7 @@ export default function MacroCalculator() {
             <Text style={s.subtitle}>Katch-McArdle / Mifflin-St Jeor</Text>
           </View>
           <View style={s.proBadge}>
-            <Ionicons name="diamond" size={11} color="#000" />
-            <Text style={s.proBadgeText}>PRO</Text>
+            <Text style={s.proBadgeText}>+</Text>
           </View>
         </View>
 
@@ -346,11 +364,11 @@ const s = StyleSheet.create({
   title: { color: '#FFF', fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
   subtitle: { color: '#00E5FF', fontSize: 10, fontWeight: '800', letterSpacing: 0.8, marginTop: 2 },
   proBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999,
+    width: 26, height: 26, borderRadius: 13,
     backgroundColor: '#FBBF24',
+    alignItems: 'center', justifyContent: 'center',
   },
-  proBadgeText: { color: '#000', fontSize: 10, fontWeight: '900' },
+  proBadgeText: { color: '#000', fontSize: 16, fontWeight: '900', lineHeight: 18 },
 
   sectionLabel: {
     color: '#71717A', fontSize: 10, fontWeight: '800', letterSpacing: 1.6,

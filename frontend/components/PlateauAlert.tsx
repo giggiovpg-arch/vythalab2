@@ -80,7 +80,7 @@ export default function PlateauAlert({ refreshKey }: Props) {
             <Text style={styles.teaserTitle}>Detector de Plateau</Text>
             <View style={styles.proPill}>
               <Ionicons name="lock-closed" size={9} color="#000" />
-              <Text style={styles.proPillText}>PRO</Text>
+              <Text style={styles.proPillText}>+</Text>
             </View>
           </View>
           <Text style={styles.teaserSub}>Saiba quais exercícios estão estagnados e o que fazer</Text>

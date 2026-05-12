@@ -192,7 +192,7 @@ export default function PaywallScreen() {
         <View style={[styles.heroIcon, { backgroundColor: theme.accent }]}>
           <Ionicons name="flash" size={44} color="#000000" />
         </View>
-        <Text style={styles.title}>VythaLab Pro</Text>
+        <Text style={styles.title}>VythaLab+</Text>
         <Text style={styles.subtitle}>Desbloqueie todo o potencial do seu treino</Text>
 
         {/* Stats banner */}
