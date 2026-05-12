@@ -563,7 +563,53 @@ export default function DashboardScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* ─── HERO READINESS CARD ─── */}
+          {/* ─── AÇÕES RÁPIDAS ─── */}
+          <View style={s.quickActionsCard}>
+            <View style={s.quickActionsHeader}>
+              <Ionicons name="flash" size={13} color={COLORS.accent2} />
+              <Text style={s.quickActionsTitle}>Ações Rápidas</Text>
+            </View>
+            <View style={s.quickActionsGrid}>
+              <TouchableOpacity
+                style={s.quickActionBtn}
+                activeOpacity={0.85}
+                onPress={() => router.push('/medidas')}
+                testID="dash-qa-medidas"
+              >
+                <View style={[s.quickActionIcon, { backgroundColor: 'rgba(0,229,255,0.15)', borderColor: 'rgba(0,229,255,0.40)' }]}>
+                  <Ionicons name="scale" size={18} color="#00E5FF" />
+                </View>
+                <Text style={s.quickActionLbl}>Medidas</Text>
+                <Text style={s.quickActionSub}>Corporais</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={s.quickActionBtn}
+                activeOpacity={0.85}
+                onPress={() => router.push('/(tabs)/nutrition')}
+                testID="dash-qa-meal"
+              >
+                <View style={[s.quickActionIcon, { backgroundColor: 'rgba(0,245,176,0.15)', borderColor: 'rgba(0,245,176,0.40)' }]}>
+                  <Ionicons name="restaurant" size={18} color="#00F5B0" />
+                </View>
+                <Text style={s.quickActionLbl}>Refeição</Text>
+                <Text style={s.quickActionSub}>Registrar</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={s.quickActionBtn}
+                activeOpacity={0.85}
+                onPress={() => router.push('/(tabs)/perfil')}
+                testID="dash-qa-profile"
+              >
+                <View style={[s.quickActionIcon, { backgroundColor: 'rgba(167,139,250,0.15)', borderColor: 'rgba(167,139,250,0.40)' }]}>
+                  <Ionicons name="person" size={18} color="#A78BFA" />
+                </View>
+                <Text style={s.quickActionLbl}>Perfil</Text>
+                <Text style={s.quickActionSub}>Identidade</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
           <View style={[s.card, s.heroCard, { borderColor: `${tier.color}40` }]}>
             <View style={s.heroTopRow}>
               <Text style={s.heroEyebrow}>PERFORMANCE</Text>
@@ -750,6 +796,38 @@ export default function DashboardScreen() {
               <MacroBar label="Carbo" value={ate.c} goal={goals.carbs} color={COLORS.accent2} />
               <MacroBar label="Gordura" value={ate.f} goal={goals.fat} color="#A78BFA" />
             </View>
+
+            {/* DISTRIBUIÇÃO DE MACROS — moved from Nutrição screen */}
+            {(() => {
+              const pK = ate.p * 4, cK = ate.c * 4, fK = ate.f * 9;
+              const tot = pK + cK + fK;
+              if (tot <= 1) return null;
+              const pP = Math.round((pK / tot) * 100);
+              const cP = Math.round((cK / tot) * 100);
+              const fP = Math.max(0, 100 - pP - cP);
+              return (
+                <View style={{ marginTop: 18 }}>
+                  <Text style={s.nutDistLabel}>DISTRIBUIÇÃO DE MACROS</Text>
+                  <View style={s.nutDistBar}>
+                    {pP > 4 && (
+                      <View style={[s.nutDistSeg, { backgroundColor: COLORS.accent, width: `${pP}%` }]}>
+                        <Text style={s.nutDistSegText}>{pP}%</Text>
+                      </View>
+                    )}
+                    {cP > 4 && (
+                      <View style={[s.nutDistSeg, { backgroundColor: COLORS.accent2, width: `${cP}%` }]}>
+                        <Text style={s.nutDistSegText}>{cP}%</Text>
+                      </View>
+                    )}
+                    {fP > 4 && (
+                      <View style={[s.nutDistSeg, { backgroundColor: '#A78BFA', width: `${fP}%` }]}>
+                        <Text style={s.nutDistSegText}>{fP}%</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              );
+            })()}
           </View>
 
           {/* ─── RECOVERY SUMMARY ─── */}
@@ -784,7 +862,7 @@ export default function DashboardScreen() {
           {/* ─── WEEKLY PERFORMANCE TRENDS ─── */}
           <View style={[s.card, s.weeklyCard]}>
             <View style={s.cardTitleRow}>
-              <Text style={s.cardTitle}>Weekly Performance</Text>
+              <Text style={s.cardTitle}>Análise Semanal</Text>
               <TouchableOpacity onPress={() => router.push('/(tabs)/progress')} activeOpacity={0.7}>
                 <Text style={s.linkText}>Análise →</Text>
               </TouchableOpacity>
@@ -1163,6 +1241,40 @@ const s = StyleSheet.create({
   },
   nutCalGoal: { color: COLORS.textDim, fontSize: 14, fontWeight: '500' },
   nutCalLbl: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600', marginTop: 2 },
+
+  // Macro Distribution (moved from Nutrição)
+  nutDistLabel: { color: COLORS.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 1.2, marginBottom: 6 },
+  nutDistBar: {
+    flexDirection: 'row',
+    height: 22, borderRadius: 11, overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  nutDistSeg: { height: '100%', justifyContent: 'center', alignItems: 'center' },
+  nutDistSegText: { color: '#000', fontSize: 9, fontWeight: '900' },
+
+  // QUICK ACTIONS (Ações Rápidas)
+  quickActionsCard: {
+    backgroundColor: 'rgba(13,18,28,0.75)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.14)',
+    borderRadius: 20, padding: 16,
+  },
+  quickActionsHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+  quickActionsTitle: { color: '#FFF', fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  quickActionsGrid: { flexDirection: 'row', gap: 10 },
+  quickActionBtn: {
+    flex: 1, alignItems: 'center',
+    paddingVertical: 12, paddingHorizontal: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0,0,0,0.30)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+  },
+  quickActionIcon: {
+    width: 42, height: 42, borderRadius: 13,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, marginBottom: 8,
+  },
+  quickActionLbl: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  quickActionSub: { color: '#71717A', fontSize: 9, fontWeight: '600', marginTop: 1 },
   nutPctBox: {
     paddingHorizontal: 14,
     paddingVertical: 8,

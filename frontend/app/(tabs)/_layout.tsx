@@ -22,7 +22,6 @@ const TAB_PATHS = [
   '/running',    // 3 Corrida
   '/progress',   // 4 Progresso
   '/nutrition',  // 5 Nutrição
-  '/perfil',     // 6
 ];
 
 function currentIndex(pathname: string): number {
@@ -131,8 +130,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="perfil"
         options={{
-          title: 'Perfil',
-          tabBarIcon: ({ color }) => <Ionicons name="person-outline" size={22} color={color} />,
+          href: null,
         }}
       />
     </Tabs>

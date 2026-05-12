@@ -70,6 +70,9 @@ export default function NutritionScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ scannedItem?: string }>();
   const [tab, setTab] = useState<'resumo' | 'refeicoes' | 'nutrientes'>('resumo');
+  const [goalsModalOpen, setGoalsModalOpen] = useState(false);
+  const [goalsInput, setGoalsInput] = useState({ calories: '', protein: '', carbs: '', fat: '' });
+  const [savingGoals, setSavingGoals] = useState(false);
   const [daily, setDaily] = useState<DailyNutrition | null>(null);
   const [frequent, setFrequent] = useState<FrequentItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +125,49 @@ export default function NutritionScreen() {
   };
 
   useEffect(() => { fetchDaily(); }, []);
+
+  // Open edit-goals modal and prefill with current goals.
+  const openGoalsEditor = () => {
+    const g = daily?.goals || { calories: 2000, protein: 150, carbs: 250, fat: 70 };
+    setGoalsInput({
+      calories: String(g.calories),
+      protein: String(g.protein),
+      carbs: String(g.carbs),
+      fat: String(g.fat),
+    });
+    setGoalsModalOpen(true);
+  };
+
+  const saveGoals = async () => {
+    const cal = parseInt(goalsInput.calories, 10);
+    const p = parseInt(goalsInput.protein, 10);
+    const c = parseInt(goalsInput.carbs, 10);
+    const f = parseInt(goalsInput.fat, 10);
+    if (!cal || cal < 800 || cal > 8000) {
+      Alert.alert('Valor inválido', 'Calorias devem estar entre 800 e 8000.');
+      return;
+    }
+    if (!p || !c || !f) {
+      Alert.alert('Valor inválido', 'Macros devem ser maiores que zero.');
+      return;
+    }
+    setSavingGoals(true);
+    try {
+      const token = await AsyncStorage.getItem('session_token');
+      const res = await fetch(`${BACKEND_URL}/api/nutrition/goals`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ calories: cal, protein: p, carbs: c, fat: f }),
+      });
+      if (res.ok) {
+        setGoalsModalOpen(false);
+        await fetchDaily();
+      } else {
+        Alert.alert('Erro', 'Falha ao salvar metas.');
+      }
+    } catch { Alert.alert('Erro', 'Falha ao salvar metas.'); }
+    setSavingGoals(false);
+  };
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -375,31 +421,6 @@ export default function NutritionScreen() {
           </View>
         </View>
 
-        {/* TABS */}
-        <View style={s.tabsRow}>
-          {[
-            { id: 'resumo', label: 'Resumo', icon: 'pie-chart' },
-            { id: 'refeicoes', label: 'Refeições', icon: 'restaurant' },
-            { id: 'nutrientes', label: 'Nutrientes', icon: 'leaf' },
-          ].map((t) => {
-            const active = tab === t.id;
-            return (
-              <TouchableOpacity
-                key={t.id}
-                onPress={() => setTab(t.id as any)}
-                style={s.tabBtn}
-                activeOpacity={0.8}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, opacity: active ? 1 : 0.5 }}>
-                  <Ionicons name={t.icon as any} size={16} color={active ? COLORS.cyan : '#FFF'} />
-                  <Text style={[s.tabText, !active && { color: '#FFF', opacity: 1 }]}>{t.label}</Text>
-                </View>
-                {active && <View style={s.tabUnderline} />}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
         {/* MAIN CARD */}
         <View style={s.mainCard}>
           <LinearGradient
@@ -411,7 +432,17 @@ export default function NutritionScreen() {
             {/* Top row: meta + ring */}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>
               <View style={{ flex: 1 }}>
-                <Text style={s.metaLabel}>Meta diária</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Text style={s.metaLabel}>Meta diária</Text>
+                  <TouchableOpacity
+                    onPress={openGoalsEditor}
+                    style={s.editMetaBtn}
+                    testID="nut-edit-goals"
+                  >
+                    <Ionicons name="create-outline" size={12} color={COLORS.cyan} />
+                    <Text style={s.editMetaText}>Editar</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', marginTop: 4 }}>
                   <Text style={s.metaValue}>{Math.round(totals.calories)}</Text>
                   <Text style={s.metaGoal}> / {goals.calories} kcal</Text>
@@ -448,52 +479,6 @@ export default function NutritionScreen() {
               <MacroCol color={COLORS.green} label="PROTEÍNA" value={Math.round(totals.protein)} goal={goals.protein} pct={protPct} />
               <MacroCol color={COLORS.blue} label="CARBOS" value={Math.round(totals.carbs)} goal={goals.carbs} pct={carbsPct} />
               <MacroCol color={COLORS.purple} label="GORDURA" value={Math.round(totals.fat)} goal={goals.fat} pct={fatPct} />
-            </View>
-          </View>
-        </View>
-
-        {/* MACRO DISTRIBUTION */}
-        <View style={s.distCard}>
-          <LinearGradient
-            colors={['rgba(0,255,170,0.04)', 'rgba(0,140,255,0.03)', 'rgba(0,0,0,0)']}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={{ padding: 18 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={s.distTitle}>Distribuição de Macros</Text>
-              <Ionicons name="chevron-forward" size={20} color={COLORS.subtext} />
-            </View>
-
-            <View style={s.distBarBg}>
-              {totalMacroKcal > 1 ? (
-                <>
-                  {protShare > 5 && (
-                    <View style={[s.distSeg, { backgroundColor: COLORS.green, width: `${protShare}%` }]}>
-                      <Text style={s.distSegText}>{protShare}%</Text>
-                    </View>
-                  )}
-                  {carbsShare > 5 && (
-                    <View style={[s.distSeg, { backgroundColor: COLORS.blue, width: `${carbsShare}%` }]}>
-                      <Text style={s.distSegText}>{carbsShare}%</Text>
-                    </View>
-                  )}
-                  {fatShare > 5 && (
-                    <View style={[s.distSeg, { backgroundColor: COLORS.purple, width: `${fatShare}%` }]}>
-                      <Text style={s.distSegText}>{fatShare}%</Text>
-                    </View>
-                  )}
-                </>
-              ) : (
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={[s.distSegText, { color: COLORS.subtext }]}>Sem dados ainda</Text>
-                </View>
-              )}
-            </View>
-
-            <View style={s.distLegend}>
-              <Text style={[s.distLabel, { color: COLORS.green }]}>● Proteína ({Math.round(totals.protein)}g)</Text>
-              <Text style={[s.distLabel, { color: COLORS.blue }]}>● Carbo ({Math.round(totals.carbs)}g)</Text>
-              <Text style={[s.distLabel, { color: COLORS.purple }]}>● Gordura ({Math.round(totals.fat)}g)</Text>
             </View>
           </View>
         </View>
@@ -577,21 +562,33 @@ export default function NutritionScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* METABOLIC OPTIMIZATION TOOLS (entry points moved from Perfil) */}
+        {/* COACH DE NUTRIÇÃO (entry points moved from Perfil) */}
         <View style={s.toolsCard}>
           <View style={s.toolsTitleRow}>
             <Ionicons name="flash" size={13} color={COLORS.green} />
-            <Text style={s.toolsTitle}>Metabolic Optimization</Text>
+            <Text style={s.toolsTitle}>Coach de Nutrição</Text>
           </View>
           <View style={s.toolsGrid}>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/macro-calculator')}
+              testID="nut-tool-calc"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
+                <Ionicons name="calculator" size={16} color={COLORS.green} />
+              </View>
+              <Text style={s.toolLbl}>Calculadora</Text>
+              <View style={s.toolProBadge}><Text style={s.toolProBadgeText}>PRO</Text></View>
+            </TouchableOpacity>
             <TouchableOpacity
               style={s.toolBtn}
               activeOpacity={0.8}
               onPress={() => router.push('/macros-coach')}
               testID="nut-tool-macros"
             >
-              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
-                <Ionicons name="sparkles" size={16} color={COLORS.green} />
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
+                <Ionicons name="sparkles" size={16} color="#A78BFA" />
               </View>
               <Text style={s.toolLbl}>Macros AI</Text>
             </TouchableOpacity>
@@ -613,7 +610,7 @@ export default function NutritionScreen() {
               testID="nut-tool-tdee"
             >
               <View style={[s.toolIcon, { backgroundColor: 'rgba(251,191,36,0.18)', borderColor: 'rgba(251,191,36,0.40)' }]}>
-                <Ionicons name="calculator" size={16} color="#FBBF24" />
+                <Ionicons name="trending-up" size={16} color="#FBBF24" />
               </View>
               <Text style={s.toolLbl}>TDEE</Text>
             </TouchableOpacity>
@@ -623,10 +620,10 @@ export default function NutritionScreen() {
               onPress={() => router.push('/recipe-generator')}
               testID="nut-tool-recipes"
             >
-              <View style={[s.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
-                <Ionicons name="bulb" size={16} color="#A78BFA" />
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(244,114,182,0.18)', borderColor: 'rgba(244,114,182,0.40)' }]}>
+                <Ionicons name="bulb" size={16} color="#F472B6" />
               </View>
-              <Text style={s.toolLbl}>Receitas AI</Text>
+              <Text style={s.toolLbl}>Receitas</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -824,6 +821,80 @@ export default function NutritionScreen() {
             )}
           </ScrollView>
         </SafeScreen>
+      </Modal>
+
+      {/* EDIT GOALS MODAL */}
+      <Modal visible={goalsModalOpen} transparent animationType="fade" onRequestClose={() => setGoalsModalOpen(false)}>
+        <View style={s.goalsOverlay}>
+          <View style={s.goalsCard}>
+            <Text style={s.goalsTitle}>Editar Meta Diária</Text>
+            <Text style={s.goalsSub}>Ajuste manual de calorias e macros.</Text>
+
+            <View style={s.goalsRow}>
+              <Text style={s.goalsLabel}>Calorias (kcal)</Text>
+              <TextInput
+                style={s.goalsInput}
+                keyboardType="number-pad"
+                value={goalsInput.calories}
+                onChangeText={(v) => setGoalsInput({ ...goalsInput, calories: v })}
+                placeholder="2000" placeholderTextColor="#52525B"
+                testID="goals-input-calories"
+              />
+            </View>
+            <View style={s.goalsRow}>
+              <Text style={s.goalsLabel}>Proteína (g)</Text>
+              <TextInput
+                style={s.goalsInput} keyboardType="number-pad"
+                value={goalsInput.protein}
+                onChangeText={(v) => setGoalsInput({ ...goalsInput, protein: v })}
+                placeholder="150" placeholderTextColor="#52525B"
+                testID="goals-input-protein"
+              />
+            </View>
+            <View style={s.goalsRow}>
+              <Text style={s.goalsLabel}>Carboidratos (g)</Text>
+              <TextInput
+                style={s.goalsInput} keyboardType="number-pad"
+                value={goalsInput.carbs}
+                onChangeText={(v) => setGoalsInput({ ...goalsInput, carbs: v })}
+                placeholder="250" placeholderTextColor="#52525B"
+                testID="goals-input-carbs"
+              />
+            </View>
+            <View style={s.goalsRow}>
+              <Text style={s.goalsLabel}>Gordura (g)</Text>
+              <TextInput
+                style={s.goalsInput} keyboardType="number-pad"
+                value={goalsInput.fat}
+                onChangeText={(v) => setGoalsInput({ ...goalsInput, fat: v })}
+                placeholder="70" placeholderTextColor="#52525B"
+                testID="goals-input-fat"
+              />
+            </View>
+
+            <Text style={s.goalsCalcHint}>
+              💡 Não tem certeza? Use a Calculadora no Coach de Nutrição.
+            </Text>
+
+            <View style={s.goalsActions}>
+              <TouchableOpacity
+                onPress={() => setGoalsModalOpen(false)}
+                style={s.goalsBtnCancel}
+                testID="goals-cancel-btn"
+              >
+                <Text style={s.goalsBtnCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={saveGoals}
+                style={s.goalsBtnSave}
+                disabled={savingGoals}
+                testID="goals-save-btn"
+              >
+                <Text style={s.goalsBtnSaveText}>{savingGoals ? 'Salvando…' : 'Salvar'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
     </SafeScreen>
   );
@@ -1094,4 +1165,51 @@ const s = StyleSheet.create({
     borderWidth: 1, marginBottom: 6,
   },
   toolLbl: { color: '#FFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
+  toolProBadge: {
+    position: 'absolute', top: 4, right: 4,
+    backgroundColor: '#FBBF24',
+    paddingHorizontal: 5, paddingVertical: 1,
+    borderRadius: 4,
+  },
+  toolProBadgeText: { color: '#000', fontSize: 7, fontWeight: '900', letterSpacing: 0.4 },
+
+  // EDIT META button
+  editMetaBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    paddingHorizontal: 8, paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,229,255,0.10)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.30)',
+  },
+  editMetaText: { color: COLORS.cyan, fontSize: 10, fontWeight: '800' },
+
+  // EDIT GOALS modal
+  goalsOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 22 },
+  goalsCard: {
+    backgroundColor: '#0A0F1A', borderWidth: 1, borderColor: 'rgba(0,229,255,0.15)',
+    borderRadius: 22, padding: 22,
+  },
+  goalsTitle: { color: '#FFF', fontSize: 19, fontWeight: '900' },
+  goalsSub: { color: '#A1A1AA', fontSize: 12, marginTop: 4, marginBottom: 16 },
+  goalsRow: { marginBottom: 12 },
+  goalsLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '800', letterSpacing: 0.6, marginBottom: 6 },
+  goalsInput: {
+    color: '#FFF', fontSize: 16, fontWeight: '700',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
+  },
+  goalsCalcHint: { color: '#71717A', fontSize: 11, fontStyle: 'italic', marginTop: 6, marginBottom: 4 },
+  goalsActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  goalsBtnCancel: {
+    flex: 1, paddingVertical: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)',
+    alignItems: 'center',
+  },
+  goalsBtnCancelText: { color: '#A1A1AA', fontWeight: '800' },
+  goalsBtnSave: {
+    flex: 1, paddingVertical: 12, borderRadius: 12,
+    backgroundColor: COLORS.green, alignItems: 'center',
+  },
+  goalsBtnSaveText: { color: '#000', fontWeight: '900' },
 });
