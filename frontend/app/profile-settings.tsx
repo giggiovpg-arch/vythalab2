@@ -211,7 +211,14 @@ export default function ProfileScreen() {
   const handleLogout = () => {
     Alert.alert('Sair', 'Deseja realmente sair?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', style: 'destructive', onPress: logout },
+      {
+        text: 'Sair',
+        style: 'destructive',
+        onPress: async () => {
+          await logout();
+          router.replace('/');
+        },
+      },
     ]);
   };
 
@@ -229,8 +236,17 @@ export default function ProfileScreen() {
       if (res.ok) {
         await AsyncStorage.removeItem('session_token');
         setShowDeleteModal(false);
-        Alert.alert('Conta excluída', 'Todos os seus dados foram removidos permanentemente.',
-          [{ text: 'OK', onPress: () => { logout(); router.replace('/'); } }]);
+        // Redirect immediately to login; show toast-style alert afterwards.
+        await logout();
+        router.replace('/');
+        setTimeout(() => {
+          Alert.alert(
+            'Conta excluída',
+            'Todos os seus dados foram removidos permanentemente.',
+          );
+        }, 250);
+      } else {
+        Alert.alert('Erro', 'Falha ao excluir conta');
       }
     } catch { Alert.alert('Erro', 'Falha ao excluir conta'); }
     setDeleting(false);
