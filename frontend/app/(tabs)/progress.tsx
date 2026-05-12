@@ -205,6 +205,13 @@ export default function ProgressScreen() {
   const [period, setPeriod] = useState(7);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Selectable series for the merged Body Composition chart
+  const [compVisible, setCompVisible] = useState<{ weight: boolean; muscle: boolean; fat: boolean }>({
+    weight: true, muscle: true, fat: true,
+  });
+  const toggleSeries = (k: 'weight' | 'muscle' | 'fat') =>
+    setCompVisible((p) => ({ ...p, [k]: !p[k] }));
+
   const fetchProgress = async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
@@ -346,16 +353,86 @@ export default function ProgressScreen() {
           </View>
         </View>
 
-        {/* Body Composition — combined chart (Weight on left axis, BF% + Muscle Mass on right axis) */}
-        <DualAxisChart
-          title="Composição Corporal"
-          dates={compDates}
-          series={[
-            { label: 'Peso', color: theme.accent, unit: 'kg', type: 'line', values: compWeight },
-            { label: 'Massa Muscular', color: '#FFFFFF', unit: 'kg', type: 'line', values: compMuscle },
-            { label: '% Gordura', color: '#F97316', unit: '%', type: 'line', rightAxis: true, values: compFat },
-          ]}
-        />
+        {/* Body Composition — combined chart with selectable series.
+            Bars = Peso/Massa Muscular (kg) on LEFT axis.
+            Line = % Gordura on RIGHT axis. */}
+        <View style={[styles.chartCard, cardTheme, { padding: 0 }]}>
+          <View style={styles.compHeader}>
+            <Text style={styles.compTitle}>Composição Corporal</Text>
+            <Text style={styles.compSubtitle}>Selecione os dados a exibir</Text>
+            <View style={styles.compChipRow}>
+              <TouchableOpacity
+                onPress={() => toggleSeries('weight')}
+                style={[styles.compChip, compVisible.weight && { borderColor: theme.accent, backgroundColor: `${theme.accent}20` }]}
+                testID="comp-toggle-weight"
+              >
+                <View style={[styles.compDot, { backgroundColor: theme.accent }]} />
+                <Text style={[styles.compChipText, compVisible.weight && { color: '#FFF' }]}>Peso</Text>
+                {compVisible.weight && <Ionicons name="checkmark" size={12} color={theme.accent} />}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => toggleSeries('muscle')}
+                style={[styles.compChip, compVisible.muscle && { borderColor: '#A78BFA', backgroundColor: 'rgba(167,139,250,0.18)' }]}
+                testID="comp-toggle-muscle"
+              >
+                <View style={[styles.compDot, { backgroundColor: '#A78BFA' }]} />
+                <Text style={[styles.compChipText, compVisible.muscle && { color: '#FFF' }]}>Massa Muscular</Text>
+                {compVisible.muscle && <Ionicons name="checkmark" size={12} color="#A78BFA" />}
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => toggleSeries('fat')}
+                style={[styles.compChip, compVisible.fat && { borderColor: '#F97316', backgroundColor: 'rgba(249,115,22,0.18)' }]}
+                testID="comp-toggle-fat"
+              >
+                <View style={[styles.compDot, { backgroundColor: '#F97316' }]} />
+                <Text style={[styles.compChipText, compVisible.fat && { color: '#FFF' }]}>% Gordura</Text>
+                {compVisible.fat && <Ionicons name="checkmark" size={12} color="#F97316" />}
+              </TouchableOpacity>
+            </View>
+          </View>
+          {(() => {
+            const series: any[] = [];
+            if (compVisible.weight) {
+              series.push({ label: 'Peso',           color: theme.accent, unit: 'kg', type: 'bar',  values: compWeight });
+            }
+            if (compVisible.muscle) {
+              series.push({ label: 'Massa Muscular', color: '#A78BFA',    unit: 'kg', type: 'bar',  values: compMuscle });
+            }
+            if (compVisible.fat) {
+              series.push({ label: '% Gordura',      color: '#F97316',    unit: '%',  type: 'line', rightAxis: true, values: compFat });
+            }
+            if (compDates.length === 0) {
+              return (
+                <View style={styles.compEmpty}>
+                  <Ionicons name="bar-chart-outline" size={24} color="#52525B" />
+                  <Text style={styles.compEmptyText}>Registre suas medidas para ver o gráfico</Text>
+                  <TouchableOpacity
+                    style={styles.compEmptyBtn}
+                    onPress={() => router.push('/medidas')}
+                    testID="comp-empty-cta"
+                  >
+                    <Text style={styles.compEmptyBtnText}>Registrar Medidas</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            }
+            if (series.length === 0) {
+              return (
+                <View style={styles.compEmpty}>
+                  <Ionicons name="eye-off-outline" size={20} color="#52525B" />
+                  <Text style={styles.compEmptyText}>Selecione ao menos uma série acima</Text>
+                </View>
+              );
+            }
+            return (
+              <DualAxisChart
+                title=""
+                dates={compDates}
+                series={series}
+              />
+            );
+          })()}
+        </View>
 
         {/* Water Intake */}
         <View style={[styles.chartCard, cardTheme]}>
@@ -445,6 +522,29 @@ const styles = StyleSheet.create({
     borderWidth: 1, marginBottom: 6,
   },
   toolLbl: { color: '#FFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
+
+  // COMPOSITION CARD (selectable series)
+  compHeader: { padding: 16, paddingBottom: 8 },
+  compTitle: { color: '#FFF', fontSize: 15, fontWeight: '900', letterSpacing: -0.3 },
+  compSubtitle: { color: '#71717A', fontSize: 11, fontWeight: '600', marginTop: 2, marginBottom: 12 },
+  compChipRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
+  compChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+  },
+  compDot: { width: 7, height: 7, borderRadius: 4 },
+  compChipText: { color: '#A1A1AA', fontSize: 10, fontWeight: '800' },
+  compEmpty: { alignItems: 'center', paddingVertical: 30, paddingHorizontal: 20 },
+  compEmptyText: { color: '#71717A', fontSize: 12, marginTop: 8, textAlign: 'center' },
+  compEmptyBtn: {
+    marginTop: 12, paddingHorizontal: 16, paddingVertical: 10,
+    borderRadius: 999, backgroundColor: 'rgba(0,229,255,0.10)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.30)',
+  },
+  compEmptyBtnText: { color: '#00E5FF', fontSize: 11, fontWeight: '800' },
 });
 
 const chartStyles = StyleSheet.create({
