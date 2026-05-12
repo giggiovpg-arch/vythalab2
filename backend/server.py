@@ -2280,6 +2280,7 @@ from routers.workouts import router as workouts_router
 from routers.nutrition import router as nutrition_router
 from routers.subscription import router as subscription_router
 from routers.coach import router as coach_router
+from routers.profile_identity import router as profile_identity_router
 
 api_router.include_router(auth_router)
 api_router.include_router(water_router)
@@ -2292,6 +2293,7 @@ api_router.include_router(workouts_router)
 api_router.include_router(nutrition_router)
 api_router.include_router(subscription_router)
 api_router.include_router(coach_router)
+api_router.include_router(profile_identity_router)
 
 
 # Include the router (now includes coach endpoints + modular routers above)

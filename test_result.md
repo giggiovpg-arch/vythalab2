@@ -4595,3 +4595,156 @@ agent_communication:
           (Health Status hero with readiness ring 74 MODERATE, 4 vital chips
           incl. TDEE 2.9k, AI Health Insights, Sleep Analytics, Nervous
           System). No more uncaught errors.
+
+  - task: "Profile Identity Engine (GET /api/profile/identity)"
+    implemented: true
+    working: true
+    file: "/app/backend/routers/profile_identity.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: |
+          VERIFIED — 64/64 ASSERTIONS PASS. Test suite:
+          /app/backend_test_profile_identity.py (external URL
+          https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+          Bearer test_session_fitpulse_123 + fresh secondary user for
+          explorer scenario).
+
+          1) AUTH GUARD: GET /api/profile/identity with no Authorization
+             header → 401 ✓
+          2) HAPPY PATH: GET /api/profile/identity → 200 with full shape
+             {archetype, archetype_label, archetype_subtitle,
+              archetype_color, archetype_icon, traits, wearable, stats}.
+             archetype="endurance" (valid enum). archetype_color="#22D3EE"
+             matches /^#[0-9A-F]{6}$/i. traits is list with valid
+             {key,label,color,icon,score 0..100}. wearable has all 4 keys
+             with connected=bool/provider_label=str. stats has all 9 keys;
+             numeric counts (workouts_30d=0, runs_30d=8, streak_days=2,
+             meals_7d=0, waters_7d=2) are int >= 0; averages
+             (sleep/hrv/rhr) are None.
+          3) ENDURANCE SCENARIO: Backed up + cleared run_sessions and
+             workout_sessions for test user, seeded 10 run_sessions over
+             last 14 days (distance_km=5, duration_seconds=1800,
+             calories_burned=300). GET /api/profile/identity →
+             archetype="endurance" (strict expectation met because
+             workouts_30d=0). cardio_focused trait present with score=78
+             (>= 60). stats.runs_30d=10 (>= 10). Cleanup: seeded runs
+             removed.
+          4) STRENGTH SCENARIO: Cleared runs and workouts, seeded 12
+             workout_sessions over last ~24 days (total_volume=4000,
+             duration_minutes=45, type="strength", completed=true). GET
+             /api/profile/identity → archetype="strength" (in
+             {strength,consistency,hybrid}). stats.workouts_30d=12.
+             Traits include BOTH "strength_focused" AND "high_volume".
+             Cleanup: seeded workouts removed; original user data
+             (run_sessions + workout_sessions backed up at start)
+             restored.
+          5) FRESH/EXPLORER SCENARIO: Created fresh user
+             test-user-explorer-* with own session token (no workouts /
+             runs / meals / waters / health_metrics seeded). GET
+             /api/profile/identity → 200 with archetype="explorer",
+             archetype_color="#F472B6", archetype_icon="compass". traits
+             length=1 (synthetic "Em Construção" trait fallback works).
+             wearable.connected=false, provider_label="Nenhum
+             dispositivo". All numeric stat counts == 0. All 3 averages
+             (avg_sleep_min_7d, avg_hrv_7d, avg_rhr_7d) == None.
+             Cleanup: fresh user + session deleted.
+          6) STABILITY: Two consecutive GETs returned same archetype
+             ("endurance" == "endurance") and identical stats dict. No
+             flakiness observed.
+          6b) NO 500 ON EMPTY BIOSIGNALS: Backed up + wiped test user's
+             health_metrics collection, then GET /api/profile/identity →
+             200 (NOT 500). All averages correctly None,
+             wearable.connected=false. Original health_metrics docs
+             restored after test.
+
+          All scenarios from the review request passed without any
+          backend errors. Endpoint is production-ready.
+      - working: "NA"
+        agent: "main"
+        comment: |
+          New backend endpoint that powers the redesigned Perfil screen.
+
+          Endpoint: GET /api/profile/identity (Bearer auth required).
+
+          Response shape:
+            {
+              archetype: "hybrid|strength|endurance|recovery|consistency|explorer",
+              archetype_label: str,
+              archetype_subtitle: str,
+              archetype_color: hex,
+              archetype_icon: ionicons-name,
+              traits: [{key, label, color, icon, score}],  # top 4, score>=50
+              wearable: {connected, source, last_synced, provider_label},
+              stats: {workouts_30d, runs_30d, avg_sleep_min_7d,
+                      avg_hrv_7d, avg_rhr_7d, streak_days,
+                      kcal_burn_avg_7d, meals_7d, waters_7d}
+            }
+
+          Archetype heuristic (ordered):
+            - explorer if activity_30d==0 && total_workouts<3
+            - consistency if streak>=14 && activity>=10
+            - hybrid if workouts>=6 && runs>=4 && balanced
+            - endurance if runs>=6 && runs >= workouts*1.3
+            - strength if workouts>=6 && workouts >= runs*1.5
+            - recovery if avg_sleep>=420 && avg_hrv>=55
+            - consistency if streak>=7
+            - else explorer
+
+          Trait scoring: 10 traits (fast_recovery, sleep_optimizer,
+          consistent, high_volume, cardio_focused, strength_focused,
+          hrv_balanced, data_driven, fueling_aware, hydration_pro) each
+          scored 0..100; top 4 with score>=50 returned. Empty users get
+          a synthetic "Em Construção" trait so UI never looks empty.
+
+          Smoke-tested via curl with Bearer test_session_fitpulse_123:
+          returns archetype="endurance" / "Endurance Dominant" based on
+          8 run_sessions in last 30 days, plus 1 trait "Cardio Focused"
+          (score 78). All stats and wearable.connected=false correct.
+
+frontend:
+  - task: "Perfil Redesign — Identity & Performance Architecture"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/profile-settings.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: |
+          Completely rewrote the Perfil screen from a 760-line kitchen-sink
+          menu into a focused 7-section identity surface:
+
+            1. Account Identity (avatar+glow, name, level pill, XP track,
+               4 mini-stats: Streak/Treinos/PRs/Conquistas)
+            2. Performance Identity (computed archetype card — uses
+               /api/profile/identity backend; shows "Endurance Dominant"
+               with subtitle + 3-stat row)
+            3. Biohacker Traits (glowing chips: Cardio Focused, etc.)
+            4. VythaLab+ Status (premium card — active variant w/ feature
+               grid + manage CTA, or upgrade variant w/ aspirational pitch
+               + cyan→green CTA "Ativar VythaLab+")
+            5. Personalização (Temas, Notificações, Unidades, Conquistas,
+               Audio Coach toggle)
+            6. Integrações & Wearables (provider label, sync status dot,
+               last sync, manage CTA → /(tabs)/saude)
+            7. Conta & Dados (Privacidade, Termos, Suporte, Sair, Excluir)
+
+          REMOVED from Perfil (now only accessible via correct tabs):
+            - Macros calculator card, Planejador semanal, Coach AI quick
+              menu, Detector de Platô, Histórico Completo, Recuperação
+              Muscular, Metas Nutricionais inline, Macros Coach AI,
+              Receitas, Plano Alimentar, Suplementos, Hidratação,
+              TDEE Auto-Recalcular, Análise de Horário, Plano de Corrida,
+              Insights Semanais, Lean Mass Calculator, Medidas, Fotos
+              progresso, Relatórios PDF, Exportar dados, Tracking Avançado,
+              Metas Ativas, Records inline list.
+
+          Verified visually via screenshot tool — all 7 sections render
+          correctly with premium dark-navy/cyan-teal aesthetic, glassmorphism
+          card surfaces, and dynamic backend-driven archetype + traits.

@@ -1,27 +1,54 @@
 /**
- * VythaLab — Profile screen.
- * Hero card · 4 stat tiles · PRs · quick Pro features · Nutrition goals ·
- * Pro upgrade hero · 4 expandable sections · Active goals · Logout / Delete.
+ * VythaLab — Perfil (Identity & Status).
+ *
+ * Refactored from a "kitchen-sink menu" into a premium identity surface.
+ * Architecture (top → bottom):
+ *
+ *   1. Account Identity          ← avatar, level, XP, streak, PRs, conquistas
+ *   2. Performance Identity      ← computed archetype (Hybrid / Strength / …)
+ *   3. Biohacker Traits          ← glowing chips driven by real data
+ *   4. VythaLab+ Status          ← premium ecosystem card (aspirational)
+ *   5. Personalization           ← themes, notifications, units, audio coach
+ *   6. Wearable Integrations     ← devices, sync status, last sync
+ *   7. Account & Data            ← privacy, support, logout, delete (low hierarchy)
+ *
+ * Core app features (macro calc, plate detector, meal planner, etc.) have
+ * been moved OUT of this screen into their proper tabs.
  */
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl,
-  Alert, TextInput, Modal, Image,
+  Alert, TextInput, Modal, Image, Switch, Platform,
 } from 'react-native';
 import SafeScreen from '../components/SafeScreen';
-import MacroCalculator from '../components/MacroCalculator';
-import LeanMassCalculator from '../components/LeanMassCalculator';
 import { useState, useEffect, useCallback } from 'react';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Switch } from 'react-native';
 import { isAudioCoachEnabled, setAudioCoachEnabled, audioCoach } from '../lib/audioCoach';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
-// ─── Types ──────────────────────────────────────────────
+// ─── Palette ───────────────────────────────────────────────
+const C = {
+  bg0: '#000814',
+  bg1: '#020617',
+  card: 'rgba(13,18,28,0.85)',
+  cardBorder: 'rgba(0,229,255,0.10)',
+  text: '#FFFFFF',
+  textMuted: '#94A3B8',
+  textDim: '#64748B',
+  accent: '#00F5A0',
+  accent2: '#00E5FF',
+  warn: '#FBBF24',
+  bad: '#F87171',
+  purple: '#A78BFA',
+  pink: '#F472B6',
+};
+
+// ─── Types ─────────────────────────────────────────────────
 interface Profile {
   user_id: string;
   email: string;
@@ -35,236 +62,151 @@ interface Profile {
   total_workouts: number;
   total_prs: number;
   achievements_count: number;
-  nutrition_goals: { calories: number; protein: number; carbs: number; fat: number };
-  today_calories?: number;
-  today_protein?: number;
-  today_carbs?: number;
-  today_fat?: number;
   is_pro?: boolean;
-  prs?: { exercise: string; value: string; subtitle: string }[];
 }
 
-// ─── Helper components ──────────────────────────────────
-function StatTile({ icon, value, label, color }: { icon: keyof typeof Ionicons.glyphMap; value: string | number; label: string; color: string }) {
-  return (
-    <View style={s.statTile}>
-      <View style={[s.statIconBg, { backgroundColor: `${color}1A` }]}>
-        <Ionicons name={icon} size={18} color={color} />
-      </View>
-      <Text style={s.statVal}>{value}</Text>
-      <Text style={s.statLabel}>{label}</Text>
-    </View>
-  );
+interface IdentityResp {
+  archetype: string;
+  archetype_label: string;
+  archetype_subtitle: string;
+  archetype_color: string;
+  archetype_icon: keyof typeof Ionicons.glyphMap;
+  traits: { key: string; label: string; color: string; icon: keyof typeof Ionicons.glyphMap; score: number }[];
+  wearable: {
+    connected: boolean;
+    source: string | null;
+    last_synced: string | null;
+    provider_label: string;
+  };
+  stats: {
+    workouts_30d: number;
+    runs_30d: number;
+    avg_sleep_min_7d: number | null;
+    avg_hrv_7d: number | null;
+    avg_rhr_7d: number | null;
+    streak_days: number;
+    kcal_burn_avg_7d: number;
+    meals_7d: number;
+    waters_7d: number;
+  };
 }
 
-function MacroRing({ value, max, color, label, unit = '' }: { value: number; max: number; color: string; label: string; unit?: string }) {
-  const pct = Math.min(1, Math.max(0, max > 0 ? value / max : 0));
-  return (
-    <View style={s.macroCol}>
-      <View style={s.ringWrap}>
-        <View style={[s.ringTrack, { borderColor: `${color}33` }]} />
-        <LinearGradient
-          colors={[color, color]}
-          style={[s.ringFill, { borderColor: color, opacity: 0.4 + pct * 0.6 }]}
-        />
-        <View style={s.ringInner}>
-          <Text style={s.ringValue}>{Math.round(value)}{unit && <Text style={s.ringUnit}>{unit}</Text>}</Text>
-          <Text style={s.ringMax}>/ {max}{unit}</Text>
-        </View>
-      </View>
-      <Text style={s.macroLabel}>{label}</Text>
-    </View>
-  );
+// ─── Helpers ───────────────────────────────────────────────
+function timeAgo(iso: string | null): string {
+  if (!iso) return 'nunca';
+  try {
+    const t = new Date(iso).getTime();
+    const diff = Date.now() - t;
+    if (diff < 60_000) return 'agora';
+    const m = Math.round(diff / 60_000);
+    if (m < 60) return `${m} min atrás`;
+    const h = Math.round(m / 60);
+    if (h < 24) return `${h}h atrás`;
+    const d = Math.round(h / 24);
+    return `${d}d atrás`;
+  } catch { return '—'; }
 }
 
-function MenuRow({
-  icon, color, label, badge, onPress, disabled, sub,
+// ─── Settings row primitive ────────────────────────────────
+function Row({
+  icon, color, label, sub, onPress, badge, danger,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   label: string;
-  badge?: 'PRO' | 'GRÁTIS' | string;
-  onPress?: () => void;
-  disabled?: boolean;
   sub?: string;
+  onPress?: () => void;
+  badge?: string;
+  danger?: boolean;
 }) {
   return (
-    <TouchableOpacity
-      style={[s.menuRow, disabled && { opacity: 0.5 }]}
-      activeOpacity={0.75}
-      onPress={onPress}
-      disabled={disabled}
-    >
-      <View style={[s.menuIcon, { backgroundColor: `${color}1A` }]}>
-        <Ionicons name={icon} size={18} color={color} />
+    <TouchableOpacity style={s.row} activeOpacity={0.75} onPress={onPress}>
+      <View style={[s.rowIcon, { backgroundColor: `${color}1A`, borderColor: `${color}33` }]}>
+        <Ionicons name={icon} size={16} color={color} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={s.menuLabel}>{label}</Text>
-        {sub ? <Text style={s.menuSub}>{sub}</Text> : null}
+        <Text style={[s.rowLabel, danger && { color: C.bad }]}>{label}</Text>
+        {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
-      {badge === 'PRO' && (
-        <View style={s.proBadge}>
-          <Text style={s.proBadgeText}>PRO</Text>
+      {badge ? (
+        <View style={s.rowBadge}>
+          <Text style={s.rowBadgeText}>{badge}</Text>
         </View>
-      )}
-      {badge === 'GRÁTIS' && (
-        <View style={s.freeBadge}>
-          <Text style={s.freeBadgeText}>GRÁTIS</Text>
-        </View>
-      )}
-      {badge && badge !== 'PRO' && badge !== 'GRÁTIS' && (
-        <View style={[s.proBadge, { backgroundColor: '#FBBF24', borderColor: '#FBBF24' }]}>
-          <Text style={[s.proBadgeText, { color: '#000' }]}>{badge}</Text>
-        </View>
-      )}
-      <Ionicons name="chevron-forward" size={18} color="#3F3F46" />
+      ) : null}
+      <Ionicons name="chevron-forward" size={16} color={C.textDim} />
     </TouchableOpacity>
   );
 }
-
-function CollapsibleSection({
-  title, icon, color, expanded, onToggle, children,
-}: {
-  title: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  color: string;
-  expanded: boolean;
-  onToggle: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <View style={s.sectionCard}>
-      <TouchableOpacity style={s.sectionHeader} onPress={onToggle} activeOpacity={0.7}>
-        <View style={[s.sectionIcon, { backgroundColor: `${color}1A` }]}>
-          <Ionicons name={icon} size={20} color={color} />
-        </View>
-        <Text style={s.sectionTitle}>{title}</Text>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color="#71717A" />
-      </TouchableOpacity>
-      {expanded && <View style={{ marginTop: 8 }}>{children}</View>}
-    </View>
-  );
-}
-
-function GoalProgress({ label, current, target, unit, pct }: { label: string; current: number; target: number; unit: string; pct: number }) {
-  const pctClamped = Math.min(1, Math.max(0, pct));
-  return (
-    <View style={s.goalItem}>
-      <View style={s.goalRow}>
-        <Text style={s.goalLabel}>{label}</Text>
-        <Text style={s.goalValue}>{current}/{target}{unit}</Text>
-      </View>
-      <View style={s.goalTrack}>
-        <LinearGradient
-          colors={['#22D3EE', '#22E59A']}
-          start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          style={[s.goalFill, { width: `${pctClamped * 100}%` }]}
-        />
-      </View>
-      <Text style={s.goalPct}>{Math.round(pctClamped * 100)}%</Text>
-    </View>
-  );
-}
-
 
 function AudioCoachToggle() {
   const [enabled, setEnabled] = useState(false);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    isAudioCoachEnabled().then((v) => {
-      setEnabled(v);
-      setLoaded(true);
-    });
+    isAudioCoachEnabled().then((v) => { setEnabled(v); setLoaded(true); });
   }, []);
   const toggle = async (v: boolean) => {
     setEnabled(v);
     await setAudioCoachEnabled(v);
-    if (v) {
-      // Welcome cue
-      setTimeout(() => audioCoach.custom('Audio coach ativado. Vamos juntos!'), 200);
-    }
+    if (v) setTimeout(() => audioCoach.custom('Audio coach ativado. Vamos juntos!'), 200);
   };
   if (!loaded) return null;
   return (
-    <View style={{
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 12,
-      gap: 12,
-      borderRadius: 14,
-      backgroundColor: 'rgba(0,245,176,0.06)',
-      borderWidth: 1,
-      borderColor: 'rgba(0,245,176,0.2)',
-      marginTop: 6,
-    }}>
-      <View style={{
-        width: 40, height: 40, borderRadius: 12,
-        backgroundColor: 'rgba(0,245,176,0.18)',
-        alignItems: 'center', justifyContent: 'center',
-      }}>
-        <Ionicons name="mic" size={20} color="#00F5B0" />
+    <View style={s.toggleRow}>
+      <View style={[s.rowIcon, { backgroundColor: `${C.accent}1A`, borderColor: `${C.accent}33` }]}>
+        <Ionicons name="mic" size={16} color={C.accent} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '800' }}>Audio Coach</Text>
-        <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 2 }}>
-          Voz no treino · IA · Pro
-        </Text>
+        <Text style={s.rowLabel}>Audio Coach</Text>
+        <Text style={s.rowSub}>Voz no treino · IA</Text>
       </View>
       <Switch
-        value={enabled}
-        onValueChange={toggle}
-        thumbColor="#FFF"
-        trackColor={{ false: '#3F3F46', true: '#00F5B0' }}
-        testID="audio-coach-toggle"
+        value={enabled} onValueChange={toggle}
+        thumbColor="#FFF" trackColor={{ false: '#27272A', true: C.accent }}
       />
     </View>
   );
 }
 
+// ─── Section title ─────────────────────────────────────────
+function SectionLabel({ children }: { children: string }) {
+  return <Text style={s.sectionLabel}>{children}</Text>;
+}
 
-// ─── Main screen ────────────────────────────────────────
+// ─── Main screen ───────────────────────────────────────────
 export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
+
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [identity, setIdentity] = useState<IdentityResp | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [showCalc, setShowCalc] = useState(false);
-  const [showLBM, setShowLBM] = useState(false);
-  const [showGoals, setShowGoals] = useState(false);
-  const [goalCal, setGoalCal] = useState('');
-  const [goalProt, setGoalProt] = useState('');
-  const [goalCarbs, setGoalCarbs] = useState('');
-  const [goalFat, setGoalFat] = useState('');
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
-  // Expansion state for the 4 collapsible sections
-  const [openSection, setOpenSection] = useState<string | null>(null);
-  const toggle = (id: string) => setOpenSection(prev => (prev === id ? null : id));
-
   const isPro = !!(profile?.is_pro || user?.is_pro);
 
-  const fetchProfile = async () => {
+  const fetchAll = useCallback(async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
-      const res = await fetch(`${BACKEND_URL}/api/profile`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) setProfile(await res.json());
+      const headers = { Authorization: `Bearer ${token}` };
+      const [pRes, iRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/profile`, { headers }),
+        fetch(`${BACKEND_URL}/api/profile/identity`, { headers }),
+      ]);
+      if (pRes.ok) setProfile(await pRes.json());
+      if (iRes.ok) setIdentity(await iRes.json());
     } catch (e) { console.log(e); }
-  };
-
-  useEffect(() => { fetchProfile(); }, []);
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await fetchProfile();
-    setRefreshing(false);
   }, []);
 
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchAll();
+    setRefreshing(false);
+  }, [fetchAll]);
+
   const navTo = (href: Href) => () => router.push(href);
-  const proGate = (href: Href) => () => isPro ? router.push(href) : router.push('/paywall');
 
   const handleLogout = () => {
     Alert.alert('Sair', 'Deseja realmente sair?', [
@@ -282,8 +224,7 @@ export default function ProfileScreen() {
     try {
       const token = await AsyncStorage.getItem('session_token');
       const res = await fetch(`${BACKEND_URL}/api/auth/delete-account`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
         await AsyncStorage.removeItem('session_token');
@@ -295,332 +236,339 @@ export default function ProfileScreen() {
     setDeleting(false);
   };
 
-  const openGoalsModal = () => {
-    const g = profile?.nutrition_goals || { calories: 2300, protein: 150, carbs: 250, fat: 70 };
-    setGoalCal(String(g.calories));
-    setGoalProt(String(g.protein));
-    setGoalCarbs(String(g.carbs));
-    setGoalFat(String(g.fat));
-    setShowGoals(true);
-  };
-
-  const saveGoals = async () => {
-    const token = await AsyncStorage.getItem('session_token');
-    const body = {
-      calories: parseInt(goalCal, 10) || 0,
-      protein: parseInt(goalProt, 10) || 0,
-      carbs: parseInt(goalCarbs, 10) || 0,
-      fat: parseInt(goalFat, 10) || 0,
-    };
-    const res = await fetch(`${BACKEND_URL}/api/profile/nutrition-goals`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      setShowGoals(false);
-      fetchProfile();
-    }
-  };
-
-  // ─── derived ───
-  const goals = profile?.nutrition_goals || { calories: 2300, protein: 150, carbs: 250, fat: 70 };
-  const ate = {
-    cal: Math.round(profile?.today_calories || 0),
-    p: Math.round(profile?.today_protein || 0),
-    c: Math.round(profile?.today_carbs || 0),
-    f: Math.round(profile?.today_fat || 0),
-  };
+  // ─── Derived ───
   const xpToNext = profile?.xp_to_next_level || 320;
-  const xpProgress = profile && xpToNext > 0 ? Math.min(1, (profile.xp || 0) / (profile.xp + xpToNext)) : 0;
-  const levelName = profile?.level_name || (profile && profile.level >= 30 ? 'Lenda' : profile && profile.level >= 15 ? 'Avançado' : profile && profile.level >= 5 ? 'Intermediário' : 'Novato');
-
+  const xpProgress = profile && xpToNext > 0
+    ? Math.min(1, (profile.xp || 0) / ((profile.xp || 0) + xpToNext))
+    : 0;
+  const levelName = profile?.level_name
+    || (profile && profile.level >= 30 ? 'Lenda'
+      : profile && profile.level >= 15 ? 'Avançado'
+        : profile && profile.level >= 5 ? 'Intermediário' : 'Novato');
   const initials = (profile?.name || user?.name || 'A')
     .split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase();
 
   return (
     <SafeScreen>
+      <LinearGradient
+        colors={[C.bg0, C.bg1, '#000']}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
       <ScrollView
-        style={s.scroll}
-        contentContainerStyle={s.scrollContent}
+        contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
       >
-        {/* HEADER */}
-        <View style={s.headerBar}>
-          <Text style={s.headerTitle}>Perfil</Text>
-          <TouchableOpacity onPress={navTo('/theme-settings')} style={s.gearBtn}>
-            <Ionicons name="settings-outline" size={22} color="#FFFFFF" />
+        {/* ─── HEADER ─── */}
+        <View style={s.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.headerTitle}>Perfil</Text>
+            <Text style={s.headerSubtitle}>Identidade & Performance</Text>
+          </View>
+          <TouchableOpacity onPress={navTo('/theme-settings')} style={s.gear}>
+            <Ionicons name="settings-outline" size={20} color="#FFF" />
           </TouchableOpacity>
         </View>
 
-        {/* HERO CARD */}
+        {/* ─── 1. ACCOUNT IDENTITY ─── */}
         <View style={s.heroCard}>
-          <View style={s.avatarOuter}>
-            <View style={s.avatarGlow} />
-            {profile?.picture ? (
-              <Image source={{ uri: profile.picture }} style={s.avatarImg} />
-            ) : (
-              <View style={s.avatarFallback}>
-                <Text style={s.avatarInitials}>{initials}</Text>
+          <LinearGradient
+            colors={['rgba(0,229,255,0.10)', 'rgba(0,245,160,0.04)', 'transparent']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={s.heroTop}>
+            <View style={s.avatarWrap}>
+              <View style={s.avatarGlow} />
+              {profile?.picture ? (
+                <Image source={{ uri: profile.picture }} style={s.avatar} />
+              ) : (
+                <View style={s.avatarFallback}>
+                  <Text style={s.avatarInitials}>{initials}</Text>
+                </View>
+              )}
+              {identity?.wearable.connected && (
+                <View style={s.wearableDot}>
+                  <Ionicons name="pulse" size={9} color="#000" />
+                </View>
+              )}
+            </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <Text style={s.userName} numberOfLines={1}>{profile?.name || user?.name || 'Atleta'}</Text>
+              <Text style={s.userMeta} numberOfLines={1}>{profile?.email || user?.email}</Text>
+              <View style={s.levelChip}>
+                <Ionicons name="ribbon" size={11} color={C.accent2} />
+                <Text style={s.levelChipText}>{levelName} · Nv {profile?.level || 1}</Text>
               </View>
-            )}
+            </View>
           </View>
-          <Text style={s.userName}>{profile?.name || user?.name || 'Atleta'}</Text>
-          <View style={s.levelPill}>
-            <Ionicons name="ribbon" size={14} color="#22D3EE" />
-            <Text style={s.levelText}>{levelName} · Nível {profile?.level || 1}</Text>
+
+          {/* XP track */}
+          <View style={s.xpBlock}>
+            <View style={s.xpHeaderRow}>
+              <Text style={s.xpLabel}>XP</Text>
+              <Text style={s.xpHint}>{xpToNext} até o próximo nível</Text>
+            </View>
+            <View style={s.xpTrack}>
+              <LinearGradient
+                colors={[C.accent2, C.accent]}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={[s.xpFill, { width: `${xpProgress * 100}%` }]}
+              />
+            </View>
           </View>
-          <Text style={s.xpHint}>{xpToNext} XP até o próximo nível</Text>
-          <View style={s.xpTrack}>
-            <LinearGradient
-              colors={['#22E59A', '#22D3EE']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              style={[s.xpFill, { width: `${xpProgress * 100}%` }]}
+
+          {/* 4 inline mini-stats */}
+          <View style={s.miniRow}>
+            <MiniStat icon="flame" color="#FB923C" value={profile?.streak ?? 0} label="STREAK" />
+            <MiniStat icon="barbell" color={C.accent2} value={profile?.total_workouts ?? 0} label="TREINOS" />
+            <MiniStat icon="trophy" color={C.warn} value={profile?.total_prs ?? 0} label="PRS" />
+            <TouchableOpacity onPress={navTo('/achievements')} activeOpacity={0.8} style={s.miniStatBtn}>
+              <View style={[s.miniIcon, { backgroundColor: `${C.purple}1A`, borderColor: `${C.purple}33` }]}>
+                <Ionicons name="medal" size={13} color={C.purple} />
+              </View>
+              <Text style={s.miniVal}>{profile?.achievements_count ?? 0}</Text>
+              <Text style={s.miniLbl}>CONQUISTAS</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* ─── 2. PERFORMANCE IDENTITY ─── */}
+        <SectionLabel>PERFORMANCE IDENTITY</SectionLabel>
+        <View style={[s.identityCard, { borderColor: `${identity?.archetype_color || C.accent2}40` }]}>
+          <LinearGradient
+            colors={[`${identity?.archetype_color || C.accent2}25`, 'transparent']}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={s.identityTop}>
+            <View style={[s.identityIcon, { backgroundColor: `${identity?.archetype_color || C.accent2}1F`, borderColor: `${identity?.archetype_color || C.accent2}60` }]}>
+              <Ionicons name={identity?.archetype_icon || 'compass'} size={26} color={identity?.archetype_color || C.accent2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.identityEyebrow}>ARQUÉTIPO ATUAL</Text>
+              <Text style={[s.identityLabel, { color: identity?.archetype_color || C.text }]}>
+                {identity?.archetype_label || 'Em descoberta…'}
+              </Text>
+            </View>
+          </View>
+          <Text style={s.identitySubtitle}>
+            {identity?.archetype_subtitle || 'Continue treinando para revelar sua identidade de performance.'}
+          </Text>
+          <View style={s.identityStatsRow}>
+            <IdentityStat label="Treinos · 30d" value={identity?.stats.workouts_30d ?? 0} />
+            <View style={s.idStatDivider} />
+            <IdentityStat label="Corridas · 30d" value={identity?.stats.runs_30d ?? 0} />
+            <View style={s.idStatDivider} />
+            <IdentityStat
+              label="Sono · 7d"
+              value={identity?.stats.avg_sleep_min_7d
+                ? `${Math.floor(identity.stats.avg_sleep_min_7d / 60)}h${identity.stats.avg_sleep_min_7d % 60 || ''}`
+                : '—'}
             />
           </View>
         </View>
 
-        {/* 4 STAT TILES */}
-        <View style={s.statsRow}>
-          <StatTile icon="flame" color="#F97316" value={profile?.streak ?? 0} label="DIAS STREAK" />
-          <StatTile icon="barbell" color="#22D3EE" value={profile?.total_workouts ?? 0} label="TREINOS" />
-          <StatTile icon="trophy" color="#FBBF24" value={profile?.total_prs ?? 0} label="PRS" />
-          <StatTile icon="ribbon" color="#A78BFA" value={profile?.achievements_count ?? 0} label="CONQUISTAS" />
-        </View>
-
-        {/* RECORDES PESSOAIS */}
-        <TouchableOpacity activeOpacity={0.85} onPress={navTo('/records')} style={s.prCard}>
-          <View style={s.prHeader}>
-            <View style={s.prTitleRow}>
-              <View style={s.prTitleIcon}>
-                <Ionicons name="trophy" size={20} color="#FBBF24" />
-              </View>
-              <Text style={s.prTitle}>Recordes Pessoais</Text>
-            </View>
-            <Text style={s.linkText}>Ver todos</Text>
-          </View>
-          <View style={s.prList}>
-            {(profile?.prs && profile.prs.length > 0 ? profile.prs : [
-              { exercise: 'Supino', value: '100kg', subtitle: '1RM' },
-              { exercise: 'Agachamento', value: '140kg', subtitle: '1RM' },
-              { exercise: '5K', value: '22:14', subtitle: 'Melhor tempo' },
-            ]).slice(0, 3).map((pr, i) => (
-              <View key={i} style={s.prRow}>
-                <View>
-                  <Text style={s.prExercise}>{pr.exercise}</Text>
-                  <Text style={s.prSub}>{pr.subtitle}</Text>
-                </View>
-                <Text style={s.prValue}>{pr.value}</Text>
-              </View>
-            ))}
-          </View>
-        </TouchableOpacity>
-
-        {/* QUICK PRO MENU */}
-        <View style={s.cardPlain}>
-          <MenuRow icon="calculator" color="#22D3EE" label="Calculadora de Macros" badge={isPro ? undefined : 'PRO'} onPress={() => isPro ? setShowCalc(true) : router.push('/paywall')} />
-          <View style={s.divider} />
-          <MenuRow icon="restaurant" color="#22E59A" label="Planejador Semanal" badge={isPro ? undefined : 'PRO'} onPress={proGate('/meal-planner')} />
-          <View style={s.divider} />
-          <MenuRow icon="sparkles" color="#A78BFA" label="Coach AI" badge={isPro ? undefined : 'PRO'} onPress={proGate('/coach-chat')} />
-          <View style={s.divider} />
-          <MenuRow icon="alert-circle" color="#FBBF24" label="Detector de Platô" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
-          <View style={s.divider} />
-          <MenuRow icon="time" color="#22C7FF" label="Histórico Completo" badge={isPro ? undefined : 'PRO'} onPress={proGate('/exercise-history')} />
-          <View style={s.divider} />
-          <MenuRow icon="body" color="#F97316" label="Recuperação Muscular" onPress={navTo('/(tabs)/progress')} />
-        </View>
-
-        {/* METAS NUTRICIONAIS */}
-        <View style={s.cardPlain}>
-          <View style={s.cardTopRow}>
-            <Text style={s.cardTitle}>Metas Nutricionais</Text>
-            <TouchableOpacity onPress={openGoalsModal}>
-              <Text style={s.linkText}>Editar</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={s.macroRow}>
-            <MacroRing value={ate.cal} max={goals.calories} color="#22E59A" label="Calorias" />
-            <MacroRing value={ate.p} max={goals.protein} color="#22D3EE" label="Proteína" unit="g" />
-            <MacroRing value={ate.c} max={goals.carbs} color="#A78BFA" label="Carbos" unit="g" />
-            <MacroRing value={ate.f} max={goals.fat} color="#FBBF24" label="Gordura" unit="g" />
-          </View>
-        </View>
-
-        {/* PRO HERO */}
-        {!isPro && (
-          <TouchableOpacity activeOpacity={0.9} onPress={navTo('/paywall')}>
-            <LinearGradient
-              colors={['#0a0a0a', '#0f1f3a', '#072036']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-              style={s.proHero}
-            >
-              <View style={{ flex: 1 }}>
-                <View style={s.proHeroTitleRow}>
-                  <Ionicons name="diamond" size={20} color="#22D3EE" />
-                  <Text style={s.proHeroTitle}>Desbloqueie o VythaLab Pro</Text>
-                </View>
-                <View style={{ marginTop: 14, gap: 8 }}>
-                  {[
-                    'Coach AI ilimitado',
-                    'Planejador Semanal completo',
-                    'Calculadora de Macros',
-                    'Detector de Platô',
-                    'Análises avançadas',
-                  ].map((t, i) => (
-                    <View key={i} style={s.proCheck}>
-                      <Ionicons name="checkmark-circle" size={14} color="#22E59A" />
-                      <Text style={s.proCheckText}>{t}</Text>
-                    </View>
-                  ))}
-                </View>
-                <LinearGradient
-                  colors={['#22D3EE', '#22E59A']}
-                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                  style={s.upgradeBtn}
+        {/* ─── 3. BIOHACKER TRAITS ─── */}
+        <SectionLabel>BIOHACKER TRAITS</SectionLabel>
+        <View style={s.traitsCard}>
+          {identity?.traits && identity.traits.length > 0 ? (
+            <View style={s.traitsWrap}>
+              {identity.traits.map((t) => (
+                <View
+                  key={t.key}
+                  style={[s.traitChip, { borderColor: `${t.color}60`, backgroundColor: `${t.color}12` }]}
                 >
-                  <Ionicons name="rocket" size={18} color="#000" />
-                  <Text style={s.upgradeBtnText}>Upgrade agora</Text>
-                </LinearGradient>
-              </View>
-            </LinearGradient>
-          </TouchableOpacity>
-        )}
-
-        {/* COLLAPSIBLE SECTIONS */}
-        <CollapsibleSection title="Insights & Coach" icon="bulb" color="#22D3EE" expanded={openSection === 'insights'} onToggle={() => toggle('insights')}>
-          <MenuRow icon="document-text" color="#22D3EE" label="Resumo Semanal" onPress={navTo('/weekly-summary')} />
-          <MenuRow icon="calculator" color="#22E59A" label="TDEE Auto-Recalcular" badge={isPro ? undefined : 'PRO'} onPress={proGate('/tdee-recalc')} />
-          <MenuRow icon="sparkles" color="#A78BFA" label="Coach AI · Nutrição" badge={isPro ? undefined : 'PRO'} onPress={proGate('/coach-chat')} />
-          <MenuRow icon="time" color="#22C7FF" label="Análise de Horário" badge="GRÁTIS" onPress={navTo('/training-time')} />
-          <MenuRow icon="color-palette" color="#F472B6" label="Tema de Cores" badge={isPro ? undefined : '7 PRO'} onPress={navTo('/theme-settings')} />
-        </CollapsibleSection>
-
-        <CollapsibleSection title="Tracking Avançado" icon="analytics" color="#A78BFA" expanded={openSection === 'tracking'} onToggle={() => toggle('tracking')}>
-          <MenuRow icon="trophy" color="#FBBF24" label="Metas ilimitadas" sub={isPro ? undefined : 'Free: 1 meta'} badge={isPro ? undefined : 'PRO'} onPress={proGate('/weekly-goals')} />
-          <MenuRow icon="resize" color="#22D3EE" label="Medidas completas" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
-          <MenuRow icon="calculator" color="#22E59A" label="Lean Mass Calculator" badge={isPro ? undefined : 'PRO'} onPress={() => isPro ? setShowLBM(true) : router.push('/paywall')} />
-          <MenuRow icon="camera" color="#F472B6" label="Fotos de progresso" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
-          <MenuRow icon="document" color="#A78BFA" label="Relatórios em PDF" badge={isPro ? undefined : 'PRO'} onPress={proGate('/weekly-summary')} />
-          <MenuRow icon="cloud-download" color="#22C7FF" label="Exportar dados" badge={isPro ? undefined : 'PRO'} onPress={proGate('/(tabs)/progress')} />
-        </CollapsibleSection>
-
-        <CollapsibleSection title="Nutrição" icon="nutrition" color="#22E59A" expanded={openSection === 'nutrition'} onToggle={() => toggle('nutrition')}>
-          <MenuRow icon="calculator" color="#22E59A" label="Metas Nutricionais" onPress={openGoalsModal} />
-          <MenuRow icon="sparkles" color="#A78BFA" label="Macros Coach AI" badge={isPro ? undefined : 'PRO'} onPress={proGate('/macros-coach')} />
-          <MenuRow icon="restaurant" color="#22D3EE" label="Receitas Inteligentes" badge={isPro ? undefined : 'PRO'} onPress={proGate('/my-recipes')} />
-          <MenuRow icon="calendar" color="#F472B6" label="Plano Alimentar" badge={isPro ? undefined : 'PRO'} onPress={proGate('/meal-planner')} />
-          <MenuRow icon="medical" color="#22C7FF" label="Suplementos" onPress={navTo('/(tabs)/nutrition')} />
-          <MenuRow icon="water" color="#22C7FF" label="Hidratação" onPress={navTo('/(tabs)/nutrition')} />
-        </CollapsibleSection>
-
-        <CollapsibleSection title="Personalização" icon="brush" color="#F472B6" expanded={openSection === 'custom'} onToggle={() => toggle('custom')}>
-          <MenuRow icon="color-palette" color="#F472B6" label="Temas" sub="8 temas de cores" onPress={navTo('/theme-settings')} />
-          <MenuRow icon="ribbon" color="#A78BFA" label="Conquistas" sub="110+ conquistas Pro" onPress={navTo('/achievements')} />
-          <MenuRow icon="apps" color="#22D3EE" label="Widgets" onPress={navTo('/theme-settings')} />
-          <MenuRow icon="notifications" color="#FBBF24" label="Notificações" onPress={navTo('/notifications')} />
-          <MenuRow icon="speedometer" color="#22E59A" label="Unidades" onPress={navTo('/theme-settings')} />
-          <MenuRow icon="trail-sign" color="#F97316" label="Plano de Corrida" sub="IA · Pro" onPress={navTo('/running-plan')} />
-          <MenuRow icon="sparkles" color="#A855F7" label="Insights Semanais" sub="IA · Pro" onPress={navTo('/weekly-insights')} />
-          <AudioCoachToggle />
-        </CollapsibleSection>
-
-        {/* METAS ATIVAS */}
-        <View style={s.cardPlain}>
-          <View style={s.cardTopRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="trending-up" size={18} color="#22E59A" />
-              <Text style={s.cardTitle}>Metas Ativas</Text>
+                  <Ionicons name={t.icon} size={12} color={t.color} />
+                  <Text style={[s.traitText, { color: t.color }]}>{t.label}</Text>
+                </View>
+              ))}
             </View>
-            <TouchableOpacity onPress={navTo('/weekly-goals')}>
-              <Text style={s.linkText}>Editar</Text>
+          ) : (
+            <Text style={s.emptyHint}>Sincronize seu wearable e registre treinos para revelar seus traços.</Text>
+          )}
+        </View>
+
+        {/* ─── 4. VYTHALAB+ STATUS ─── */}
+        <SectionLabel>VYTHALAB+ STATUS</SectionLabel>
+        {isPro ? (
+          <View style={s.proActiveCard}>
+            <LinearGradient
+              colors={['rgba(0,245,160,0.18)', 'rgba(0,229,255,0.10)', 'transparent']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={s.proHeaderRow}>
+              <View style={s.proDiamond}>
+                <Ionicons name="diamond" size={18} color="#000" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.proActiveTitle}>VythaLab+ Ativo</Text>
+                <Text style={s.proActiveSub}>Ecossistema completo desbloqueado</Text>
+              </View>
+              <View style={s.proPill}>
+                <View style={s.proPillDot} />
+                <Text style={s.proPillText}>ATIVO</Text>
+              </View>
+            </View>
+            <View style={s.proFeatureGrid}>
+              {[
+                { icon: 'sparkles', label: 'AI Coach Ilimitado' },
+                { icon: 'analytics', label: 'Performance Lab' },
+                { icon: 'pulse', label: 'Recovery Intelligence' },
+                { icon: 'trail-sign', label: 'Running AI' },
+                { icon: 'restaurant', label: 'Metabolic Optimization' },
+                { icon: 'cloud-download', label: 'Data Export' },
+              ].map((f) => (
+                <View key={f.label} style={s.proFeatChip}>
+                  <Ionicons name={f.icon as any} size={11} color={C.accent} />
+                  <Text style={s.proFeatText}>{f.label}</Text>
+                </View>
+              ))}
+            </View>
+            <TouchableOpacity style={s.manageBtn} onPress={navTo('/paywall')}>
+              <Text style={s.manageBtnText}>Gerenciar assinatura</Text>
+              <Ionicons name="chevron-forward" size={14} color={C.accent2} />
             </TouchableOpacity>
           </View>
-          <GoalProgress label="Perder 5kg" current={4.2} target={5} unit="kg" pct={0.84} />
-          <GoalProgress label="Correr 10km" current={3} target={10} unit="km" pct={0.30} />
-          <GoalProgress label="Dormir 8h por noite" current={6.4} target={8} unit="h" pct={0.80} />
-        </View>
-
-        {/* PRO COMPACT BANNER */}
-        {!isPro && (
-          <TouchableOpacity activeOpacity={0.9} onPress={navTo('/paywall')} style={s.proCompactWrap}>
+        ) : (
+          <TouchableOpacity activeOpacity={0.9} onPress={navTo('/paywall')} style={s.proUpgradeCard}>
             <LinearGradient
-              colors={['#22D3EE', '#22E59A']}
-              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              style={s.proCompact}
-            >
-              <Ionicons name="diamond" size={20} color="#000" />
-              <View style={{ flex: 1 }}>
-                <Text style={s.proCompactTitle}>VythaLab Pro</Text>
-                <Text style={s.proCompactSub}>Desbloqueie tudo agora</Text>
+              colors={['#001a26', '#002033', '#001020']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={s.proHeaderRow}>
+              <View style={s.proDiamondMuted}>
+                <Ionicons name="diamond-outline" size={18} color={C.accent2} />
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#000" />
+              <View style={{ flex: 1 }}>
+                <Text style={s.proUpgradeTitle}>VythaLab+</Text>
+                <Text style={s.proUpgradeSub}>Ecossistema premium de performance</Text>
+              </View>
+            </View>
+            <Text style={s.proPitch}>
+              Desbloqueie AI Coach ilimitado, Performance Lab, Recovery Intelligence e otimização metabólica.
+            </Text>
+            <View style={s.proFeatureGrid}>
+              {[
+                { icon: 'sparkles', label: 'AI Coach' },
+                { icon: 'analytics', label: 'Performance Lab' },
+                { icon: 'pulse', label: 'Recovery AI' },
+                { icon: 'trail-sign', label: 'Running AI' },
+              ].map((f) => (
+                <View key={f.label} style={s.proFeatChip}>
+                  <Ionicons name={f.icon as any} size={11} color={C.accent2} />
+                  <Text style={s.proFeatText}>{f.label}</Text>
+                </View>
+              ))}
+            </View>
+            <LinearGradient
+              colors={[C.accent2, C.accent]}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+              style={s.upgradeBtn}
+            >
+              <Ionicons name="rocket" size={15} color="#000" />
+              <Text style={s.upgradeBtnText}>Ativar VythaLab+</Text>
             </LinearGradient>
           </TouchableOpacity>
         )}
 
-        {/* AUTH BUTTONS */}
-        <TouchableOpacity style={s.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={20} color="#60A5FA" />
-          <Text style={s.logoutText}>Sair da conta</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={s.deleteBtn} onPress={() => setShowDeleteModal(true)}>
-          <Ionicons name="trash-outline" size={20} color="#FF4D6D" />
-          <Text style={s.deleteText}>Excluir conta</Text>
-        </TouchableOpacity>
-
-        {/* FOOTER */}
-        <View style={s.footerLinks}>
-          <TouchableOpacity onPress={navTo('/privacy')}><Text style={s.footerLink}>Privacidade</Text></TouchableOpacity>
-          <Text style={s.footerDot}>·</Text>
-          <TouchableOpacity onPress={navTo('/terms')}><Text style={s.footerLink}>Termos</Text></TouchableOpacity>
-          <Text style={s.footerDot}>·</Text>
-          <TouchableOpacity onPress={() => Alert.alert('Suporte', 'contato@fitkeep.com.br')}><Text style={s.footerLink}>Suporte</Text></TouchableOpacity>
+        {/* ─── 5. PERSONALIZATION ─── */}
+        <SectionLabel>PERSONALIZAÇÃO</SectionLabel>
+        <View style={s.groupCard}>
+          <Row icon="color-palette" color={C.pink} label="Temas" sub="8 estilos visuais" onPress={navTo('/theme-settings')} />
+          <Divider />
+          <Row icon="notifications-outline" color={C.warn} label="Notificações" sub="Lembretes e alertas" onPress={navTo('/notifications')} />
+          <Divider />
+          <Row icon="speedometer" color={C.accent} label="Unidades & Preferências" onPress={navTo('/theme-settings')} />
+          <Divider />
+          <Row icon="ribbon" color={C.purple} label="Conquistas" sub="Badges desbloqueadas" onPress={navTo('/achievements')} />
+          <Divider />
+          <AudioCoachToggle />
         </View>
-        <Text style={s.footerVersion}>VythaLab v1.0.0</Text>
+
+        {/* ─── 6. WEARABLE INTEGRATIONS ─── */}
+        <SectionLabel>INTEGRAÇÕES & WEARABLES</SectionLabel>
+        <View style={s.wearableCard}>
+          <View style={s.wearableHeaderRow}>
+            <View style={[s.wearableIcon, identity?.wearable.connected
+              ? { backgroundColor: `${C.accent}1F`, borderColor: `${C.accent}60` }
+              : { backgroundColor: 'rgba(148,163,184,0.10)', borderColor: 'rgba(148,163,184,0.30)' }
+            ]}>
+              <Ionicons name="watch" size={20} color={identity?.wearable.connected ? C.accent : C.textMuted} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.wearableProvider}>
+                {identity?.wearable.provider_label || 'Nenhum dispositivo'}
+              </Text>
+              <Text style={s.wearableSync}>
+                {identity?.wearable.connected
+                  ? `Sincronizado ${timeAgo(identity.wearable.last_synced)}`
+                  : 'Conecte um wearable para análises avançadas'}
+              </Text>
+            </View>
+            <View style={[s.statusDot, identity?.wearable.connected
+              ? { backgroundColor: C.accent }
+              : { backgroundColor: C.textDim }
+            ]} />
+          </View>
+          <TouchableOpacity style={s.wearableManage} onPress={navTo('/(tabs)/saude')}>
+            <Ionicons name={identity?.wearable.connected ? 'settings-outline' : 'add-circle-outline'} size={14} color={C.accent2} />
+            <Text style={s.wearableManageText}>
+              {identity?.wearable.connected ? 'Gerenciar sincronização' : 'Conectar Health Connect'}
+            </Text>
+            <Ionicons name="chevron-forward" size={14} color={C.accent2} style={{ marginLeft: 'auto' }} />
+          </TouchableOpacity>
+        </View>
+
+        {/* ─── 7. ACCOUNT & DATA ─── */}
+        <SectionLabel>CONTA & DADOS</SectionLabel>
+        <View style={s.groupCard}>
+          <Row icon="shield-checkmark-outline" color={C.accent2} label="Privacidade" onPress={navTo('/privacy')} />
+          <Divider />
+          <Row icon="document-text-outline" color={C.textMuted} label="Termos de Uso" onPress={navTo('/terms')} />
+          <Divider />
+          <Row icon="help-circle-outline" color={C.accent2} label="Suporte" sub="contato@vythalab.com"
+            onPress={() => Alert.alert('Suporte', 'Envie um email para contato@vythalab.com')} />
+          <Divider />
+          <Row icon="log-out-outline" color="#60A5FA" label="Sair da conta" onPress={handleLogout} />
+          <Divider />
+          <Row icon="trash-outline" color={C.bad} label="Excluir conta" danger
+            onPress={() => setShowDeleteModal(true)} />
+        </View>
+
+        <Text style={s.footerVersion}>VythaLab v1.0.0 · {Platform.OS}</Text>
       </ScrollView>
 
-      {/* MACRO CALCULATOR MODAL */}
-      <Modal visible={showCalc} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowCalc(false)}>
-        <MacroCalculator onClose={() => setShowCalc(false)} onApply={() => { setShowCalc(false); fetchProfile(); }} />
-      </Modal>
-      {/* LEAN MASS MODAL */}
-      <Modal visible={showLBM} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowLBM(false)}>
-        <LeanMassCalculator onClose={() => setShowLBM(false)} />
-      </Modal>
-
-      {/* GOALS MODAL */}
-      <Modal visible={showGoals} transparent animationType="fade">
-        <View style={s.modalOverlay}>
-          <View style={s.modalCard}>
-            <Text style={s.modalTitle}>Editar Metas Nutricionais</Text>
-            <Text style={s.modalLabel}>Calorias</Text>
-            <TextInput style={s.input} keyboardType="numeric" value={goalCal} onChangeText={setGoalCal} placeholderTextColor="#52525B" />
-            <Text style={s.modalLabel}>Proteína (g)</Text>
-            <TextInput style={s.input} keyboardType="numeric" value={goalProt} onChangeText={setGoalProt} placeholderTextColor="#52525B" />
-            <Text style={s.modalLabel}>Carbos (g)</Text>
-            <TextInput style={s.input} keyboardType="numeric" value={goalCarbs} onChangeText={setGoalCarbs} placeholderTextColor="#52525B" />
-            <Text style={s.modalLabel}>Gordura (g)</Text>
-            <TextInput style={s.input} keyboardType="numeric" value={goalFat} onChangeText={setGoalFat} placeholderTextColor="#52525B" />
-            <View style={s.modalActions}>
-              <TouchableOpacity style={s.modalCancel} onPress={() => setShowGoals(false)}><Text style={s.modalCancelText}>Cancelar</Text></TouchableOpacity>
-              <TouchableOpacity style={s.modalConfirm} onPress={saveGoals}><Text style={s.modalConfirmText}>Salvar</Text></TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* DELETE MODAL */}
+      {/* DELETE ACCOUNT MODAL */}
       <Modal visible={showDeleteModal} transparent animationType="fade">
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
             <Text style={s.modalTitle}>Excluir conta</Text>
-            <Text style={s.modalDesc}>Essa ação é permanente. Digite EXCLUIR para confirmar.</Text>
-            <TextInput style={s.input} value={deleteConfirmText} onChangeText={setDeleteConfirmText} placeholder="EXCLUIR" placeholderTextColor="#52525B" autoCapitalize="characters" />
+            <Text style={s.modalDesc}>
+              Essa ação é permanente. Todos os seus dados serão removidos.
+              Digite EXCLUIR para confirmar.
+            </Text>
+            <TextInput
+              style={s.input}
+              value={deleteConfirmText} onChangeText={setDeleteConfirmText}
+              placeholder="EXCLUIR" placeholderTextColor="#52525B"
+              autoCapitalize="characters"
+            />
             <View style={s.modalActions}>
-              <TouchableOpacity style={s.modalCancel} onPress={() => setShowDeleteModal(false)}><Text style={s.modalCancelText}>Cancelar</Text></TouchableOpacity>
-              <TouchableOpacity style={[s.modalConfirm, { backgroundColor: '#FF4D6D' }]} onPress={handleDeleteAccount} disabled={deleting}>
-                <Text style={[s.modalConfirmText, { color: '#FFF' }]}>{deleting ? 'Excluindo…' : 'Excluir'}</Text>
+              <TouchableOpacity style={s.modalCancel} onPress={() => setShowDeleteModal(false)}>
+                <Text style={s.modalCancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.modalConfirm, { backgroundColor: C.bad }]}
+                onPress={handleDeleteAccount}
+                disabled={deleting}
+              >
+                <Text style={[s.modalConfirmText, { color: '#FFF' }]}>
+                  {deleting ? 'Excluindo…' : 'Excluir'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -630,132 +578,280 @@ export default function ProfileScreen() {
   );
 }
 
+// ─── Subcomponents ────────────────────────────────────────
+function MiniStat({ icon, color, value, label }: {
+  icon: keyof typeof Ionicons.glyphMap; color: string; value: number | string; label: string;
+}) {
+  return (
+    <View style={s.miniStatBtn}>
+      <View style={[s.miniIcon, { backgroundColor: `${color}1A`, borderColor: `${color}33` }]}>
+        <Ionicons name={icon} size={13} color={color} />
+      </View>
+      <Text style={s.miniVal}>{value}</Text>
+      <Text style={s.miniLbl}>{label}</Text>
+    </View>
+  );
+}
+
+function IdentityStat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <View style={s.idStat}>
+      <Text style={s.idStatVal}>{value}</Text>
+      <Text style={s.idStatLbl}>{label}</Text>
+    </View>
+  );
+}
+
+function Divider() {
+  return <View style={s.divider} />;
+}
+
+// ─── Styles ───────────────────────────────────────────────
 const s = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#000' },
-  scrollContent: { padding: 16, paddingBottom: 60 },
+  scroll: { padding: 16, paddingBottom: 80, gap: 0 },
 
-  // Header bar
-  headerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
-  headerTitle: { color: '#FFF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
-  gearBtn: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, borderColor: '#27272A', backgroundColor: '#0A0A0A', alignItems: 'center', justifyContent: 'center' },
-
-  // Hero
-  heroCard: {
-    backgroundColor: '#0A0A0A', borderRadius: 22, borderWidth: 1, borderColor: '#1A1A1A',
-    padding: 24, alignItems: 'center', marginBottom: 16,
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
+  headerTitle: { color: C.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 },
+  headerSubtitle: { color: C.accent2, fontSize: 11, fontWeight: '700', letterSpacing: 1.5, marginTop: 2 },
+  gear: {
+    width: 42, height: 42, borderRadius: 14,
+    borderWidth: 1, borderColor: C.cardBorder,
+    backgroundColor: 'rgba(13,18,28,0.6)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  avatarOuter: { width: 100, height: 100, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  avatarGlow: { position: 'absolute', width: 110, height: 110, borderRadius: 55, backgroundColor: '#22D3EE', opacity: 0.25 },
-  avatarImg: { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: '#22D3EE' },
-  avatarFallback: { width: 90, height: 90, borderRadius: 45, borderWidth: 2.5, borderColor: '#22D3EE', backgroundColor: '#0F2A36', alignItems: 'center', justifyContent: 'center' },
-  avatarInitials: { color: '#FFF', fontSize: 30, fontWeight: '900' },
-  userName: { color: '#FFF', fontSize: 22, fontWeight: '900', letterSpacing: -0.5 },
-  levelPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1.5, borderColor: '#22D3EE', marginTop: 10 },
-  levelText: { color: '#22D3EE', fontWeight: '800', fontSize: 13 },
-  xpHint: { color: '#A1A1AA', fontSize: 12, fontWeight: '500', marginTop: 14 },
-  xpTrack: { width: '100%', height: 6, borderRadius: 3, backgroundColor: '#1A1A1A', marginTop: 8, overflow: 'hidden' },
+
+  sectionLabel: {
+    color: C.textMuted, fontSize: 10, fontWeight: '800',
+    letterSpacing: 1.8, marginBottom: 10, marginTop: 22, marginLeft: 4,
+  },
+
+  // ─── 1. Hero Identity ───
+  heroCard: {
+    backgroundColor: C.card,
+    borderWidth: 1, borderColor: C.cardBorder,
+    borderRadius: 24, padding: 18, overflow: 'hidden',
+  },
+  heroTop: { flexDirection: 'row', alignItems: 'center' },
+  avatarWrap: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
+  avatarGlow: {
+    position: 'absolute', width: 82, height: 82, borderRadius: 41,
+    backgroundColor: C.accent2, opacity: 0.18,
+  },
+  avatar: {
+    width: 64, height: 64, borderRadius: 32,
+    borderWidth: 2, borderColor: C.accent2,
+  },
+  avatarFallback: {
+    width: 64, height: 64, borderRadius: 32,
+    borderWidth: 2, borderColor: C.accent2,
+    backgroundColor: '#0A1A24',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarInitials: { color: C.text, fontSize: 22, fontWeight: '900' },
+  wearableDot: {
+    position: 'absolute', bottom: -2, right: -2,
+    width: 18, height: 18, borderRadius: 9,
+    backgroundColor: C.accent, borderWidth: 2, borderColor: C.bg0,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  userName: { color: C.text, fontSize: 18, fontWeight: '900', letterSpacing: -0.4 },
+  userMeta: { color: C.textDim, fontSize: 11, fontWeight: '500', marginTop: 2 },
+  levelChip: {
+    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 9, paddingVertical: 4,
+    borderRadius: 999, borderWidth: 1, borderColor: `${C.accent2}66`,
+    backgroundColor: `${C.accent2}10`,
+    marginTop: 8,
+  },
+  levelChipText: { color: C.accent2, fontSize: 10, fontWeight: '800', letterSpacing: 0.3 },
+
+  xpBlock: { marginTop: 16 },
+  xpHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  xpLabel: { color: C.textMuted, fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+  xpHint: { color: C.textDim, fontSize: 10, fontWeight: '600' },
+  xpTrack: {
+    height: 5, borderRadius: 3, marginTop: 6,
+    backgroundColor: 'rgba(148,163,184,0.10)', overflow: 'hidden',
+  },
   xpFill: { height: '100%', borderRadius: 3 },
 
-  // Stats row
-  statsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
-  statTile: { flex: 1, backgroundColor: '#0A0A0A', borderRadius: 16, borderWidth: 1, borderColor: '#1A1A1A', padding: 12, alignItems: 'center' },
-  statIconBg: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  statVal: { color: '#FFF', fontSize: 18, fontWeight: '900' },
-  statLabel: { color: '#71717A', fontSize: 9, fontWeight: '700', marginTop: 2, letterSpacing: 0.3 },
+  miniRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  miniStatBtn: {
+    flex: 1, alignItems: 'center',
+    paddingVertical: 10, paddingHorizontal: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    borderWidth: 1, borderColor: 'rgba(148,163,184,0.08)',
+  },
+  miniIcon: {
+    width: 28, height: 28, borderRadius: 9,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, marginBottom: 6,
+  },
+  miniVal: { color: C.text, fontSize: 15, fontWeight: '900' },
+  miniLbl: { color: C.textDim, fontSize: 8, fontWeight: '800', letterSpacing: 0.5, marginTop: 1 },
 
-  // PR card
-  prCard: { backgroundColor: '#1A1408', borderRadius: 18, borderWidth: 1.5, borderColor: '#FBBF2440', padding: 16, marginBottom: 16 },
-  prHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  prTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  prTitleIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#FBBF2422', alignItems: 'center', justifyContent: 'center' },
-  prTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
-  prList: { marginTop: 14, gap: 12 },
-  prRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  prExercise: { color: '#FFF', fontSize: 14, fontWeight: '700' },
-  prSub: { color: '#A1A1AA', fontSize: 11, fontWeight: '500', marginTop: 2 },
-  prValue: { color: '#FBBF24', fontSize: 18, fontWeight: '900' },
+  // ─── 2. Performance Identity ───
+  identityCard: {
+    backgroundColor: C.card,
+    borderRadius: 22, borderWidth: 1.5,
+    padding: 18, overflow: 'hidden',
+  },
+  identityTop: { flexDirection: 'row', alignItems: 'center' },
+  identityIcon: {
+    width: 52, height: 52, borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  identityEyebrow: { color: C.textMuted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginLeft: 12 },
+  identityLabel: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4, marginLeft: 12, marginTop: 2 },
+  identitySubtitle: { color: C.textMuted, fontSize: 13, fontWeight: '500', marginTop: 12, lineHeight: 18 },
+  identityStatsRow: {
+    flexDirection: 'row', marginTop: 14, paddingTop: 14,
+    borderTopWidth: 1, borderTopColor: 'rgba(148,163,184,0.10)',
+    alignItems: 'center',
+  },
+  idStat: { flex: 1, alignItems: 'center' },
+  idStatVal: { color: C.text, fontSize: 16, fontWeight: '900' },
+  idStatLbl: { color: C.textDim, fontSize: 9, fontWeight: '700', letterSpacing: 0.5, marginTop: 2 },
+  idStatDivider: { width: 1, height: 28, backgroundColor: 'rgba(148,163,184,0.15)' },
 
-  // Generic card
-  cardPlain: { backgroundColor: '#0A0A0A', borderRadius: 18, borderWidth: 1, borderColor: '#1A1A1A', padding: 14, marginBottom: 16 },
-  cardTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  cardTitle: { color: '#FFF', fontSize: 16, fontWeight: '800' },
-  linkText: { color: '#22D3EE', fontSize: 12, fontWeight: '700' },
-  divider: { height: 1, backgroundColor: '#1A1A1A', marginVertical: 4 },
+  // ─── 3. Biohacker Traits ───
+  traitsCard: {
+    backgroundColor: C.card, borderRadius: 18,
+    borderWidth: 1, borderColor: C.cardBorder,
+    padding: 14, minHeight: 60,
+  },
+  traitsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  traitChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 11, paddingVertical: 7,
+    borderRadius: 999, borderWidth: 1,
+  },
+  traitText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.2 },
+  emptyHint: { color: C.textDim, fontSize: 12, textAlign: 'center', paddingVertical: 8 },
 
-  // Menu row
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  menuIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  menuLabel: { color: '#FFF', fontSize: 14, fontWeight: '600' },
-  menuSub: { color: '#71717A', fontSize: 11, fontWeight: '500', marginTop: 2 },
-  proBadge: { backgroundColor: '#FBBF2422', borderColor: '#FBBF24', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  proBadgeText: { color: '#FBBF24', fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
-  freeBadge: { backgroundColor: '#22E59A22', borderColor: '#22E59A', borderWidth: 1, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  freeBadgeText: { color: '#22E59A', fontSize: 10, fontWeight: '900', letterSpacing: 0.3 },
+  // ─── 4. VythaLab+ ───
+  proActiveCard: {
+    borderRadius: 22, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: `${C.accent}40`,
+    backgroundColor: C.card, padding: 18,
+  },
+  proUpgradeCard: {
+    borderRadius: 22, overflow: 'hidden',
+    borderWidth: 1.5, borderColor: `${C.accent2}40`,
+    padding: 18,
+  },
+  proHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  proDiamond: {
+    width: 38, height: 38, borderRadius: 12,
+    backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center',
+  },
+  proDiamondMuted: {
+    width: 38, height: 38, borderRadius: 12,
+    backgroundColor: `${C.accent2}1F`,
+    borderWidth: 1, borderColor: `${C.accent2}60`,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  proActiveTitle: { color: C.text, fontSize: 17, fontWeight: '900', letterSpacing: -0.3 },
+  proActiveSub: { color: C.textMuted, fontSize: 12, fontWeight: '500', marginTop: 2 },
+  proUpgradeTitle: { color: C.text, fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
+  proUpgradeSub: { color: C.accent2, fontSize: 11, fontWeight: '700', letterSpacing: 0.5, marginTop: 2 },
+  proPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 9, paddingVertical: 4,
+    borderRadius: 999, borderWidth: 1, borderColor: C.accent,
+    backgroundColor: `${C.accent}15`,
+  },
+  proPillDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
+  proPillText: { color: C.accent, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  proPitch: { color: C.textMuted, fontSize: 12, fontWeight: '500', marginTop: 12, lineHeight: 17 },
+  proFeatureGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 },
+  proFeatChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    paddingHorizontal: 9, paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,229,255,0.08)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.20)',
+  },
+  proFeatText: { color: C.text, fontSize: 10, fontWeight: '700' },
+  manageBtn: {
+    marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    paddingVertical: 10, borderRadius: 12,
+    borderWidth: 1, borderColor: `${C.accent2}40`,
+    backgroundColor: 'rgba(0,229,255,0.06)',
+  },
+  manageBtnText: { color: C.accent2, fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
+  upgradeBtn: {
+    marginTop: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    paddingVertical: 12, borderRadius: 14,
+  },
+  upgradeBtnText: { color: '#000', fontSize: 14, fontWeight: '900', letterSpacing: 0.3 },
 
-  // Macro rings
-  macroRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6 },
-  macroCol: { flex: 1, alignItems: 'center' },
-  ringWrap: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
-  ringTrack: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 4 },
-  ringFill: { position: 'absolute', width: 64, height: 64, borderRadius: 32, borderWidth: 4 },
-  ringInner: { alignItems: 'center', justifyContent: 'center' },
-  ringValue: { color: '#FFF', fontSize: 12, fontWeight: '900' },
-  ringUnit: { color: '#71717A', fontSize: 9, fontWeight: '700' },
-  ringMax: { color: '#71717A', fontSize: 9, fontWeight: '500' },
-  macroLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '700', marginTop: 6, textTransform: 'uppercase' },
+  // ─── 5. Groups (Personalization & Account) ───
+  groupCard: {
+    backgroundColor: C.card, borderRadius: 18,
+    borderWidth: 1, borderColor: C.cardBorder,
+    paddingHorizontal: 14, paddingVertical: 4,
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  rowIcon: {
+    width: 34, height: 34, borderRadius: 10,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+  },
+  rowLabel: { color: C.text, fontSize: 13, fontWeight: '700' },
+  rowSub: { color: C.textDim, fontSize: 10, fontWeight: '500', marginTop: 2 },
+  rowBadge: {
+    paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6,
+    backgroundColor: `${C.warn}1A`, borderWidth: 1, borderColor: C.warn,
+  },
+  rowBadgeText: { color: C.warn, fontSize: 9, fontWeight: '900', letterSpacing: 0.3 },
+  divider: { height: 1, backgroundColor: 'rgba(148,163,184,0.08)', marginVertical: 0 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
 
-  // Pro hero
-  proHero: { borderRadius: 22, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: '#22D3EE40' },
-  proHeroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  proHeroTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', letterSpacing: -0.3 },
-  proCheck: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  proCheckText: { color: '#D4D4D8', fontSize: 13, fontWeight: '500' },
-  upgradeBtn: { marginTop: 18, height: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
-  upgradeBtnText: { color: '#000', fontWeight: '900', fontSize: 16 },
-
-  // Section card
-  sectionCard: { backgroundColor: '#0A0A0A', borderRadius: 18, borderWidth: 1, borderColor: '#1A1A1A', padding: 14, marginBottom: 12 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  sectionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  sectionTitle: { flex: 1, color: '#FFF', fontSize: 16, fontWeight: '800' },
-
-  // Goal item
-  goalItem: { marginBottom: 14 },
-  goalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 },
-  goalLabel: { color: '#FFF', fontSize: 13, fontWeight: '600' },
-  goalValue: { color: '#71717A', fontSize: 12, fontWeight: '500' },
-  goalTrack: { height: 8, borderRadius: 4, backgroundColor: '#1A1A1A', overflow: 'hidden' },
-  goalFill: { height: '100%', borderRadius: 4 },
-  goalPct: { color: '#22E59A', fontSize: 11, fontWeight: '700', marginTop: 4 },
-
-  // Pro compact
-  proCompactWrap: { marginBottom: 16 },
-  proCompact: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 18 },
-  proCompactTitle: { color: '#000', fontSize: 16, fontWeight: '900' },
-  proCompactSub: { color: '#000A', fontSize: 12, fontWeight: '500' },
-
-  // Auth buttons
-  logoutBtn: { marginTop: 8, borderWidth: 1, borderColor: '#2563EB50', backgroundColor: '#2563EB10', borderRadius: 18, height: 56, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 },
-  logoutText: { color: '#60A5FA', fontWeight: '700', fontSize: 16 },
-  deleteBtn: { marginTop: 12, borderWidth: 1, borderColor: '#FF4D6D40', backgroundColor: '#FF4D6D10', borderRadius: 18, height: 56, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 },
-  deleteText: { color: '#FF4D6D', fontWeight: '700', fontSize: 16 },
+  // ─── 6. Wearables ───
+  wearableCard: {
+    backgroundColor: C.card, borderRadius: 18,
+    borderWidth: 1, borderColor: C.cardBorder,
+    padding: 14,
+  },
+  wearableHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  wearableIcon: {
+    width: 44, height: 44, borderRadius: 13, borderWidth: 1.5,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  wearableProvider: { color: C.text, fontSize: 14, fontWeight: '800' },
+  wearableSync: { color: C.textMuted, fontSize: 11, fontWeight: '500', marginTop: 2 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  wearableManage: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    marginTop: 12, paddingVertical: 10, paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,229,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.20)',
+  },
+  wearableManageText: { color: C.accent2, fontSize: 12, fontWeight: '800' },
 
   // Footer
-  footerLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 22 },
-  footerLink: { color: '#A1A1AA', fontSize: 12, fontWeight: '500', textDecorationLine: 'underline' },
-  footerDot: { color: '#52525B' },
-  footerVersion: { color: '#52525B', fontSize: 11, textAlign: 'center', marginTop: 12 },
+  footerVersion: { color: C.textDim, fontSize: 10, fontWeight: '600', textAlign: 'center', marginTop: 28 },
 
-  // Modals
+  // Modal
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
-  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 14, padding: 24, borderWidth: 1, borderColor: '#27272A' },
-  modalTitle: { color: '#FFF', fontSize: 18, fontWeight: '900', marginBottom: 8 },
-  modalDesc: { color: '#A1A1AA', fontSize: 13, marginBottom: 14 },
-  modalLabel: { color: '#A1A1AA', fontSize: 11, fontWeight: '700', marginTop: 8, marginBottom: 4 },
-  input: { backgroundColor: '#121212', borderRadius: 10, padding: 12, fontSize: 14, color: '#FFF', borderWidth: 1, borderColor: '#27272A' },
-  modalActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  modalCancel: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#27272A' },
-  modalCancelText: { color: '#FFF', fontWeight: '700' },
-  modalConfirm: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#22D3EE' },
-  modalConfirmText: { color: '#000', fontWeight: '900' },
+  modalCard: { backgroundColor: '#0A0F1A', borderWidth: 1, borderColor: C.cardBorder, borderRadius: 22, padding: 22 },
+  modalTitle: { color: C.text, fontSize: 19, fontWeight: '900' },
+  modalDesc: { color: C.textMuted, fontSize: 13, marginTop: 8, marginBottom: 16, lineHeight: 18 },
+  input: {
+    color: C.text, fontSize: 14, fontWeight: '700',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderWidth: 1, borderColor: C.cardBorder,
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12,
+  },
+  modalActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  modalCancel: {
+    flex: 1, paddingVertical: 12, borderRadius: 12,
+    borderWidth: 1, borderColor: C.cardBorder, alignItems: 'center',
+  },
+  modalCancelText: { color: C.textMuted, fontWeight: '800' },
+  modalConfirm: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
+  modalConfirmText: { fontWeight: '900' },
 });
