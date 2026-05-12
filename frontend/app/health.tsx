@@ -1,16 +1,22 @@
 /**
- * Saúde — dedicated wearable / Health Connect screen.
- * Shows full set of metrics and 7-day trend graphs:
- *   - Passos com meta editável
- *   - Calorias ativas e distância
- *   - FC repouso (mini line chart)
- *   - HRV (mini line chart)
- *   - Sono última noite com estágios + score
- *   - Sono dos últimos 7 dias (barras)
- *   - SpO2 (se disponível)
+ * Saúde — Biohacking Lab.
  *
- * Connects to Android Health Connect via lib/healthSync.ts.
- * On iOS / web: shows informational empty state.
+ * Repositioned from a "metrics container" into an AI-driven bio-performance
+ * intelligence panel. Sections (top → bottom):
+ *
+ *   1. Health Status Hero  ── readiness score + 4 vital chips (HRV, sleep,
+ *                              stress, recovery) with pulsing glow ring.
+ *   2. AI Health Insights  ── correlation cards generated from biosignals.
+ *   3. Sleep Analytics     ── score + 7-day trend + interpretation.
+ *   4. Nervous System      ── HRV interpretation + load tier.
+ *   5. Cardiovascular      ── resting HR contextualized.
+ *   6. Activity Compact    ── steps + active kcal + distance in one row.
+ *   7. Wearable hub        ── compact connect card (moved to bottom).
+ *
+ * Backed by:
+ *   - GET /api/health/today         (current biosignals)
+ *   - GET /api/health/readiness     (personalized score + components)
+ *   - GET /api/health/history?days  (sparkline series)
  */
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
@@ -21,22 +27,43 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
-  Modal,
-  TextInput,
-  ActivityIndicator,
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Svg, { Path, Line, Circle, Rect, G } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient as SvgGrad, Stop, Polyline } from 'react-native-svg';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withRepeat,
+  withSequence,
+  Easing,
+} from 'react-native-reanimated';
+import { LinearGradient } from 'expo-linear-gradient';
 import SafeScreen from '../components/SafeScreen';
-import ProgressRing from '../components/ProgressRing';
 import HealthSync from '../lib/healthSync';
 import { useHealthToday } from '../hooks/useHealthToday';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
+// ─── Palette ────────────────────────────────────────────
+const C = {
+  bg0: '#000814',
+  bg1: '#020617',
+  surface: 'rgba(13,18,28,0.85)',
+  surfaceBorder: 'rgba(0,229,255,0.08)',
+  text: '#FFFFFF',
+  textMuted: '#94A3B8',
+  textDim: '#64748B',
+  accent: '#00F5A0',
+  accent2: '#00E5FF',
+  warn: '#FBBF24',
+  bad: '#F87171',
+  purple: '#A78BFA',
+};
+
+// ─── Types ──────────────────────────────────────────────
 type HistoryRow = {
   date: string;
   steps: number;
@@ -45,613 +72,541 @@ type HistoryRow = {
   resting_hr: number | null;
   hrv_ms: number | null;
   sleep_total_min: number | null;
-  sleep_deep_min: number | null;
-  sleep_rem_min: number | null;
   sleep_score: number | null;
 };
 
-function fmtHM(min: number | null) {
-  if (min == null || min <= 0) return '--';
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return `${h}h ${m.toString().padStart(2, '0')}`;
-}
+type ReadinessComp = { score: number; weight: number; note: string };
+type Readiness = {
+  score: number;
+  tier: 'optimal' | 'moderate' | 'fatigue';
+  components: { sleep: ReadinessComp; rhr: ReadinessComp; hrv: ReadinessComp; load: ReadinessComp };
+  tdee_est: number | null;
+  signals: {
+    sleep_min: number | null;
+    resting_hr: number | null;
+    hrv_ms: number | null;
+    kcal_burned_avg_7d: number;
+  };
+};
 
-// Tiny SVG line chart helper — values can have nulls (drawn as gaps).
-function MiniLine({
-  values,
-  width,
-  height,
-  color,
-  fill,
-  showDots = true,
-}: {
-  values: (number | null)[];
-  width: number;
-  height: number;
-  color: string;
-  fill?: string;
-  showDots?: boolean;
-}) {
-  const pad = 6;
-  const w = width - pad * 2;
-  const h = height - pad * 2;
-  const nums = values.filter((v): v is number => typeof v === 'number');
-  if (nums.length === 0) return <View style={{ width, height }} />;
-  const min = Math.min(...nums);
+// ─── Tiny chart helpers ─────────────────────────────────
+function Sparkline({
+  data, color, width = 80, height = 22,
+}: { data: (number | null)[]; color: string; width?: number; height?: number }) {
+  const nums = data.map((v) => (typeof v === 'number' ? v : 0));
+  if (nums.length < 2) return <View style={{ width, height }} />;
   const max = Math.max(...nums);
+  const min = Math.min(...nums);
   const range = max - min || 1;
-  const stepX = values.length > 1 ? w / (values.length - 1) : 0;
-  const yFor = (v: number) => pad + h - ((v - min) / range) * h;
-  const xFor = (i: number) => pad + i * stepX;
-
-  let path = '';
-  let started = false;
-  values.forEach((v, i) => {
-    if (typeof v !== 'number') {
-      started = false;
-      return;
-    }
-    const cmd = !started ? 'M' : 'L';
-    path += `${cmd}${xFor(i)} ${yFor(v)} `;
-    started = true;
-  });
-
+  const stepX = width / (nums.length - 1);
+  const points = nums
+    .map((v, i) => `${(i * stepX).toFixed(1)},${(height - ((v - min) / range) * height).toFixed(1)}`)
+    .join(' ');
   return (
     <Svg width={width} height={height}>
-      {/* baseline */}
-      <Line x1={pad} y1={height - pad} x2={width - pad} y2={height - pad} stroke="#27272A" strokeWidth={1} />
-      {fill && (
-        <Path
-          d={`${path} L${xFor(values.length - 1)} ${height - pad} L${pad} ${height - pad} Z`}
-          fill={fill}
-          opacity={0.18}
+      <Polyline points={points} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+// ─── Animated readiness ring ────────────────────────────
+function HealthRing({ pct, color }: { pct: number; color: string }) {
+  const size = 176;
+  const stroke = 11;
+  const r = (size - stroke) / 2;
+  const circ = 2 * Math.PI * r;
+  const dash = Math.max(0, Math.min(1, pct / 100)) * circ;
+  const glow = useSharedValue(0.4);
+  useEffect(() => {
+    glow.value = withRepeat(
+      withSequence(
+        withTiming(0.85, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
+        withTiming(0.4, { duration: 1700, easing: Easing.inOut(Easing.quad) }),
+      ),
+      -1, true,
+    );
+  }, []);
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
+
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View
+        style={[
+          { position: 'absolute', width: size + 36, height: size + 36, borderRadius: (size + 36) / 2, backgroundColor: color, opacity: 0.12 },
+          glowStyle,
+        ]}
+      />
+      <Svg width={size} height={size}>
+        <Defs>
+          <SvgGrad id="hrgrad" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={color} />
+            <Stop offset="1" stopColor={C.accent2} />
+          </SvgGrad>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} fill="transparent" />
+        <Circle
+          cx={size / 2} cy={size / 2} r={r} stroke="url(#hrgrad)"
+          strokeWidth={stroke} fill="transparent" strokeLinecap="round"
+          strokeDasharray={`${dash} ${circ}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
-      )}
-      <Path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      {showDots &&
-        values.map((v, i) =>
-          typeof v === 'number' ? (
-            <Circle key={i} cx={xFor(i)} cy={yFor(v)} r={2.5} fill={color} />
-          ) : null
-        )}
-    </Svg>
+      </Svg>
+    </View>
   );
 }
 
-// Bar chart for sleep history
-function SleepBars({
-  data,
-  width,
-  height,
-}: {
-  data: { total: number | null; deep: number | null; rem: number | null }[];
-  width: number;
-  height: number;
-}) {
-  const pad = 6;
-  const barGap = 4;
-  const w = width - pad * 2;
-  const h = height - pad * 2;
-  const n = data.length;
-  const barW = (w - (n - 1) * barGap) / n;
-  const allTotals = data.map(d => d.total || 0);
-  const max = Math.max(8 * 60, ...allTotals); // at least 8h for nice scale
-  const yFor = (m: number) => pad + h - (m / max) * h;
-  return (
-    <Svg width={width} height={height}>
-      {/* 8h reference */}
-      <Line x1={pad} y1={yFor(8 * 60)} x2={width - pad} y2={yFor(8 * 60)} stroke="#27272A" strokeDasharray="3,3" />
-      {data.map((d, i) => {
-        const x = pad + i * (barW + barGap);
-        const total = d.total || 0;
-        if (total <= 0) return null;
-        const yTotal = yFor(total);
-        const lightH = h - (yTotal - pad);
-        const deepH = (d.deep || 0) / max * h;
-        const remH = (d.rem || 0) / max * h;
-        return (
-          <G key={i}>
-            <Rect x={x} y={yTotal} width={barW} height={lightH} fill="#A78BFA" rx={2} opacity={0.4} />
-            <Rect x={x} y={yFor(8 * 60)} width={barW} height={Math.min(lightH, deepH)} fill="#7C3AED" rx={2} opacity={0} />
-            <Rect x={x} y={yTotal} width={barW} height={deepH} fill="#7C3AED" rx={2} />
-            <Rect x={x} y={yTotal + deepH} width={barW} height={remH} fill="#22C7FF" rx={2} />
-          </G>
-        );
-      })}
-    </Svg>
-  );
-}
+// ─── Helpers ────────────────────────────────────────────
+const fmtHM = (min: number | null | undefined) => {
+  if (!min || min <= 0) return '—';
+  return `${Math.floor(min / 60)}h ${(min % 60).toString().padStart(2, '0')}m`;
+};
 
-export default function HealthScreen() {
-  const router = useRouter();
-  const { data, syncing, supported, sync, refresh } = useHealthToday({ autoSync: true });
-  const [history, setHistory] = useState<HistoryRow[]>([]);
+const tierLabel = (t: string) =>
+  t === 'optimal' ? 'OPTIMAL' : t === 'moderate' ? 'MODERATE' : 'FATIGUE';
+const tierColor = (t: string) =>
+  t === 'optimal' ? C.accent : t === 'moderate' ? C.warn : C.bad;
+const tierMessage = (t: string) =>
+  t === 'optimal' ? 'Sistema bem regulado — capacidade elevada hoje.'
+  : t === 'moderate' ? 'Recuperação adequada — treino moderado recomendado.'
+  : 'Sinais de fadiga — priorize recuperação e hidratação.';
+
+const nervousSystemLabel = (hrv: number | null | undefined): { label: string; color: string; note: string } => {
+  if (hrv == null || hrv <= 0)
+    return { label: 'NÃO DISPONÍVEL', color: C.textDim, note: 'Conecte seu wearable para medir HRV.' };
+  if (hrv >= 80) return { label: 'OPTIMAL', color: C.accent, note: 'Sistema nervoso bem regulado.' };
+  if (hrv >= 50) return { label: 'BALANCED', color: C.accent2, note: 'Equilíbrio entre estresse e recuperação.' };
+  if (hrv >= 30) return { label: 'ELEVATED', color: C.warn, note: 'Carga de estresse elevada.' };
+  return { label: 'FATIGUED', color: C.bad, note: 'HRV baixa — recuperação prioritária.' };
+};
+
+const cardioContext = (rhr: number | null | undefined): string => {
+  if (rhr == null) return 'Sem dado de FC. Sincronize seu wearable.';
+  if (rhr < 55) return 'FC de repouso atlética — excelente recuperação cardiovascular.';
+  if (rhr < 65) return 'FC de repouso saudável — recuperação cardiovascular estável.';
+  if (rhr < 75) return 'FC de repouso normal — atenção à recuperação após cargas altas.';
+  return 'FC de repouso elevada — sinal de overtraining ou estresse.';
+};
+
+// ─── Main screen ────────────────────────────────────────
+export default function SaudeScreen() {
+  const { data: today, refresh } = useHealthToday({ autoSync: true });
+  const [hist, setHist] = useState<HistoryRow[]>([]);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [permissionState, setPermissionState] =
-    useState<'idle' | 'ok' | 'no_install' | 'denied' | 'unsupported'>('idle');
-  const [showGoalModal, setShowGoalModal] = useState(false);
-  const [goalInput, setGoalInput] = useState('');
+  const [connected, setConnected] = useState<boolean | null>(null);
 
-  const loadHistory = useCallback(async () => {
+  const fetchAll = useCallback(async () => {
     try {
       const token = await AsyncStorage.getItem('session_token');
       if (!token) return;
-      const res = await fetch(`${BACKEND_URL}/api/health/history?days=7`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const j = await res.json();
-        setHistory(j.series || []);
-      }
-    } catch {}
+      const h = { Authorization: `Bearer ${token}` };
+      const [hRes, rRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/health/history?days=7`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/health/readiness`, { headers: h }).catch(() => null),
+      ]);
+      if (hRes && hRes.ok) setHist((await hRes.json()).rows || []);
+      if (rRes && rRes.ok) setReadiness(await rRes.json());
+    } catch (e) { console.log(e); }
   }, []);
 
+  useEffect(() => { fetchAll(); }, [fetchAll]);
   useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
+    HealthSync.isAvailable().then((ok) => setConnected(!!ok));
+  }, []);
 
-  const onConnect = async () => {
-    const r = await HealthSync.ensurePermissions();
-    setPermissionState(r);
-    if (r === 'ok') {
-      await sync();
-      await loadHistory();
-    } else if (r === 'no_install') {
-      Alert.alert(
-        'Health Connect não disponível',
-        'Health Connect é nativo no Android 14+. Em versões anteriores precisa ser instalado da Play Store. Deseja abrir a Play Store?',
-        [
-          { text: 'Cancelar' },
-          {
-            text: 'Abrir',
-            onPress: async () => {
-              try {
-                await HealthSync.openInstaller();
-              } catch {}
-            },
-          },
-        ]
-      );
-    } else if (r === 'denied') {
-      Alert.alert('Permissões negadas', 'Sem permissões não conseguimos importar seus dados de saúde.');
-    } else if (r === 'unsupported') {
-      Alert.alert('Plataforma não suportada', 'Health Connect só está disponível no Android.');
-    }
-  };
-
-  const onRefresh = async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await sync();
-    await refresh();
-    await loadHistory();
+    await Promise.all([refresh(), fetchAll()]);
     setRefreshing(false);
-  };
+  }, [fetchAll, refresh]);
 
-  const saveGoal = async () => {
-    const v = parseInt(goalInput, 10);
-    if (!isNaN(v) && v >= 1000 && v <= 50000) {
-      const token = await AsyncStorage.getItem('session_token');
-      await fetch(`${BACKEND_URL}/api/health/step-goal`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ step_goal: v }),
-      });
-      setShowGoalModal(false);
-      await refresh();
-    } else {
-      Alert.alert('Valor inválido', 'Use um valor entre 1.000 e 50.000');
+  const tColor = readiness ? tierColor(readiness.tier) : C.accent;
+  const tLabel = readiness ? tierLabel(readiness.tier) : '—';
+
+  // Series for sparklines (oldest → newest)
+  const rhrSeries = hist.map((r) => r.resting_hr);
+  const hrvSeries = hist.map((r) => r.hrv_ms);
+  const sleepSeries = hist.map((r) => r.sleep_total_min ?? 0);
+  const stepsSeries = hist.map((r) => r.steps || 0);
+
+  const sleep_min = today.sleep_total_min ?? readiness?.signals.sleep_min ?? 0;
+  const rhr = today.resting_hr ?? readiness?.signals.resting_hr ?? null;
+  const hrv = today.hrv_ms ?? readiness?.signals.hrv_ms ?? null;
+  const ns = nervousSystemLabel(hrv);
+
+  // ─── AI correlation insights ──
+  const insights = useMemo(() => {
+    const out: { icon: any; color: string; text: string }[] = [];
+    if (readiness) {
+      const { components } = readiness;
+      // Lowest-scoring axis = bottleneck
+      const ranked = (Object.entries(components) as [string, ReadinessComp][])
+        .sort((a, b) => a[1].score - b[1].score);
+      const worst = ranked[0];
+      const best = ranked[ranked.length - 1];
+      if (worst[1].score < 70) {
+        out.push({
+          icon: 'alert-circle' as const,
+          color: C.warn,
+          text: `${worst[0].toUpperCase()}: ${worst[1].note}`,
+        });
+      }
+      if (best[1].score >= 85) {
+        out.push({
+          icon: 'sparkles' as const,
+          color: C.accent,
+          text: `${best[0].toUpperCase()}: ${best[1].note}`,
+        });
+      }
     }
+    // Sleep correlation
+    if (sleep_min > 0 && rhr != null) {
+      if (sleep_min < 360 && rhr > 70) {
+        out.push({
+          icon: 'pulse' as const, color: C.bad,
+          text: 'Sono curto coincidiu com FC de repouso elevada — recuperação reduzida.',
+        });
+      } else if (sleep_min >= 480 && rhr < 65) {
+        out.push({
+          icon: 'trending-down' as const, color: C.accent,
+          text: 'Sono longo + FC baixa indicam recuperação cardiovascular ótima.',
+        });
+      }
+    }
+    if (out.length === 0) {
+      out.push({
+        icon: 'analytics' as const, color: C.accent2,
+        text: 'Sistema coletando dados — sincronize seu wearable para análises mais ricas.',
+      });
+    }
+    return out;
+  }, [readiness, sleep_min, rhr]);
+
+  // Compact connect button when wearable not connected
+  const onConnect = async () => {
+    try {
+      const ok = await HealthSync.requestAuthorization();
+      if (ok) {
+        setConnected(true);
+        await refresh();
+        await fetchAll();
+      } else if (Platform.OS !== 'android') {
+        Alert.alert('Indisponível', 'Sincronização via wearable disponível apenas no Android (Health Connect).');
+      }
+    } catch (e) { console.log(e); }
   };
-
-  // Build history series
-  const stepSeries = useMemo(() => history.map(r => r.steps), [history]);
-  const hrSeries = useMemo(() => history.map(r => r.resting_hr), [history]);
-  const hrvSeries = useMemo(() => history.map(r => r.hrv_ms), [history]);
-  const sleepSeries = useMemo(
-    () => history.map(r => ({ total: r.sleep_total_min, deep: r.sleep_deep_min, rem: r.sleep_rem_min })),
-    [history]
-  );
-
-  const stepGoal = data.step_goal || 10000;
-  const stepProg = Math.min(1, data.steps / stepGoal);
-
-  // Sleep stage percentages for the bar
-  const sleepBarSegs = useMemo(() => {
-    const total = data.sleep_total_min || 0;
-    if (total <= 0) return null;
-    const light = data.sleep_light_min || 0;
-    const deep = data.sleep_deep_min || 0;
-    const rem = data.sleep_rem_min || 0;
-    const awake = data.sleep_awake_min || 0;
-    return {
-      light: light / total,
-      deep: deep / total,
-      rem: rem / total,
-      awake: awake / total,
-    };
-  }, [data]);
-
-  const isConnected =
-    data.steps > 0 || data.resting_hr != null || data.sleep_total_min != null || data.hrv_ms != null;
 
   return (
     <SafeScreen>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={26} color="#FFF" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Saúde</Text>
-        <TouchableOpacity onPress={onConnect} disabled={syncing}>
-          {syncing ? (
-            <ActivityIndicator size="small" color="#FFF" />
-          ) : (
-            <Ionicons name="sync" size={22} color="#22C7FF" />
-          )}
-        </TouchableOpacity>
-      </View>
-
+      <LinearGradient colors={[C.bg0, C.bg1, '#000']} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={s.scroll}
+        showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FFF" />}
       >
-        {!supported && (
-          <View style={styles.iosBanner}>
-            <Ionicons name="information-circle" size={18} color="#22C7FF" />
-            <Text style={styles.iosBannerText}>
-              {Platform.OS === 'ios'
-                ? 'No iOS o suporte usa Apple Health (em breve). Por enquanto a sincronização só está disponível no Android.'
-                : 'Esta tela mostra dados sincronizados do Android Health Connect.'}
-            </Text>
+        {/* ─── HEADER ─── */}
+        <View style={s.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>Saúde</Text>
+            <Text style={s.subtitle}>Performance Intelligence</Text>
           </View>
-        )}
-
-        {supported && !isConnected && (
-          <TouchableOpacity style={styles.connectBig} onPress={onConnect} activeOpacity={0.85}>
-            <Ionicons name="watch" size={28} color="#000" />
-            <View style={{ flex: 1, marginLeft: 14 }}>
-              <Text style={styles.connectBigTitle}>Conectar smartwatch</Text>
-              <Text style={styles.connectBigSub}>
-                VythaLab lê seus dados do Android Health Connect — funciona com Mi Fitness, Samsung Health, Fitbit, Garmin, Polar, Huawei Health e mais.
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#000" />
-          </TouchableOpacity>
-        )}
-
-        {/* Steps + active calories */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Passos hoje</Text>
-            <TouchableOpacity onPress={() => { setGoalInput(String(stepGoal)); setShowGoalModal(true); }}>
-              <Text style={styles.miniLink}>Editar meta</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.row}>
-            <ProgressRing
-              size={104}
-              strokeWidth={9}
-              progress={stepProg}
-              color={stepProg >= 1 ? '#22C55E' : '#22C7FF'}
-              centerLabel={data.steps.toLocaleString('pt-BR')}
-              centerSubLabel="PASSOS"
-            />
-            <View style={{ flex: 1, marginLeft: 16, gap: 10 }}>
-              <View>
-                <Text style={styles.statLabel}>META</Text>
-                <Text style={styles.statValue}>{stepGoal.toLocaleString('pt-BR')}</Text>
-              </View>
-              <View>
-                <Text style={styles.statLabel}>CAL. ATIVAS</Text>
-                <Text style={[styles.statValue, { color: '#FB923C' }]}>
-                  {Math.round(data.active_kcal)} kcal
-                </Text>
-              </View>
-              <View>
-                <Text style={styles.statLabel}>DISTÂNCIA</Text>
-                <Text style={styles.statValue}>{(data.distance_m / 1000).toFixed(2)} km</Text>
-              </View>
-            </View>
-          </View>
-
-          {history.length > 0 && (
-            <View style={{ marginTop: 16 }}>
-              <Text style={styles.miniHeader}>Últimos 7 dias</Text>
-              <MiniLine
-                values={stepSeries}
-                width={300}
-                height={70}
-                color="#22C7FF"
-                fill="#22C7FF"
-              />
-            </View>
-          )}
         </View>
 
-        {/* Heart rate */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="heart" size={18} color="#EF4444" />
-              <Text style={styles.cardTitle}>Frequência cardíaca</Text>
+        {/* ─── HEALTH STATUS HERO ─── */}
+        <View style={[s.card, s.hero, { borderColor: `${tColor}40` }]}>
+          <View style={s.heroTop}>
+            <Text style={s.heroEyebrow}>HEALTH STATUS</Text>
+            <View style={[s.heroPill, { borderColor: tColor }]}>
+              <View style={[s.heroPillDot, { backgroundColor: tColor }]} />
+              <Text style={[s.heroPillText, { color: tColor }]}>{tLabel}</Text>
             </View>
           </View>
-          <View style={styles.hrRow}>
-            <View style={styles.hrTile}>
-              <Text style={styles.hrValue}>
-                {data.resting_hr ?? '--'}
-                <Text style={styles.hrUnit}> bpm</Text>
-              </Text>
-              <Text style={styles.hrLabel}>Repouso</Text>
-            </View>
-            <View style={styles.hrTile}>
-              <Text style={styles.hrValue}>
-                {data.avg_hr ?? '--'}
-                <Text style={styles.hrUnit}> bpm</Text>
-              </Text>
-              <Text style={styles.hrLabel}>Média do dia</Text>
-            </View>
-            <View style={styles.hrTile}>
-              <Text style={styles.hrValue}>
-                {data.spo2 ?? '--'}
-                <Text style={styles.hrUnit}> %</Text>
-              </Text>
-              <Text style={styles.hrLabel}>SpO₂</Text>
+          <View style={s.heroBody}>
+            <HealthRing pct={readiness?.score ?? 0} color={tColor} />
+            <View style={s.heroCenterOverlay}>
+              <Text style={s.ringLbl}>READINESS</Text>
+              <Text style={[s.ringVal, { color: tColor }]}>{readiness?.score ?? '—'}</Text>
+              <Text style={s.ringTier}>{tLabel}</Text>
             </View>
           </View>
-          {history.length > 0 && (
-            <View style={{ marginTop: 12 }}>
-              <Text style={styles.miniHeader}>FC em repouso · 7 dias</Text>
-              <MiniLine values={hrSeries} width={300} height={70} color="#EF4444" fill="#EF4444" />
-            </View>
-          )}
+          <Text style={s.heroMsg}>{readiness ? tierMessage(readiness.tier) : 'Sincronizando dados…'}</Text>
+          <View style={s.heroChipsRow}>
+            <VitalChip label="HRV" value={hrv != null ? `${hrv}ms` : '—'} color={ns.color} />
+            <VitalChip label="Sleep" value={fmtHM(sleep_min)} color={C.purple} />
+            <VitalChip label="RHR" value={rhr != null ? `${rhr}bpm` : '—'} color="#FB923C" />
+            <VitalChip label="TDEE" value={readiness?.tdee_est ? `${Math.round(readiness.tdee_est / 100) / 10}k` : '—'} color={C.accent2} />
+          </View>
         </View>
 
-        {/* HRV */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="pulse" size={18} color="#22C7FF" />
-              <Text style={styles.cardTitle}>HRV (RMSSD)</Text>
+        {/* ─── AI HEALTH INSIGHTS ─── */}
+        <View style={[s.card]}>
+          <View style={s.cardHeader}>
+            <View style={s.cardHeaderLeft}>
+              <View style={s.aiBadge}><Ionicons name="sparkles" size={11} color="#000" /></View>
+              <Text style={s.cardTitle}>AI Health Insights</Text>
             </View>
-            <Text style={styles.hrvBadge}>Recuperação</Text>
           </View>
-          <Text style={[styles.hrValue, { fontSize: 28 }]}>
-            {data.hrv_ms ?? '--'}
-            <Text style={styles.hrUnit}> ms</Text>
-          </Text>
-          <Text style={styles.hrLabel}>
-            Maior HRV geralmente indica melhor recuperação e menor stress.
-          </Text>
-          {history.length > 0 && (
-            <View style={{ marginTop: 12 }}>
-              <Text style={styles.miniHeader}>HRV · 7 dias</Text>
-              <MiniLine values={hrvSeries} width={300} height={70} color="#22C7FF" fill="#22C7FF" />
-            </View>
-          )}
+          <View style={{ gap: 10, marginTop: 12 }}>
+            {insights.map((ins, i) => (
+              <View key={i} style={s.insightRow}>
+                <View style={[s.insightIcon, { backgroundColor: `${ins.color}1A`, borderColor: `${ins.color}40` }]}>
+                  <Ionicons name={ins.icon} size={14} color={ins.color} />
+                </View>
+                <Text style={s.insightText} numberOfLines={3}>{ins.text}</Text>
+              </View>
+            ))}
+          </View>
         </View>
 
-        {/* Sleep */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Ionicons name="moon" size={18} color="#A78BFA" />
-              <Text style={styles.cardTitle}>Sono</Text>
+        {/* ─── SLEEP ANALYTICS ─── */}
+        <View style={[s.card]}>
+          <View style={s.cardHeader}>
+            <Text style={s.cardTitle}>Sleep Analytics</Text>
+            <Sparkline data={sleepSeries} color={C.purple} width={70} height={20} />
+          </View>
+          <View style={s.bigRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bigValue}>{fmtHM(sleep_min)}</Text>
+              <Text style={s.bigLabel}>última noite</Text>
             </View>
-            {data.sleep_score != null && (
-              <View style={styles.scorePill}>
-                <Text style={styles.scoreText}>{data.sleep_score}</Text>
+            {today.sleep_score != null && (
+              <View style={s.scorePill}>
+                <Text style={[s.scoreNum, { color: C.purple }]}>{Math.round(today.sleep_score)}</Text>
+                <Text style={s.scoreLbl}>sleep score</Text>
               </View>
             )}
           </View>
-          <Text style={[styles.hrValue, { fontSize: 28 }]}>{fmtHM(data.sleep_total_min)}</Text>
-          {sleepBarSegs && (
-            <View style={styles.sleepBar}>
-              <View style={[styles.sleepSeg, { flex: sleepBarSegs.deep, backgroundColor: '#7C3AED' }]} />
-              <View style={[styles.sleepSeg, { flex: sleepBarSegs.rem, backgroundColor: '#22C7FF' }]} />
-              <View style={[styles.sleepSeg, { flex: sleepBarSegs.light, backgroundColor: '#A78BFA' }]} />
-              <View style={[styles.sleepSeg, { flex: sleepBarSegs.awake, backgroundColor: '#52525B' }]} />
-            </View>
-          )}
-          <View style={styles.sleepLegend}>
-            <View style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: '#7C3AED' }]} />
-              <Text style={styles.legendText}>Profundo {fmtHM(data.sleep_deep_min)}</Text>
-            </View>
-            <View style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: '#22C7FF' }]} />
-              <Text style={styles.legendText}>REM {fmtHM(data.sleep_rem_min)}</Text>
-            </View>
-            <View style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: '#A78BFA' }]} />
-              <Text style={styles.legendText}>Leve {fmtHM(data.sleep_light_min)}</Text>
-            </View>
-            <View style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: '#52525B' }]} />
-              <Text style={styles.legendText}>Acordado {fmtHM(data.sleep_awake_min)}</Text>
-            </View>
+          <View style={s.subStatsRow}>
+            <SubStat label="Profundo" value={fmtHM(today.sleep_deep_min)} color={C.purple} />
+            <SubStat label="REM" value={fmtHM(today.sleep_rem_min)} color={C.accent2} />
+            <SubStat label="Acordado" value={fmtHM(today.sleep_awake_min)} color={C.warn} />
           </View>
-          {history.length > 0 && (
-            <View style={{ marginTop: 14 }}>
-              <Text style={styles.miniHeader}>Sono · últimos 7 dias</Text>
-              <SleepBars data={sleepSeries} width={300} height={90} />
+          {readiness && (
+            <View style={[s.interpretBox, { borderColor: `${C.purple}40`, backgroundColor: `${C.purple}10` }]}>
+              <Ionicons name="moon" size={14} color={C.purple} />
+              <Text style={s.interpretText}>{readiness.components.sleep.note}</Text>
             </View>
           )}
         </View>
 
-        {data.source && (
-          <View style={styles.sourceRow}>
-            <Ionicons name="cloud-done-outline" size={14} color="#71717A" />
-            <Text style={styles.sourceText}>Fonte: {data.source}</Text>
+        {/* ─── NERVOUS SYSTEM / HRV ─── */}
+        <View style={[s.card]}>
+          <View style={s.cardHeader}>
+            <Text style={s.cardTitle}>Nervous System</Text>
+            <Sparkline data={hrvSeries} color={ns.color} width={70} height={20} />
           </View>
+          <View style={s.bigRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bigValue}>{hrv != null ? `${hrv}` : '—'}<Text style={s.bigUnit}> ms</Text></Text>
+              <Text style={s.bigLabel}>HRV (rMSSD)</Text>
+            </View>
+            <View style={[s.statePill, { borderColor: ns.color, backgroundColor: `${ns.color}12` }]}>
+              <Text style={[s.stateText, { color: ns.color }]}>{ns.label}</Text>
+            </View>
+          </View>
+          <View style={[s.interpretBox, { borderColor: `${ns.color}40`, backgroundColor: `${ns.color}10` }]}>
+            <Ionicons name="pulse" size={14} color={ns.color} />
+            <Text style={s.interpretText}>{ns.note}</Text>
+          </View>
+        </View>
+
+        {/* ─── CARDIOVASCULAR ─── */}
+        <View style={[s.card]}>
+          <View style={s.cardHeader}>
+            <Text style={s.cardTitle}>Cardiovascular</Text>
+            <Sparkline data={rhrSeries} color="#FB923C" width={70} height={20} />
+          </View>
+          <View style={s.bigRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.bigValue}>{rhr != null ? rhr : '—'}<Text style={s.bigUnit}> bpm</Text></Text>
+              <Text style={s.bigLabel}>FC de repouso</Text>
+            </View>
+            {today.avg_hr ? (
+              <View style={s.scorePill}>
+                <Text style={[s.scoreNum, { color: '#FB923C' }]}>{Math.round(today.avg_hr)}</Text>
+                <Text style={s.scoreLbl}>FC média</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={[s.interpretBox, { borderColor: 'rgba(251,146,60,0.35)', backgroundColor: 'rgba(251,146,60,0.08)' }]}>
+            <Ionicons name="heart" size={14} color="#FB923C" />
+            <Text style={s.interpretText}>{cardioContext(rhr)}</Text>
+          </View>
+        </View>
+
+        {/* ─── ACTIVITY (compact) ─── */}
+        <View style={[s.card]}>
+          <View style={s.cardHeader}>
+            <Text style={s.cardTitle}>Atividade</Text>
+            <Sparkline data={stepsSeries} color={C.accent} width={70} height={20} />
+          </View>
+          <View style={s.actRow}>
+            <ActStat label="Passos" value={today.steps ? today.steps.toLocaleString('pt-BR') : '—'} color={C.accent} />
+            <ActStat label="Kcal ativ." value={today.active_kcal > 0 ? Math.round(today.active_kcal).toString() : '—'} color={C.warn} />
+            <ActStat
+              label="Distância"
+              value={today.distance_m > 0 ? `${(today.distance_m / 1000).toFixed(1)}km` : '—'}
+              color={C.accent2}
+            />
+          </View>
+        </View>
+
+        {/* ─── WEARABLE (compact, bottom) ─── */}
+        {connected === false && (
+          <TouchableOpacity activeOpacity={0.85} onPress={onConnect} style={[s.card, s.connectCard]}>
+            <View style={s.connectIconBox}>
+              <Ionicons name="watch-outline" size={20} color={C.accent2} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.connectTitle}>Conectar seu wearable</Text>
+              <Text style={s.connectSubtitle}>
+                Desbloqueia análise de HRV, sono profundo e recuperação.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+          </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          style={styles.privacyBtn}
-          onPress={() =>
-            Alert.alert(
-              'Apagar dados sincronizados?',
-              'Isso remove todo o histórico de Saúde do VythaLab. Os dados originais no Health Connect permanecem.',
-              [
-                { text: 'Cancelar', style: 'cancel' },
-                {
-                  text: 'Apagar',
-                  style: 'destructive',
-                  onPress: async () => {
-                    const token = await AsyncStorage.getItem('session_token');
-                    await fetch(`${BACKEND_URL}/api/health/clear`, {
-                      method: 'DELETE',
-                      headers: { Authorization: `Bearer ${token}` },
-                    });
-                    setHistory([]);
-                    refresh();
-                  },
-                },
-              ]
-            )
-          }
-        >
-          <Ionicons name="trash-outline" size={14} color="#A1A1AA" />
-          <Text style={styles.privacyText}>Apagar dados de saúde sincronizados</Text>
-        </TouchableOpacity>
+        <View style={{ height: 24 }} />
       </ScrollView>
-
-      <Modal visible={showGoalModal} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Meta de passos</Text>
-            <TextInput
-              style={styles.modalInput}
-              keyboardType="number-pad"
-              placeholder="10000"
-              placeholderTextColor="#71717A"
-              value={goalInput}
-              onChangeText={setGoalInput}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => setShowGoalModal(false)}>
-                <Text style={styles.modalCancelText}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={saveGoal}>
-                <Text style={styles.modalConfirmText}>Salvar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SafeScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#27272A',
-  },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '900', color: '#FFF' },
-  scroll: { flex: 1 },
-  scrollContent: { padding: 16, paddingBottom: 80 },
-  iosBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#0F1F2C',
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#22C7FF',
-    marginBottom: 12,
-  },
-  iosBannerText: { flex: 1, color: '#A1A1AA', fontSize: 12, lineHeight: 17 },
-  connectBig: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#22C7FF',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
-  },
-  connectBigTitle: { color: '#000', fontSize: 16, fontWeight: '900' },
-  connectBigSub: { color: '#0F1F2C', fontSize: 11, fontWeight: '500', marginTop: 4, lineHeight: 15 },
+// ─── Sub-widgets ────────────────────────────────────────
+function VitalChip({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={[s.vChip, { borderColor: `${color}40`, backgroundColor: `${color}0F` }]}>
+      <Text style={[s.vChipVal, { color }]}>{value}</Text>
+      <Text style={s.vChipLbl}>{label}</Text>
+    </View>
+  );
+}
+function SubStat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={s.subStat}>
+      <View style={[s.subStatDot, { backgroundColor: color }]} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.subStatVal}>{value}</Text>
+        <Text style={s.subStatLbl}>{label}</Text>
+      </View>
+    </View>
+  );
+}
+function ActStat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={s.actStat}>
+      <Text style={[s.actVal, { color }]}>{value}</Text>
+      <Text style={s.actLbl}>{label}</Text>
+    </View>
+  );
+}
+
+// ─── Styles ─────────────────────────────────────────────
+const s = StyleSheet.create({
+  scroll: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 },
+  header: { marginBottom: 12 },
+  title: { color: C.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
+  subtitle: { color: C.textMuted, fontSize: 12, fontWeight: '600', marginTop: 2, letterSpacing: 0.3 },
+
   card: {
-    backgroundColor: '#0A0A0A',
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: C.surface,
+    borderRadius: 22,
+    padding: 18,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#27272A',
+    borderColor: C.surfaceBorder,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
+  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardTitle: { color: C.text, fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
+  aiBadge: { width: 18, height: 18, borderRadius: 6, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+
+  // ── Hero ──
+  hero: { paddingBottom: 18 },
+  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  heroEyebrow: { color: C.textDim, fontSize: 10, fontWeight: '900', letterSpacing: 2.5 },
+  heroPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+    borderWidth: 1, backgroundColor: 'rgba(0,0,0,0.3)',
   },
-  cardTitle: { color: '#FFF', fontSize: 15, fontWeight: '800' },
-  miniLink: { color: '#22C7FF', fontSize: 12, fontWeight: '700' },
-  miniHeader: { color: '#71717A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 6 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  statLabel: { color: '#71717A', fontSize: 9, fontWeight: '900', letterSpacing: 0.5, textTransform: 'uppercase' },
-  statValue: { color: '#FFF', fontSize: 16, fontWeight: '900', marginTop: 2 },
-  hrRow: { flexDirection: 'row', gap: 8 },
-  hrTile: { flex: 1, backgroundColor: '#121212', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#27272A' },
-  hrValue: { color: '#FFF', fontSize: 22, fontWeight: '900' },
-  hrUnit: { color: '#71717A', fontSize: 12, fontWeight: '600' },
-  hrLabel: { color: '#A1A1AA', fontSize: 10, fontWeight: '600', marginTop: 4, lineHeight: 14 },
-  hrvBadge: {
-    color: '#22C7FF',
-    fontSize: 10,
-    fontWeight: '900',
-    backgroundColor: '#0F2C36',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+  heroPillDot: { width: 6, height: 6, borderRadius: 3 },
+  heroPillText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
+  heroBody: { alignItems: 'center', paddingVertical: 12, position: 'relative' },
+  heroCenterOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  ringLbl: { color: C.textDim, fontSize: 9, fontWeight: '900', letterSpacing: 3, marginBottom: 4 },
+  ringVal: { fontSize: 52, fontWeight: '900', letterSpacing: -2, lineHeight: 56 },
+  ringTier: { color: C.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1.2, marginTop: 2 },
+  heroMsg: {
+    color: C.text, fontSize: 13, fontWeight: '500', textAlign: 'center',
+    marginTop: 4, paddingHorizontal: 12, lineHeight: 18,
   },
+  heroChipsRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  vChip: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 14, borderWidth: 1 },
+  vChipVal: { fontSize: 14, fontWeight: '900' },
+  vChipLbl: { color: C.textMuted, fontSize: 9, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', marginTop: 2 },
+
+  // ── Insights ──
+  insightRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.05)',
+  },
+  insightIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
+  insightText: { flex: 1, color: '#E2E8F0', fontSize: 12.5, fontWeight: '500', lineHeight: 17 },
+
+  // ── Big rows / numbers ──
+  bigRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 12, gap: 12 },
+  bigValue: { color: C.text, fontSize: 32, fontWeight: '900', letterSpacing: -1.2 },
+  bigUnit: { color: C.textMuted, fontSize: 14, fontWeight: '600' },
+  bigLabel: { color: C.textMuted, fontSize: 11, fontWeight: '600', marginTop: 2 },
   scorePill: {
-    backgroundColor: '#A78BFA',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  scoreText: { color: '#000', fontSize: 13, fontWeight: '900' },
-  sleepBar: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 12, backgroundColor: '#27272A' },
-  sleepSeg: { height: '100%' },
-  sleepLegend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 12,
-    rowGap: 6,
-    columnGap: 14,
-  },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { color: '#A1A1AA', fontSize: 11, fontWeight: '600' },
-  sourceRow: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 4, marginBottom: 14 },
-  sourceText: { color: '#71717A', fontSize: 11 },
-  privacyBtn: {
-    flexDirection: 'row',
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#27272A',
   },
-  privacyText: { color: '#A1A1AA', fontSize: 12 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', padding: 24 },
-  modalCard: { backgroundColor: '#0A0A0A', borderRadius: 14, padding: 24, borderWidth: 1, borderColor: '#27272A' },
-  modalTitle: { color: '#FFF', fontSize: 16, fontWeight: '800', marginBottom: 12 },
-  modalInput: { backgroundColor: '#121212', borderRadius: 10, padding: 12, fontSize: 16, color: '#FFF', borderWidth: 1, borderColor: '#27272A' },
-  modalActions: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  modalCancel: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#27272A' },
-  modalCancelText: { color: '#FFF', fontWeight: '700' },
-  modalConfirm: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#22C7FF' },
-  modalConfirmText: { color: '#000', fontWeight: '900' },
+  scoreNum: { fontSize: 18, fontWeight: '900' },
+  scoreLbl: { color: C.textMuted, fontSize: 9, fontWeight: '700', letterSpacing: 0.4 },
+  statePill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
+  stateText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
+
+  subStatsRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  subStat: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 12, padding: 10,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+  },
+  subStatDot: { width: 8, height: 8, borderRadius: 4 },
+  subStatVal: { color: C.text, fontSize: 12, fontWeight: '800' },
+  subStatLbl: { color: C.textMuted, fontSize: 9, fontWeight: '600', marginTop: 1, letterSpacing: 0.3 },
+
+  interpretBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderRadius: 12, padding: 10, borderWidth: 1, marginTop: 12,
+  },
+  interpretText: { flex: 1, color: '#E2E8F0', fontSize: 12, fontWeight: '500', lineHeight: 17 },
+
+  // ── Activity ──
+  actRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  actStat: {
+    flex: 1, alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 14, padding: 12,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+  },
+  actVal: { fontSize: 18, fontWeight: '900' },
+  actLbl: { color: C.textMuted, fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 4 },
+
+  // ── Wearable connect ──
+  connectCard: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  connectIconBox: {
+    width: 40, height: 40, borderRadius: 12,
+    backgroundColor: 'rgba(0,229,255,0.10)',
+    borderWidth: 1, borderColor: 'rgba(0,229,255,0.25)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  connectTitle: { color: C.text, fontSize: 14, fontWeight: '800' },
+  connectSubtitle: { color: C.textMuted, fontSize: 11, fontWeight: '500', marginTop: 2, lineHeight: 16 },
 });

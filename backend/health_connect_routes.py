@@ -152,6 +152,69 @@ def build_health_router(db, get_current_user):
         }
         return out
 
+    @r.get("/readiness")
+    async def health_readiness(request: Request):
+        """Personalized health readiness — used by the Saúde "Health Status" hero.
+
+        Combines today's biosignals (sleep + resting HR + HRV) with the user's
+        TRAILING-7-day training load and the user's own profile (age, sex,
+        weight) to produce a 0..100 score with an explainable component
+        breakdown.
+        """
+        from datetime import timedelta
+        from core.readiness import compute_readiness
+
+        user = await get_current_user(request)
+        uid = user["user_id"]
+        today = _today_str()
+
+        # Today's biosignals
+        snap = await db.health_metrics.find_one(
+            {"user_id": uid, "date": today}, {"_id": 0}
+        ) or {}
+
+        # 7-day rolling training load proxy (avg active_kcal/day)
+        start_iso = (datetime.now(timezone.utc).date() - timedelta(days=6)).isoformat()
+        load_total = 0.0
+        load_days = 0
+        async for h in db.health_metrics.find(
+            {"user_id": uid, "date": {"$gte": start_iso, "$lte": today}},
+            {"_id": 0, "active_kcal": 1},
+        ):
+            kc = h.get("active_kcal") or 0
+            if kc > 0:
+                load_total += float(kc)
+                load_days += 1
+        # Also count workout-derived burn from yesterday as a strong recovery signal
+        yesterday_iso = (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
+        async for s in db.workout_sessions.find(
+            {"user_id": uid, "date": yesterday_iso},
+            {"_id": 0, "duration_minutes": 1, "calories_burned": 1},
+        ):
+            kc = s.get("calories_burned")
+            if not kc:
+                kc = float(s.get("duration_minutes", 0) or 0) * 5
+            load_total += float(kc)
+        avg_load = (load_total / max(1, load_days)) if load_days else load_total
+
+        signals = {
+            "sleep_min": snap.get("sleep_total_min"),
+            "resting_hr": snap.get("resting_hr"),
+            "hrv_ms": snap.get("hrv_ms"),
+            "kcal_burned": avg_load,
+        }
+        result = compute_readiness(user, signals)
+        # Add raw biosignals so the frontend can render the hero without
+        # making a second call.
+        result["signals"] = {
+            "sleep_min": snap.get("sleep_total_min"),
+            "resting_hr": snap.get("resting_hr"),
+            "hrv_ms": snap.get("hrv_ms"),
+            "kcal_burned_avg_7d": round(avg_load, 0),
+        }
+        return result
+
+
     @r.get("/history")
     async def history(request: Request, days: int = 7):
         user = await get_current_user(request)

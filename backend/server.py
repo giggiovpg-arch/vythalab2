@@ -842,34 +842,22 @@ async def insights_history(request: Request, days: int = 7):
                 calories[i] += float(it.get("calories", 0) or 0)
                 protein_g[i] += float(it.get("protein", 0) or 0)
 
-    # Readiness proxy: combine sleep / resting HR / training-load weighting.
-    # Range 0..100. When we have no data for the day, fall back to 75 (neutral).
+    # Readiness — use the personalized scoring helper from core.readiness.
+    # It considers age-adjusted sleep windows, sex/age-personalized resting-HR
+    # bands, HRV (when available), and training load relative to estimated TDEE.
+    from core.readiness import compute_readiness
     readiness = []
     for i in range(days):
-        score = 75.0
-        sm = sleep_min[i]
-        rh = resting_hr[i]
-        kc = kcal_burned[i]
-        # Sleep: 7-9h optimal
-        if sm > 0:
-            if sm >= 420:
-                score += 8
-            elif sm >= 360:
-                score += 0
-            else:
-                score -= 12
-        # Resting HR: lower is better (relative to user baseline 60)
-        if rh is not None:
-            if rh < 60:
-                score += 5
-            elif rh > 75:
-                score -= 8
-        # High training load reduces next-day readiness slightly
-        if kc > 700:
-            score -= 6
-        elif kc > 400:
-            score -= 3
-        readiness.append(int(max(0, min(100, round(score)))))
+        r = compute_readiness(
+            user,
+            {
+                "sleep_min": sleep_min[i] or None,
+                "resting_hr": resting_hr[i],
+                "hrv_ms": None,  # daily HRV not stored in this aggregate yet
+                "kcal_burned": kcal_burned[i],
+            },
+        )
+        readiness.append(r["score"])
 
     return {
         "dates": dates,
