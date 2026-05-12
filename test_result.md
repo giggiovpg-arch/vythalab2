@@ -4391,3 +4391,74 @@ agent_communication:
         No bugs found. Cleanup performed (workouts/sessions/meals/PRs purged,
         nutrition_goals reset to default, is_pro=false). Refactor is safe to
         ship — server.py 2589 lines, down from 3946 (-34%).
+
+insights_history_endpoint:
+  - task: "GET /api/insights/history (Dashboard sparklines feed)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 30/30 ASSERTIONS PASS. Test suite: /app/backend_test.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123 + seeded 2nd user).
+
+            ✅ AUTH: GET /api/insights/history?days=7 without Bearer → 401.
+
+            ✅ HAPPY PATH (days=7):
+              - HTTP 200, full shape with all 9 keys
+                {dates, workouts, volume_kg, kcal_burned, sleep_min, resting_hr,
+                 readiness, protein_g, calories}.
+              - Every array is length 7.
+              - dates[0] = today - 6 days (UTC) ✓ (2026-05-06).
+              - dates[6] = today (UTC) ✓ (2026-05-12).
+              - dates strictly increasing oldest→newest.
+              - All readiness values are int in [0,100].
+              - resting_hr is list of int|null (every entry None for primary user
+                with no health_metrics docs).
+
+            ✅ BOUNDARY CLAMPS (all 9 arrays trimmed to expected length):
+              - days=1 → length 1 ✓
+              - days=30 → length 30 ✓
+              - days=100 → clamped to 30 ✓
+              - days=0 → clamped to 1 ✓
+
+            ✅ SEEDED DATA flowing through to today's bucket [index 6]:
+              4a) POST /api/workout-sessions (total_volume=4000, duration_minutes=45):
+                  - workouts[6] +1 ✓
+                  - volume_kg[6] +4000.0 ✓
+                  - kcal_burned[6] +225.0 (=45min × 5 kcal proxy) ✓
+              4b) POST /api/runs (distance_km=5, duration_seconds=1800, calories_burned=300):
+                  - kcal_burned[6] +300.0 on top of workout's 225 ✓
+              4c) POST /api/meals (items[0]: cal=600, protein=40):
+                  - calories[6] +600.0 ✓
+                  - protein_g[6] +40.0 ✓
+
+            ✅ FRESH USER (no sessions/runs/meals/health_metrics) GET ?days=7:
+              - HTTP 200, shape ok, all 7-length arrays.
+              - workouts=[0]*7, volume_kg=[0]*7, kcal_burned=[0]*7,
+                sleep_min=[0]*7, protein_g=[0]*7, calories=[0]*7.
+              - resting_hr=[None]*7.
+              - readiness=[75]*7 (default neutral score when no data) ✓
+
+            CLEANUP performed: 1 test workout_session, 1 test run, 1 test meal,
+            test PR doc for "Insights Test Bench Press", and the secondary user
+            (user_doc + session + any data) all deleted. No state leftover.
+
+            Endpoint is production-ready end-to-end. Sleep + resting HR fields
+            were not exercised against real health_metrics, but the schema/shape
+            and the resting_hr-may-be-null contract are confirmed.
+
+agent_communication:
+    - agent: "testing"
+      message: |
+        ✅ /api/insights/history fully verified — 30/30 assertions pass.
+        Auth, shape, length, UTC date alignment, day clamping (1/7/30/100/0),
+        readiness 0..100 range, and per-source seeding (workout-session/run/meal)
+        all behave per spec. Fresh-user defaults (zeros + readiness=75 + 
+        resting_hr=null) confirmed. All test data cleaned up.

@@ -295,6 +295,9 @@ export default function DashboardScreen() {
     mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null,
   });
   const [plateauCount, setPlateauCount] = useState<number | null>(null);
+  const [history, setHistory] = useState<{
+    workouts: number[]; kcal_burned: number[]; sleep_min: number[]; readiness: number[];
+  } | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [initialLoading, setInitialLoading] = useState(true);
   const { data: hc } = useHealthToday({ autoSync: true });
@@ -304,12 +307,13 @@ export default function DashboardScreen() {
       const token = await AsyncStorage.getItem('session_token');
       if (!token) { setInitialLoading(false); return; }
       const h = { Authorization: `Bearer ${token}` };
-      const [dashRes, recRes, schedRes, notifRes, plateauRes] = await Promise.all([
+      const [dashRes, recRes, schedRes, notifRes, plateauRes, histRes] = await Promise.all([
         fetch(`${BACKEND_URL}/api/dashboard`, { headers: h }),
         fetch(`${BACKEND_URL}/api/recovery`, { headers: h }).catch(() => null),
         fetch(`${BACKEND_URL}/api/schedule`, { headers: h }).catch(() => null),
         fetch(`${BACKEND_URL}/api/notifications/unread-count`, { headers: h }).catch(() => null),
         fetch(`${BACKEND_URL}/api/insights/plateaus?weeks=8`, { headers: h }).catch(() => null),
+        fetch(`${BACKEND_URL}/api/insights/history?days=7`, { headers: h }).catch(() => null),
       ]);
       if (dashRes.ok) setData(await dashRes.json());
       if (recRes && recRes.ok) {
@@ -332,6 +336,15 @@ export default function DashboardScreen() {
       if (plateauRes && plateauRes.ok) {
         const p = await plateauRes.json();
         setPlateauCount((p.alerts || p.plateaus || []).length || 0);
+      }
+      if (histRes && histRes.ok) {
+        const h2 = await histRes.json();
+        setHistory({
+          workouts: h2.workouts || [],
+          kcal_burned: h2.kcal_burned || [],
+          sleep_min: h2.sleep_min || [],
+          readiness: h2.readiness || [],
+        });
       }
     } catch (e) { console.log(e); }
     finally { setInitialLoading(false); }
@@ -443,18 +456,35 @@ export default function DashboardScreen() {
     return out;
   }, [sleepMin, recoveryPct, ate.p, goals.protein, plateauCount]);
 
-  // ── Weekly trends with mock fallback sparklines ──
-  // The backend exposes weekly stats; for sparklines we synthesize a smoothing
-  // around the value (acceptable for v1 — replaceable when a daily history
-  // endpoint is added).
-  const buildTrend = (target: number) => {
-    return [0.85, 0.92, 0.88, 0.96, 1.0, 0.95, 1.02].map((m) => target * m);
-  };
+  // ── Weekly trends ──
+  // Sparklines use REAL daily series from /api/insights/history. We fall back to
+  // a flat synthetic shape only when no data has been recorded yet so the tile
+  // never renders an empty SVG.
+  const flatFallback = (target: number) =>
+    [0.92, 0.95, 0.98, 1.0, 0.97, 0.99, 1.0].map((m) => Math.max(0, target * m));
+
+  const workoutsArr = history?.workouts?.length ? history.workouts : flatFallback(0);
+  const kcalArr = history?.kcal_burned?.length ? history.kcal_burned : flatFallback(0);
+  const sleepArr = history?.sleep_min?.length ? history.sleep_min : flatFallback(sleepMin || 0);
+  const readinessArr = history?.readiness?.length ? history.readiness : flatFallback(recoveryPct);
+
+  const sumWorkouts = workoutsArr.reduce((a, b) => a + b, 0);
+  const sumKcal = kcalArr.reduce((a, b) => a + b, 0);
+  // Sleep tile shows the AVERAGE across days where we have data (not zero days).
+  const sleepNonZero = sleepArr.filter((v) => v > 0);
+  const avgSleepMin = sleepNonZero.length
+    ? Math.round(sleepNonZero.reduce((a, b) => a + b, 0) / sleepNonZero.length)
+    : 0;
+  // Score = today's readiness (which is the last entry of the array).
+  const todayReadiness = readinessArr.length
+    ? readinessArr[readinessArr.length - 1]
+    : recoveryPct;
+
   const weekTrends = {
-    workouts: { val: data?.workouts_this_week ?? 0, sparkline: buildTrend(data?.workouts_this_week ?? 4) },
-    calories: { val: data?.weekly_calories_burned ?? 0, sparkline: buildTrend(data?.weekly_calories_burned ?? 2400) },
-    sleep: { val: sleepMin, sparkline: buildTrend(sleepMin || 420) },
-    score: { val: recoveryPct, sparkline: buildTrend(recoveryPct) },
+    workouts: { val: sumWorkouts, sparkline: workoutsArr },
+    calories: { val: sumKcal, sparkline: kcalArr },
+    sleep: { val: avgSleepMin, sparkline: sleepArr },
+    score: { val: todayReadiness, sparkline: readinessArr },
   };
 
   if (initialLoading) {
@@ -766,8 +796,8 @@ export default function DashboardScreen() {
               />
               <TrendTile
                 label="Sono médio"
-                value={sleepMin > 0
-                  ? `${Math.floor(sleepMin / 60)}h${(sleepMin % 60).toString().padStart(2, '0')}`
+                value={weekTrends.sleep.val > 0
+                  ? `${Math.floor(weekTrends.sleep.val / 60)}h${(weekTrends.sleep.val % 60).toString().padStart(2, '0')}`
                   : '—'}
                 spark={weekTrends.sleep.sparkline}
                 color="#A78BFA"

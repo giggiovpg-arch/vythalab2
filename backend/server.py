@@ -739,6 +739,152 @@ async def log_recipe_as_meal(recipe_id: str, request: Request):
 
 
 
+# ===== INSIGHTS HISTORY (daily sparklines feed for Dashboard trends) =====
+
+@api_router.get("/insights/history")
+async def insights_history(request: Request, days: int = 7):
+    """Return per-day series for the last `days` days, used to draw sparklines
+    on the Dashboard. Aligns dates in UTC and always returns exactly `days`
+    entries (zero-filled when no data exists for a day).
+
+    Response shape:
+    {
+      "dates": ["2026-05-06", ..., "2026-05-12"],   # oldest → newest
+      "workouts":    [0, 1, 0, 1, 1, 0, 1],         # # of sessions / day
+      "volume_kg":   [0, 4200, 0, 3800, 5100, 0, 4600],
+      "kcal_burned": [0, 420, 80, 380, 510, 120, 460],
+      "sleep_min":   [430, 415, 460, 0, 405, 440, 425],
+      "resting_hr":  [62, 64, null, 63, null, 65, 62],
+      "readiness":   [82, 78, 85, 70, 75, 80, 88],   # 0..100
+      "protein_g":   [125, 132, 110, 145, 138, 120, 142],
+      "calories":    [1800, 1950, 1620, 2100, 1980, 1750, 2020]
+    }
+
+    All numeric arrays use 0 as the "no data" sentinel except `resting_hr`,
+    which uses null because 0 bpm would be misleading on a chart.
+    """
+    user = await get_current_user(request)
+    user_id = user["user_id"]
+    days = max(1, min(days, 30))
+
+    today = datetime.now(timezone.utc).date()
+    date_objs = [today - timedelta(days=days - 1 - i) for i in range(days)]
+    dates = [d.isoformat() for d in date_objs]
+    start_iso = dates[0]
+    end_iso = dates[-1]
+
+    # Pre-init arrays
+    workouts = [0] * days
+    volume_kg = [0.0] * days
+    kcal_burned = [0.0] * days
+    sleep_min = [0] * days
+    resting_hr: list = [None] * days
+    protein_g = [0.0] * days
+    calories = [0.0] * days
+
+    idx_of = {d: i for i, d in enumerate(dates)}
+
+    # Workouts + volume + workout-derived kcal (use duration_minutes * 5 kcal as rough proxy
+    # since workout_sessions doesn't always store calories_burned).
+    async for s in db.workout_sessions.find(
+        {"user_id": user_id, "date": {"$gte": start_iso, "$lte": end_iso}},
+        {"_id": 0, "date": 1, "total_volume": 1, "duration_minutes": 1, "calories_burned": 1},
+    ):
+        i = idx_of.get(s.get("date"))
+        if i is None:
+            continue
+        workouts[i] += 1
+        volume_kg[i] += float(s.get("total_volume", 0) or 0)
+        kc = s.get("calories_burned")
+        if kc is None:
+            # rough proxy: ~5 kcal/min for resistance training
+            kc = float(s.get("duration_minutes", 0) or 0) * 5
+        kcal_burned[i] += float(kc or 0)
+
+    # Run sessions
+    async for r in db.run_sessions.find(
+        {"user_id": user_id, "date": {"$gte": start_iso, "$lte": end_iso}},
+        {"_id": 0, "date": 1, "calories_burned": 1},
+    ):
+        i = idx_of.get(r.get("date"))
+        if i is None:
+            continue
+        kcal_burned[i] += float(r.get("calories_burned", 0) or 0)
+
+    # Health metrics (sleep + resting hr)
+    async for h in db.health_metrics.find(
+        {"user_id": user_id, "date": {"$gte": start_iso, "$lte": end_iso}},
+        {"_id": 0, "date": 1, "sleep_total_min": 1, "resting_hr": 1},
+    ):
+        i = idx_of.get(h.get("date"))
+        if i is None:
+            continue
+        sm = h.get("sleep_total_min")
+        if sm is not None:
+            sleep_min[i] = int(sm)
+        rh = h.get("resting_hr")
+        if rh is not None:
+            resting_hr[i] = int(rh)
+
+    # Nutrition (calories + protein totals per day)
+    async for m in db.meals.find(
+        {"user_id": user_id, "date": {"$gte": start_iso, "$lte": end_iso}},
+        {"_id": 0, "date": 1, "total_calories": 1, "total_protein": 1, "items": 1},
+    ):
+        i = idx_of.get(m.get("date"))
+        if i is None:
+            continue
+        if "total_calories" in m or "total_protein" in m:
+            calories[i] += float(m.get("total_calories", 0) or 0)
+            protein_g[i] += float(m.get("total_protein", 0) or 0)
+        else:
+            for it in m.get("items") or []:
+                calories[i] += float(it.get("calories", 0) or 0)
+                protein_g[i] += float(it.get("protein", 0) or 0)
+
+    # Readiness proxy: combine sleep / resting HR / training-load weighting.
+    # Range 0..100. When we have no data for the day, fall back to 75 (neutral).
+    readiness = []
+    for i in range(days):
+        score = 75.0
+        sm = sleep_min[i]
+        rh = resting_hr[i]
+        kc = kcal_burned[i]
+        # Sleep: 7-9h optimal
+        if sm > 0:
+            if sm >= 420:
+                score += 8
+            elif sm >= 360:
+                score += 0
+            else:
+                score -= 12
+        # Resting HR: lower is better (relative to user baseline 60)
+        if rh is not None:
+            if rh < 60:
+                score += 5
+            elif rh > 75:
+                score -= 8
+        # High training load reduces next-day readiness slightly
+        if kc > 700:
+            score -= 6
+        elif kc > 400:
+            score -= 3
+        readiness.append(int(max(0, min(100, round(score)))))
+
+    return {
+        "dates": dates,
+        "workouts": workouts,
+        "volume_kg": [round(v, 1) for v in volume_kg],
+        "kcal_burned": [round(v, 0) for v in kcal_burned],
+        "sleep_min": sleep_min,
+        "resting_hr": resting_hr,
+        "readiness": readiness,
+        "protein_g": [round(v, 1) for v in protein_g],
+        "calories": [round(v, 0) for v in calories],
+    }
+
+
+
 # ===== TRAINING TIME ANALYSIS (Análise de horário de treino) =====
 
 @api_router.get("/insights/training-time")
