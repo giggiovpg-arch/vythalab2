@@ -292,6 +292,60 @@ export default function ProgressScreen() {
         {/* Muscle Heatmap (always at top — most engaging visual) */}
         <MuscleHeatmap days={period} />
 
+        {/* ANALYTICS TOOLS (entry points moved from Perfil) */}
+        <View style={styles.toolsCard}>
+          <View style={styles.toolsTitleRow}>
+            <Ionicons name="analytics" size={13} color="#A78BFA" />
+            <Text style={styles.toolsTitle}>Analytics & Body Tools</Text>
+          </View>
+          <View style={styles.toolsGrid}>
+            <TouchableOpacity
+              style={styles.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/weekly-insights')}
+              testID="prog-tool-plateau"
+            >
+              <View style={[styles.toolIcon, { backgroundColor: 'rgba(251,191,36,0.18)', borderColor: 'rgba(251,191,36,0.40)' }]}>
+                <Ionicons name="alert-circle" size={16} color="#FBBF24" />
+              </View>
+              <Text style={styles.toolLbl}>Platô AI</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/records')}
+              testID="prog-tool-records"
+            >
+              <View style={[styles.toolIcon, { backgroundColor: 'rgba(0,229,255,0.18)', borderColor: 'rgba(0,229,255,0.40)' }]}>
+                <Ionicons name="trophy" size={16} color="#00E5FF" />
+              </View>
+              <Text style={styles.toolLbl}>Recordes</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/exercise-history')}
+              testID="prog-tool-history"
+            >
+              <View style={[styles.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
+                <Ionicons name="time" size={16} color="#00F5B0" />
+              </View>
+              <Text style={styles.toolLbl}>Histórico</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/weekly-summary')}
+              testID="prog-tool-summary"
+            >
+              <View style={[styles.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
+                <Ionicons name="document-text" size={16} color="#A78BFA" />
+              </View>
+              <Text style={styles.toolLbl}>Resumo</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* Body Composition — combined chart (Weight on left axis, BF% + Muscle Mass on right axis) */}
         <DualAxisChart
           title="Composição Corporal"
@@ -368,6 +422,29 @@ const styles = StyleSheet.create({
   periodText: { fontSize: 13, color: '#A1A1AA', fontWeight: '600' },
   periodTextActive: { color: '#000000', fontWeight: '700' },
   chartCard: { backgroundColor: '#0A0A0A', borderRadius: 16, padding: 16, marginBottom: 12, borderWidth: 1, borderColor: '#1F1F22' },
+
+  // TOOLS card (entry points moved from Perfil)
+  toolsCard: {
+    padding: 14, marginBottom: 16,
+    backgroundColor: 'rgba(11,11,11,0.85)',
+    borderWidth: 1, borderColor: 'rgba(167,139,250,0.18)',
+    borderRadius: 18,
+  },
+  toolsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+  toolsTitle: { color: '#FFF', fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },
+  toolsGrid: { flexDirection: 'row', gap: 8 },
+  toolBtn: {
+    flex: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+  },
+  toolIcon: {
+    width: 32, height: 32, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, marginBottom: 6,
+  },
+  toolLbl: { color: '#FFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
 });
 
 const chartStyles = StyleSheet.create({

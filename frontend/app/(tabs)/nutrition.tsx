@@ -577,6 +577,60 @@ export default function NutritionScreen() {
           </View>
         </TouchableOpacity>
 
+        {/* METABOLIC OPTIMIZATION TOOLS (entry points moved from Perfil) */}
+        <View style={s.toolsCard}>
+          <View style={s.toolsTitleRow}>
+            <Ionicons name="flash" size={13} color={COLORS.green} />
+            <Text style={s.toolsTitle}>Metabolic Optimization</Text>
+          </View>
+          <View style={s.toolsGrid}>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/macros-coach')}
+              testID="nut-tool-macros"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
+                <Ionicons name="sparkles" size={16} color={COLORS.green} />
+              </View>
+              <Text style={s.toolLbl}>Macros AI</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/meal-planner')}
+              testID="nut-tool-planner"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,229,255,0.18)', borderColor: 'rgba(0,229,255,0.40)' }]}>
+                <Ionicons name="calendar" size={16} color="#00E5FF" />
+              </View>
+              <Text style={s.toolLbl}>Plano</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/tdee-recalc')}
+              testID="nut-tool-tdee"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(251,191,36,0.18)', borderColor: 'rgba(251,191,36,0.40)' }]}>
+                <Ionicons name="calculator" size={16} color="#FBBF24" />
+              </View>
+              <Text style={s.toolLbl}>TDEE</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => router.push('/recipe-generator')}
+              testID="nut-tool-recipes"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
+                <Ionicons name="bulb" size={16} color="#A78BFA" />
+              </View>
+              <Text style={s.toolLbl}>Receitas AI</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* REFEIÇÕES DE HOJE */}
         <View style={s.todayHeader}>
           <Text style={s.todayTitle}>Refeições de Hoje</Text>
@@ -1017,4 +1071,27 @@ const s = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'center', gap: 6,
     backgroundColor: COLORS.green,
   },
+
+  // TOOLS card (entry points moved from Perfil)
+  toolsCard: {
+    marginHorizontal: 18, marginTop: 4, marginBottom: 18, padding: 14,
+    backgroundColor: 'rgba(11,11,11,0.85)',
+    borderWidth: 1, borderColor: 'rgba(0,245,176,0.18)',
+    borderRadius: 18,
+  },
+  toolsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 12 },
+  toolsTitle: { color: '#FFF', fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },
+  toolsGrid: { flexDirection: 'row', gap: 8 },
+  toolBtn: {
+    flex: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+  },
+  toolIcon: {
+    width: 32, height: 32, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, marginBottom: 6,
+  },
+  toolLbl: { color: '#FFF', fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
 });

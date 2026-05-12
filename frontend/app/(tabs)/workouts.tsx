@@ -348,6 +348,62 @@ export default function WorkoutsScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* PERFORMANCE TOOLS (entry points for moved-from-Perfil features) */}
+        <View style={s.toolsCard}>
+          <View style={s.toolsHeader}>
+            <View style={s.toolsTitleRow}>
+              <Ionicons name="construct" size={14} color={COLORS.green} />
+              <Text style={s.toolsTitle}>Performance Tools</Text>
+            </View>
+          </View>
+          <View style={s.toolsGrid}>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => { haptic.light(); router.push('/coach-chat'); }}
+              testID="wk-tool-coach"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(167,139,250,0.18)', borderColor: 'rgba(167,139,250,0.40)' }]}>
+                <Ionicons name="sparkles" size={16} color="#A78BFA" />
+              </View>
+              <Text style={s.toolLbl}>Coach AI</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => { haptic.light(); router.push('/records'); }}
+              testID="wk-tool-records"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(251,191,36,0.18)', borderColor: 'rgba(251,191,36,0.40)' }]}>
+                <Ionicons name="trophy" size={16} color="#FBBF24" />
+              </View>
+              <Text style={s.toolLbl}>Recordes</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => { haptic.light(); router.push('/weekly-goals'); }}
+              testID="wk-tool-goals"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,229,255,0.18)', borderColor: 'rgba(0,229,255,0.40)' }]}>
+                <Ionicons name="flag" size={16} color="#00E5FF" />
+              </View>
+              <Text style={s.toolLbl}>Metas</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.toolBtn}
+              activeOpacity={0.8}
+              onPress={() => { haptic.light(); router.push('/exercise-history'); }}
+              testID="wk-tool-history"
+            >
+              <View style={[s.toolIcon, { backgroundColor: 'rgba(0,245,176,0.18)', borderColor: 'rgba(0,245,176,0.40)' }]}>
+                <Ionicons name="time" size={16} color={COLORS.green} />
+              </View>
+              <Text style={s.toolLbl}>Histórico</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* WORKOUTS */}
         <View style={{ paddingHorizontal: 18, marginTop: 18, gap: 18 }}>
           {loading ? (
@@ -551,6 +607,37 @@ const s = StyleSheet.create({
     gap: 10,
   },
   searchInput: { flex: 1, color: COLORS.text, fontSize: 14 },
+
+  // TOOLS CARD (Performance entry points)
+  toolsCard: {
+    marginHorizontal: 18,
+    marginTop: 16,
+    padding: 14,
+    backgroundColor: 'rgba(11,11,11,0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,245,176,0.15)',
+    borderRadius: 18,
+  },
+  toolsHeader: { marginBottom: 12 },
+  toolsTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolsTitle: { color: COLORS.text, fontSize: 11, fontWeight: '800', letterSpacing: 1.3 },
+  toolsGrid: { flexDirection: 'row', gap: 8 },
+  toolBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  toolIcon: {
+    width: 32, height: 32, borderRadius: 10,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, marginBottom: 6,
+  },
+  toolLbl: { color: COLORS.text, fontSize: 10, fontWeight: '700', letterSpacing: 0.2 },
 
   // TABS
   tabsWrap: {
