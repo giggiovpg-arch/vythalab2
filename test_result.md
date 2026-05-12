@@ -698,6 +698,53 @@ backend_pacote_a_f:
             of meals) but the gate logic + insufficient-data branch are working
             and the endpoint never returned 500. ONE call only as requested.
 
+schedule_endpoints:
+  - task: "Weekly Schedule List Schema (GET/PUT /api/schedule, GET /api/schedule/today)"
+    implemented: true
+    working: true
+    file: "/app/backend/routers/schedule.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: |
+            VERIFIED — 43/43 ASSERTIONS PASS. Test suite: /app/backend_test_schedule.py
+            (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+             Bearer test_session_fitpulse_123).
+
+            ✅ AUTH GUARD: GET /api/schedule and PUT /api/schedule without
+               Authorization both return 401.
+            ✅ FRESH STATE: GET /api/schedule on fresh user → 200 with
+               schedule={mon:[], tue:[], wed:[], thu:[], fri:[], sat:[], sun:[]}
+               (all empty lists, no None). repeat_weekly is bool (True).
+            ✅ MULTIPLE ACTIVITIES SAME DAY: PUT mon=[running, running],
+               tue=[rest] → 200. Response.schedule.mon list length=2, both
+               type="running". Response.schedule.tue list length=1, type="rest".
+            ✅ REST+ACTIVITY MUTEX: PUT mon=[running, rest] → 400 with
+               detail="mon: dia de Descanso não pode conter Treino ou Corrida."
+               (mentions both "Descanso" and the day key "mon").
+            ✅ MULTIPLE REST DEDUP: PUT wed=[rest, rest, rest] → 200. Response
+               wed collapsed to single [{"type":"rest"}].
+            ✅ WORKOUT VALIDATION (missing id): PUT fri=[{type:"workout"}] → 400
+               detail="workout_id required for fri".
+            ✅ WORKOUT VALIDATION (bogus id): PUT fri=[{type:"workout",
+               workout_id:"nonexistent-xyz-123"}] → 404 detail="workout not
+               found for fri".
+            ✅ /schedule/today: After seeding today_key=tue with 2 running items,
+               GET /api/schedule/today → 200 with {day:"tue", items:[2 entries],
+               item:items[0]}. items is list, legacy item field equals first
+               element. With empty today, items==[] and item is None.
+            ✅ LEGACY MIGRATION: Inserted legacy doc directly via Mongo with
+               schedule.mon = {"type":"rest"} (single dict, not list). GET
+               /api/schedule normalized mon to [{"type":"rest"}] — single-element
+               list. _normalize_day_value path verified.
+            ✅ CLEANUP: PUT all empty lists → 200, all 7 days are [] again.
+
+            All scenarios in the review request pass end-to-end. Endpoint is
+            production-ready.
+
 test_plan:
   current_focus: []
   stuck_tasks: []

@@ -291,8 +291,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [hasNotif, setHasNotif] = useState(false);
   const [muscleRecovery, setMuscleRecovery] = useState<MuscleRec[]>([]);
-  const [weekSchedule, setWeekSchedule] = useState<Record<DayKey, ScheduleItem | null>>({
-    mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null,
+  const [weekSchedule, setWeekSchedule] = useState<Record<DayKey, ScheduleItem[]>>({
+    mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [],
   });
   const [plateauCount, setPlateauCount] = useState<number | null>(null);
   const [history, setHistory] = useState<{
@@ -322,11 +322,16 @@ export default function DashboardScreen() {
       }
       if (schedRes && schedRes.ok) {
         const sd = await schedRes.json();
-        const parsed: Record<DayKey, ScheduleItem | null> = {
-          mon: null, tue: null, wed: null, thu: null, fri: null, sat: null, sun: null,
+        const parsed: Record<DayKey, ScheduleItem[]> = {
+          mon: [], tue: [], wed: [], thu: [], fri: [], sat: [], sun: [],
         };
         const src = sd?.schedule || {};
-        for (const k of DAY_KEYS) parsed[k] = src[k] || null;
+        for (const k of DAY_KEYS) {
+          const raw = src[k];
+          if (Array.isArray(raw)) parsed[k] = raw;
+          else if (raw && typeof raw === 'object') parsed[k] = [raw];
+          else parsed[k] = [];
+        }
         setWeekSchedule(parsed);
       }
       if (notifRes && notifRes.ok) {
@@ -380,8 +385,8 @@ export default function DashboardScreen() {
       const d = new Date(today); d.setDate(today.getDate() + i - 3); return d;
     });
   }, []);
-  const selectedActivity = useMemo<ScheduleItem | null>(() => {
-    return weekSchedule[dateToKey(selectedDate)];
+  const selectedActivities = useMemo<ScheduleItem[]>(() => {
+    return weekSchedule[dateToKey(selectedDate)] || [];
   }, [selectedDate, weekSchedule]);
 
   // Recovery 3-bucket summary
@@ -676,24 +681,29 @@ export default function DashboardScreen() {
             </ScrollView>
 
             <View style={{ marginTop: 14 }}>
-              {selectedActivity ? (
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    if (selectedActivity.type === 'workout') router.push('/(tabs)/treinos');
-                    else if (selectedActivity.type === 'running') router.push('/(tabs)/running');
-                  }}
-                  style={s.planItem}
-                >
-                  <View style={s.planIconBox}>
-                    <Ionicons name={planIcon(selectedActivity.type)} size={22} color={COLORS.accent} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.planTitle}>{planTitle(selectedActivity)}</Text>
-                    <Text style={s.planSubtitle}>{planSubtitle(selectedActivity)}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-                </TouchableOpacity>
+              {selectedActivities.length > 0 ? (
+                <View style={{ gap: 8 }}>
+                  {selectedActivities.map((act, idx) => (
+                    <TouchableOpacity
+                      key={`${act.type}-${idx}`}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (act.type === 'workout') router.push('/(tabs)/treinos');
+                        else if (act.type === 'running') router.push('/(tabs)/corrida');
+                      }}
+                      style={s.planItem}
+                    >
+                      <View style={s.planIconBox}>
+                        <Ionicons name={planIcon(act.type)} size={22} color={COLORS.accent} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.planTitle}>{planTitle(act)}</Text>
+                        <Text style={s.planSubtitle}>{planSubtitle(act)}</Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
               ) : (
                 <View style={s.planEmpty}>
                   <Ionicons name="calendar-outline" size={20} color={COLORS.textMuted} />

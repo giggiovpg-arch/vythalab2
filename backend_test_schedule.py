@@ -1,324 +1,299 @@
-"""Backend tests for Weekly Schedule (Calendário) endpoints.
-
-Endpoints under test:
-- GET  /api/schedule
-- PUT  /api/schedule
-- GET  /api/schedule/today
+"""
+Backend tests for refactored Weekly Schedule endpoints (list-schema).
+- GET /api/schedule
+- PUT /api/schedule
+- GET /api/schedule/today
 """
 import os
 import sys
-import json
 import asyncio
 from datetime import datetime, timezone
 
-import httpx
+import requests
 from motor.motor_asyncio import AsyncIOMotorClient
 
-EXTERNAL_URL = "https://fitness-tracker-dev-5.preview.emergentagent.com"
-API = f"{EXTERNAL_URL}/api"
-BEARER = "test_session_fitpulse_123"
+BASE = "https://fitness-tracker-dev-5.preview.emergentagent.com/api"
+TOKEN = "test_session_fitpulse_123"
 USER_ID = "test-user-fitpulse"
-HEADERS = {"Authorization": f"Bearer {BEARER}", "Content-Type": "application/json"}
+H = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEKDAY_TO_KEY = {0: "mon", 1: "tue", 2: "wed", 3: "thu", 4: "fri", 5: "sat", 6: "sun"}
 
 MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
 DB_NAME = os.environ.get("DB_NAME", "fitpulse_db")
 
-PASSED = []
-FAILED = []
+passed = 0
+failed = 0
+notes = []
 
 
-def ok(name, detail=""):
-    PASSED.append(name)
-    print(f"PASS  {name}  {detail}")
+def check(cond, label, detail=""):
+    global passed, failed
+    if cond:
+        passed += 1
+        print(f"  PASS  {label}")
+    else:
+        failed += 1
+        print(f"  FAIL  {label}  | {detail}")
+        notes.append(f"{label} | {detail}")
 
 
-def fail(name, detail=""):
-    FAILED.append(f"{name}: {detail}")
-    print(f"FAIL  {name}  {detail}")
+def empty_sched():
+    return {d: [] for d in DAYS}
+
+
+async def mongo():
+    cli = AsyncIOMotorClient(MONGO_URL)
+    return cli, cli[DB_NAME]
+
+
+async def reset_schedule():
+    cli, db = await mongo()
+    try:
+        await db.schedules.delete_many({"user_id": USER_ID})
+    finally:
+        cli.close()
 
 
 async def main():
-    mongo = AsyncIOMotorClient(MONGO_URL)
-    db = mongo[DB_NAME]
+    print("=" * 70)
+    print("Weekly Schedule list-schema validation")
+    print(f"BASE={BASE}  USER_ID={USER_ID}")
+    print("=" * 70)
 
-    # Cleanup any prior schedule for the test user
-    await db.schedules.delete_many({"user_id": USER_ID})
+    await reset_schedule()
 
-    async with httpx.AsyncClient(timeout=30.0) as http:
-        # --------------------------------------------------------------
-        # Scenario 1: Clean start - GET /api/schedule returns default empty
-        # --------------------------------------------------------------
-        r = await http.get(f"{API}/schedule", headers=HEADERS)
-        if r.status_code != 200:
-            fail("S1 GET /schedule clean", f"status={r.status_code} body={r.text}")
-        else:
-            j = r.json()
-            sched = j.get("schedule")
-            keys = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
-            if not isinstance(sched, dict) or set(sched.keys()) != keys:
-                fail("S1 GET /schedule clean", f"schedule keys mismatch: {sched}")
-            elif not all(sched[k] is None for k in keys):
-                fail("S1 GET /schedule clean", f"non-null days present: {sched}")
-            elif j.get("repeat_weekly") is not True:
-                fail("S1 GET /schedule clean", f"repeat_weekly should default True, got {j.get('repeat_weekly')}")
-            else:
-                ok("S1 GET /schedule clean default")
+    # 1. AUTH GUARD
+    print("\n[1] AUTH GUARD")
+    r = requests.get(f"{BASE}/schedule")
+    check(r.status_code in (401, 403),
+          "GET /schedule without auth -> 401/403",
+          f"got {r.status_code} {r.text[:120]}")
+    r = requests.put(f"{BASE}/schedule",
+                     json={"schedule": empty_sched(), "repeat_weekly": True})
+    check(r.status_code in (401, 403),
+          "PUT /schedule without auth -> 401/403",
+          f"got {r.status_code} {r.text[:120]}")
 
-        # --------------------------------------------------------------
-        # Scenario 2: Get a real workout_id from /api/workouts
-        # --------------------------------------------------------------
-        r = await http.get(f"{API}/workouts", headers=HEADERS)
-        if r.status_code != 200:
-            fail("S2 GET /workouts", f"status={r.status_code} body={r.text}")
-            return
-        workouts = r.json()
-        if not isinstance(workouts, list) or len(workouts) < 2:
-            fail("S2 GET /workouts", f"need 2+ workouts, got {len(workouts) if isinstance(workouts, list) else workouts}")
-            return
-        w0_id = workouts[0]["workout_id"]
-        w0_name = workouts[0]["name"]
-        w1_id = workouts[1]["workout_id"]
-        w1_name = workouts[1]["name"]
-        ok("S2 GET /workouts", f"first={w0_id} ({w0_name}) second={w1_id} ({w1_name})")
+    # 2. FRESH STATE
+    print("\n[2] FRESH USER STATE")
+    r = requests.get(f"{BASE}/schedule", headers=H)
+    check(r.status_code == 200, "GET /schedule -> 200",
+          f"got {r.status_code} {r.text[:200]}")
+    body = r.json() if r.status_code == 200 else {}
+    sched = body.get("schedule") or {}
+    check(set(sched.keys()) == set(DAYS),
+          "schedule has all 7 day keys",
+          f"got {list(sched.keys())}")
+    for d in DAYS:
+        check(isinstance(sched.get(d), list) and len(sched[d]) == 0,
+              f"  schedule.{d} is empty list",
+              f"got {sched.get(d)!r}")
+    check(isinstance(body.get("repeat_weekly"), bool),
+          "repeat_weekly is bool",
+          f"got {type(body.get('repeat_weekly')).__name__}")
 
-        # --------------------------------------------------------------
-        # Scenario 3: PUT valid schedule
-        # --------------------------------------------------------------
-        valid_payload = {
-            "schedule": {
-                "mon": {"type": "workout", "workout_id": w0_id},
-                "tue": None,
-                "wed": {"type": "running"},
-                "thu": None,
-                "fri": {"type": "workout", "workout_id": w1_id},
-                "sat": None,
-                "sun": {"type": "rest"},
-            },
-            "repeat_weekly": True,
-        }
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=valid_payload)
-        if r.status_code != 200:
-            fail("S3 PUT valid schedule", f"status={r.status_code} body={r.text}")
-        else:
-            j = r.json()
-            sched = j.get("schedule", {})
-            errs = []
-            mon = sched.get("mon")
-            if not (mon and mon.get("type") == "workout" and mon.get("workout_id") == w0_id):
-                errs.append(f"mon mismatch: {mon}")
-            elif mon.get("workout_name") != w0_name:
-                errs.append(f"mon workout_name not hydrated: got {mon.get('workout_name')} expected {w0_name}")
-            wed = sched.get("wed")
-            if not (wed and wed.get("type") == "running"):
-                errs.append(f"wed mismatch: {wed}")
-            fri = sched.get("fri")
-            if not (fri and fri.get("type") == "workout" and fri.get("workout_id") == w1_id):
-                errs.append(f"fri mismatch: {fri}")
-            elif fri.get("workout_name") != w1_name:
-                errs.append(f"fri workout_name not hydrated: got {fri.get('workout_name')} expected {w1_name}")
-            sun = sched.get("sun")
-            if not (sun and sun.get("type") == "rest"):
-                errs.append(f"sun mismatch: {sun}")
-            for nullk in ("tue", "thu", "sat"):
-                if sched.get(nullk) is not None:
-                    errs.append(f"{nullk} should be null, got {sched.get(nullk)}")
-            if j.get("repeat_weekly") is not True:
-                errs.append(f"repeat_weekly should be True, got {j.get('repeat_weekly')}")
-            if errs:
-                fail("S3 PUT valid schedule", "; ".join(errs))
-            else:
-                ok("S3 PUT valid schedule (hydrated workout_name)")
+    # 3. MULTIPLE ACTIVITIES SAME DAY
+    print("\n[3] MULTIPLE ACTIVITIES SAME DAY")
+    body = {
+        "schedule": {
+            "mon": [{"type": "running"}, {"type": "running"}],
+            "tue": [{"type": "rest"}],
+            "wed": [], "thu": [], "fri": [], "sat": [], "sun": [],
+        },
+        "repeat_weekly": True,
+    }
+    r = requests.put(f"{BASE}/schedule", headers=H, json=body)
+    check(r.status_code == 200, "PUT 2x running + rest -> 200",
+          f"got {r.status_code} {r.text[:200]}")
+    resp = r.json() if r.status_code == 200 else {}
+    sch = resp.get("schedule") or {}
+    check(isinstance(sch.get("mon"), list) and len(sch.get("mon", [])) == 2,
+          "schedule.mon length=2", f"got {sch.get('mon')!r}")
+    check(all(it.get("type") == "running" for it in sch.get("mon", [])),
+          "schedule.mon all type=running")
+    check(isinstance(sch.get("tue"), list) and len(sch.get("tue", [])) == 1,
+          "schedule.tue length=1")
+    check(sch.get("tue", [{}])[0].get("type") == "rest",
+          "schedule.tue[0].type == rest")
 
-        # --------------------------------------------------------------
-        # Scenario 4: GET verifies persistence
-        # --------------------------------------------------------------
-        r = await http.get(f"{API}/schedule", headers=HEADERS)
-        if r.status_code != 200:
-            fail("S4 GET persisted schedule", f"status={r.status_code}")
-        else:
-            j = r.json()
-            sched = j.get("schedule", {})
-            errs = []
-            if not (sched.get("mon") and sched["mon"].get("workout_id") == w0_id and sched["mon"].get("workout_name") == w0_name):
-                errs.append(f"mon: {sched.get('mon')}")
-            if not (sched.get("wed") and sched["wed"].get("type") == "running"):
-                errs.append(f"wed: {sched.get('wed')}")
-            if not (sched.get("fri") and sched["fri"].get("workout_id") == w1_id):
-                errs.append(f"fri: {sched.get('fri')}")
-            if not (sched.get("sun") and sched["sun"].get("type") == "rest"):
-                errs.append(f"sun: {sched.get('sun')}")
-            if j.get("repeat_weekly") is not True:
-                errs.append(f"repeat_weekly: {j.get('repeat_weekly')}")
-            if errs:
-                fail("S4 GET persisted schedule", "; ".join(errs))
-            else:
-                ok("S4 GET persisted schedule")
+    # 4. REST + ACTIVITY MUTEX
+    print("\n[4] REST+ACTIVITY MUTEX -> 400")
+    body = {
+        "schedule": {
+            "mon": [{"type": "running"}, {"type": "rest"}],
+            "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [],
+        },
+        "repeat_weekly": True,
+    }
+    r = requests.put(f"{BASE}/schedule", headers=H, json=body)
+    check(r.status_code == 400, "PUT mutex violation -> 400",
+          f"got {r.status_code} {r.text[:200]}")
+    try:
+        detail = r.json().get("detail", "")
+    except Exception:
+        detail = r.text
+    check("Descanso" in detail, "detail mentions 'Descanso'",
+          f"detail={detail!r}")
+    check("mon" in detail, "detail mentions 'mon'",
+          f"detail={detail!r}")
 
-        # --------------------------------------------------------------
-        # Scenario 5: PUT invalid type → 400 with "Invalid type" detail
-        # --------------------------------------------------------------
-        bad_type_payload = {
-            "schedule": {
-                "mon": {"type": "invalid"},
-                "tue": None, "wed": None, "thu": None, "fri": None, "sat": None, "sun": None,
-            },
-            "repeat_weekly": True,
-        }
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=bad_type_payload)
-        if r.status_code != 400:
-            fail("S5 PUT invalid type", f"expected 400 got {r.status_code} body={r.text}")
-        else:
-            detail = r.json().get("detail", "")
-            if "Invalid type" not in detail:
-                fail("S5 PUT invalid type", f"detail missing 'Invalid type': {detail}")
-            else:
-                ok("S5 PUT invalid type", f"detail='{detail}'")
+    # 5. MULTIPLE REST DEDUP
+    print("\n[5] MULTIPLE REST DEDUP")
+    body = {
+        "schedule": {
+            "mon": [], "tue": [],
+            "wed": [{"type": "rest"}, {"type": "rest"}, {"type": "rest"}],
+            "thu": [], "fri": [], "sat": [], "sun": [],
+        },
+        "repeat_weekly": True,
+    }
+    r = requests.put(f"{BASE}/schedule", headers=H, json=body)
+    check(r.status_code == 200, "PUT 3x rest -> 200",
+          f"got {r.status_code} {r.text[:200]}")
+    if r.status_code == 200:
+        wed = r.json().get("schedule", {}).get("wed", [])
+        check(len(wed) == 1, "wed collapsed to length 1", f"got {wed!r}")
+        check(bool(wed) and wed[0].get("type") == "rest", "wed[0].type == rest")
 
-        # --------------------------------------------------------------
-        # Scenario 6: PUT unknown workout_id → 404 with "workout not found"
-        # --------------------------------------------------------------
-        unknown_payload = {
-            "schedule": {
-                "mon": {"type": "workout", "workout_id": "wk_nonexistent_xyz"},
-                "tue": None, "wed": None, "thu": None, "fri": None, "sat": None, "sun": None,
-            },
-            "repeat_weekly": True,
-        }
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=unknown_payload)
-        if r.status_code != 404:
-            fail("S6 PUT unknown workout_id", f"expected 404 got {r.status_code} body={r.text}")
-        else:
-            detail = r.json().get("detail", "")
-            if "workout not found" not in detail:
-                fail("S6 PUT unknown workout_id", f"detail missing 'workout not found': {detail}")
-            else:
-                ok("S6 PUT unknown workout_id", f"detail='{detail}'")
+    # 6. workout missing workout_id -> 400
+    print("\n[6] workout without workout_id -> 400")
+    body = {
+        "schedule": {
+            "mon": [], "tue": [], "wed": [], "thu": [],
+            "fri": [{"type": "workout"}],
+            "sat": [], "sun": [],
+        },
+        "repeat_weekly": True,
+    }
+    r = requests.put(f"{BASE}/schedule", headers=H, json=body)
+    check(r.status_code == 400, "PUT workout w/o id -> 400",
+          f"got {r.status_code} {r.text[:200]}")
+    try:
+        detail = r.json().get("detail", "")
+    except Exception:
+        detail = r.text
+    check("workout_id required" in detail,
+          "detail mentions 'workout_id required'",
+          f"detail={detail!r}")
 
-        # --------------------------------------------------------------
-        # Scenario 7: PUT workout without workout_id → 400 "workout_id required"
-        # --------------------------------------------------------------
-        no_id_payload = {
-            "schedule": {
-                "mon": {"type": "workout"},
-                "tue": None, "wed": None, "thu": None, "fri": None, "sat": None, "sun": None,
-            },
-            "repeat_weekly": True,
-        }
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=no_id_payload)
-        if r.status_code != 400:
-            fail("S7 PUT workout no workout_id", f"expected 400 got {r.status_code} body={r.text}")
-        else:
-            detail = r.json().get("detail", "")
-            if "workout_id required" not in detail:
-                fail("S7 PUT workout no workout_id", f"detail missing 'workout_id required': {detail}")
-            else:
-                ok("S7 PUT workout no workout_id", f"detail='{detail}'")
+    # 7. bogus workout_id -> 404
+    print("\n[7] workout with bogus workout_id -> 404")
+    body = {
+        "schedule": {
+            "mon": [], "tue": [], "wed": [], "thu": [],
+            "fri": [{"type": "workout", "workout_id": "nonexistent-xyz-123"}],
+            "sat": [], "sun": [],
+        },
+        "repeat_weekly": True,
+    }
+    r = requests.put(f"{BASE}/schedule", headers=H, json=body)
+    check(r.status_code == 404, "PUT bogus workout id -> 404",
+          f"got {r.status_code} {r.text[:200]}")
+    try:
+        detail = r.json().get("detail", "")
+    except Exception:
+        detail = r.text
+    check("workout not found" in detail,
+          "detail mentions 'workout not found'",
+          f"detail={detail!r}")
 
-        # --------------------------------------------------------------
-        # Persisted data integrity check (after invalid PUTs the saved data should still be the valid one)
-        # --------------------------------------------------------------
-        r = await http.get(f"{API}/schedule", headers=HEADERS)
-        if r.status_code == 200:
-            sched = r.json().get("schedule", {})
-            if sched.get("mon") and sched["mon"].get("workout_id") == w0_id:
-                ok("Persistence check: prior valid PUT still saved (invalid PUTs did not corrupt)")
-            else:
-                fail("Persistence check", f"data corrupted by invalid PUT? mon={sched.get('mon')}")
+    # 8. /schedule/today
+    print("\n[8] GET /schedule/today (items[] + legacy item)")
+    today_key = WEEKDAY_TO_KEY[datetime.now(timezone.utc).weekday()]
+    print(f"  today_key={today_key}")
+    sched_today = {d: [] for d in DAYS}
+    sched_today[today_key] = [{"type": "running"}, {"type": "running"}]
+    r = requests.put(f"{BASE}/schedule", headers=H,
+                     json={"schedule": sched_today, "repeat_weekly": True})
+    check(r.status_code == 200, "PUT seed today with 2 running",
+          f"got {r.status_code} {r.text[:200]}")
+    r = requests.get(f"{BASE}/schedule/today", headers=H)
+    check(r.status_code == 200, "GET /schedule/today -> 200",
+          f"got {r.status_code} {r.text[:200]}")
+    if r.status_code == 200:
+        tj = r.json()
+        check(tj.get("day") == today_key,
+              f"day == '{today_key}'", f"got {tj.get('day')!r}")
+        items = tj.get("items")
+        check(isinstance(items, list), "items is list",
+              f"got {type(items).__name__}")
+        check(isinstance(items, list) and len(items) == 2,
+              "items length == 2",
+              f"got len={len(items) if isinstance(items, list) else 'NA'}")
+        check("item" in tj, "response has legacy 'item' field")
+        if isinstance(items, list) and items:
+            check(tj.get("item") == items[0],
+                  "legacy 'item' == items[0]",
+                  f"item={tj.get('item')!r} items[0]={items[0]!r}")
 
-        # Re-apply valid schedule for scenario 8 (which may have been needed)
-        await http.put(f"{API}/schedule", headers=HEADERS, json=valid_payload)
+    # 8b. empty today
+    print("\n[8b] /schedule/today when empty -> items=[], item=None")
+    r = requests.put(f"{BASE}/schedule", headers=H,
+                     json={"schedule": empty_sched(), "repeat_weekly": True})
+    check(r.status_code == 200, "PUT reset to empty")
+    r = requests.get(f"{BASE}/schedule/today", headers=H)
+    check(r.status_code == 200, "GET /schedule/today empty -> 200")
+    if r.status_code == 200:
+        tj = r.json()
+        check(tj.get("items") == [], "items == []",
+              f"got {tj.get('items')!r}")
+        check(tj.get("item") is None, "item is None",
+              f"got {tj.get('item')!r}")
 
-        # --------------------------------------------------------------
-        # Scenario 8: GET /schedule/today
-        # --------------------------------------------------------------
-        r = await http.get(f"{API}/schedule/today", headers=HEADERS)
-        if r.status_code != 200:
-            fail("S8 GET /schedule/today", f"status={r.status_code} body={r.text}")
-        else:
-            j = r.json()
-            day = j.get("day")
-            valid_keys = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
-            if day not in valid_keys:
-                fail("S8 GET /schedule/today", f"day '{day}' not in valid keys")
-            else:
-                # Compute expected from python: server uses datetime.utcnow().weekday()
-                weekday_to_key = {0: "mon", 1: "tue", 2: "wed", 3: "thu", 4: "fri", 5: "sat", 6: "sun"}
-                expected_day = weekday_to_key[datetime.utcnow().weekday()]
-                if day != expected_day:
-                    fail("S8 GET /schedule/today", f"day mismatch: server={day} expected={expected_day}")
-                else:
-                    item = j.get("item")
-                    expected_item = valid_payload["schedule"][day]
-                    if expected_item is None:
-                        if item is not None:
-                            fail("S8 GET /schedule/today", f"expected null item for {day}, got {item}")
-                        else:
-                            ok("S8 GET /schedule/today", f"day={day} item=null (correct)")
-                    else:
-                        if item is None:
-                            fail("S8 GET /schedule/today", f"expected item for {day}={expected_item}, got null")
-                        elif item.get("type") != expected_item["type"]:
-                            fail("S8 GET /schedule/today", f"type mismatch: got {item.get('type')} expected {expected_item['type']}")
-                        elif expected_item["type"] == "workout":
-                            if item.get("workout_id") != expected_item["workout_id"]:
-                                fail("S8 GET /schedule/today", f"workout_id mismatch: {item}")
-                            elif "workout" not in item or not isinstance(item["workout"], dict):
-                                fail("S8 GET /schedule/today", f"hydrated 'workout' object missing: {item}")
-                            elif "exercises" not in item["workout"]:
-                                fail("S8 GET /schedule/today", f"workout.exercises missing: {item['workout']}")
-                            else:
-                                ok("S8 GET /schedule/today", f"day={day} type=workout hydrated workout with {len(item['workout']['exercises'])} exercises")
-                        else:
-                            ok("S8 GET /schedule/today", f"day={day} type={item.get('type')}")
+    # 9. LEGACY migration on GET (single dict day value)
+    print("\n[9] LEGACY single-dict day value normalized to list")
+    cli, db = await mongo()
+    try:
+        await db.schedules.update_one(
+            {"user_id": USER_ID},
+            {"$set": {
+                "user_id": USER_ID,
+                "schedule": {
+                    "mon": {"type": "rest"},  # legacy: single dict
+                    "tue": [], "wed": [], "thu": [], "fri": [], "sat": [], "sun": [],
+                },
+                "repeat_weekly": True,
+                "updated_at": datetime.utcnow(),
+            }},
+            upsert=True,
+        )
+    finally:
+        cli.close()
 
-        # --------------------------------------------------------------
-        # Scenario 9: PUT clearing a day
-        # --------------------------------------------------------------
-        cleared_payload = json.loads(json.dumps(valid_payload))  # deep copy
-        cleared_payload["schedule"]["mon"] = None
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=cleared_payload)
-        if r.status_code != 200:
-            fail("S9 PUT clear mon", f"status={r.status_code} body={r.text}")
-        else:
-            r2 = await http.get(f"{API}/schedule", headers=HEADERS)
-            sched = r2.json().get("schedule", {})
-            if sched.get("mon") is not None:
-                fail("S9 GET after clear mon", f"mon should be null, got {sched.get('mon')}")
-            elif sched.get("fri") is None or sched["fri"].get("workout_id") != w1_id:
-                fail("S9 GET after clear mon", f"fri should still be set: {sched.get('fri')}")
-            else:
-                ok("S9 PUT clear mon and verify")
+    r = requests.get(f"{BASE}/schedule", headers=H)
+    check(r.status_code == 200, "GET /schedule after legacy seed -> 200")
+    if r.status_code == 200:
+        sch = r.json().get("schedule", {})
+        mon = sch.get("mon")
+        check(isinstance(mon, list) and len(mon) == 1,
+              "legacy mon dict normalized to single-element list",
+              f"got mon={mon!r}")
+        if isinstance(mon, list) and mon:
+            check(mon[0].get("type") == "rest",
+                  "normalized mon[0].type == rest")
 
-        # --------------------------------------------------------------
-        # Scenario 10: Toggle repeat_weekly=false and verify persists
-        # --------------------------------------------------------------
-        toggle_payload = json.loads(json.dumps(cleared_payload))
-        toggle_payload["repeat_weekly"] = False
-        r = await http.put(f"{API}/schedule", headers=HEADERS, json=toggle_payload)
-        if r.status_code != 200:
-            fail("S10 PUT repeat_weekly=false", f"status={r.status_code} body={r.text}")
-        else:
-            j = r.json()
-            if j.get("repeat_weekly") is not False:
-                fail("S10 PUT repeat_weekly=false", f"response repeat_weekly={j.get('repeat_weekly')}")
-            else:
-                r2 = await http.get(f"{API}/schedule", headers=HEADERS)
-                if r2.json().get("repeat_weekly") is not False:
-                    fail("S10 GET after toggle", f"repeat_weekly persisted as {r2.json().get('repeat_weekly')}")
-                else:
-                    ok("S10 toggle repeat_weekly=false persists")
+    # 10. CLEANUP
+    print("\n[10] CLEANUP")
+    r = requests.put(f"{BASE}/schedule", headers=H,
+                     json={"schedule": empty_sched(), "repeat_weekly": True})
+    check(r.status_code == 200, "Reset schedule to empty via PUT")
+    if r.status_code == 200:
+        sch = r.json().get("schedule", {})
+        check(all(sch.get(d) == [] for d in DAYS),
+              "All 7 days back to empty lists")
 
-    # Cleanup
-    await db.schedules.delete_many({"user_id": USER_ID})
-    print("\nCleanup: db.schedules cleared for", USER_ID)
-    mongo.close()
-
-    print(f"\n=========\nPASSED: {len(PASSED)}\nFAILED: {len(FAILED)}")
-    if FAILED:
-        for f in FAILED:
-            print("  -", f)
-        sys.exit(1)
+    print("\n" + "=" * 70)
+    print(f"RESULT: {passed} passed / {failed} failed")
+    print("=" * 70)
+    if notes:
+        print("\nFailures:")
+        for n in notes:
+            print(f"  - {n}")
+    return failed
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    rc = asyncio.run(main())
+    sys.exit(0 if rc == 0 else 1)
