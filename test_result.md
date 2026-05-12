@@ -4462,3 +4462,113 @@ agent_communication:
         readiness 0..100 range, and per-source seeding (workout-session/run/meal)
         all behave per spec. Fresh-user defaults (zeros + readiness=75 + 
         resting_hr=null) confirmed. All test data cleaned up.
+
+  - task: "Personalized Readiness Endpoint (GET /api/health/readiness)"
+    implemented: true
+    working: true
+    file: "/app/backend/health_connect_routes.py + /app/backend/core/readiness.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: |
+          VERIFIED — 60/60 ASSERTIONS PASS. Test suite: /app/backend_test_readiness.py
+          (external URL https://fitness-tracker-dev-5.preview.emergentagent.com/api,
+           Bearer test_session_fitpulse_123). Endpoint is mounted at
+          /api/health/readiness (build_health_router in health_connect_routes.py L155).
+
+          1) AUTH GUARD: GET /api/health/readiness without Authorization → 401. ✓
+
+          2) HAPPY-PATH / FRESH USER (no health_metrics doc today, no
+             workout_sessions yesterday): 200 with full shape:
+               {score:74, tier:"moderate",
+                components:{sleep,rhr,hrv,load} each {score,weight,note},
+                tdee_est:2948 (int — test user has weight_kg/height_cm/age/sex
+                already on the seed profile; spec allowed int|null), signals:
+                {sleep_min:null, resting_hr:null, hrv_ms:null,
+                 kcal_burned_avg_7d:0.0}}.
+             - Component weights exactly: sleep=0.35, rhr=0.25, hrv=0.20,
+               load=0.20 → sum=1.0 ✓
+             - Each component "note" is non-empty Portuguese string
+               (e.g. "Sem dado de sono — pontuação neutra.").
+             - score is int in [0,100], tier ∈ {optimal,moderate,fatigue}.
+
+          3) HIGH-RECOVERY: upserted today's health_metrics
+             {sleep_total_min:480, resting_hr:58, hrv_ms:70, active_kcal:250}.
+             GET → score=89, tier="optimal" (≥75 required ✓). Components:
+             {sleep:95.0, rhr:85.5, hrv:80.0, load:90.0}. signals echo the
+             seeded values exactly (sleep_min=480, resting_hr=58, hrv_ms=70). ✓
+
+          4) LOW-RECOVERY: same doc updated to {sleep_total_min:240,
+             resting_hr:88, hrv_ms:25, active_kcal:1200}.
+             GET → score=35, tier="fatigue" (<60 and not "optimal" required ✓).
+             Components: {sleep:25.0, rhr:40.0, hrv:35.0, load:45.0}.
+             sleep component note = "Sono muito baixo — recuperação prejudicada."
+             — contains "Sono" as required. ✓
+
+          5) TDEE PERSONALIZATION: temporarily set user profile to
+             {weight_kg:75, height_cm:178, age:30, sex:"m",
+              experience_level:"intermediate"}. GET → tdee_est=2662 (positive
+             int, within spec's 2400-2700 band). Matches the
+             Mifflin-St Jeor × 1.55 (intermediate) formula:
+             BMR = 10*75 + 6.25*178 - 5*30 + 5 = 1717.5; TDEE = 1717.5*1.55 ≈ 2662. ✓
+
+          6) ADDITIONAL: With health_metrics doc present but biosignals unset
+             (None values), endpoint still returns 200 (NOT 500). ✓
+
+          7) CLEANUP: today's health_metrics row removed (verified count=0 via
+             direct Mongo). User profile fields reverted to ORIGINAL values
+             (weight_kg=75, height_cm=175, age=28, sex="male",
+             experience_level="advanced") — long-lived test user state
+             preserved exactly as it was before the test. ✓
+
+          Note: The test user already has profile fields (weight_kg/height_cm/
+          age/sex) on the seed, so tdee_est in scenario 2 (fresh user) is a
+          positive int (2948) rather than null. The spec allowed int|null, so
+          this is correct. The original values are restored on cleanup.
+
+          Endpoint is production-ready.
+      - working: "NA"
+        agent: "main"
+        comment: |
+          New personalized readiness endpoint and core scoring module.
+
+          Endpoint: GET /api/health/readiness (Bearer auth required).
+          Module: /app/backend/core/readiness.py exposes compute_readiness(user, signals)
+          and estimate_tdee(user).
+
+          Behavior:
+          - Auth: 401 without Bearer.
+          - Reads today's `health_metrics` doc for {sleep_total_min, resting_hr, hrv_ms}.
+          - Computes 7-day rolling training load proxy from
+            health_metrics.active_kcal (avg/day with data) and adds yesterday's
+            workout_sessions.calories_burned (or duration_minutes * 5 fallback).
+          - Calls compute_readiness(user, signals) which produces:
+              {
+                score:int 0..100,
+                tier: "optimal"|"moderate"|"fatigue",
+                components: {sleep, rhr, hrv, load} each {score, weight, note},
+                tdee_est: int|None,
+                signals: {sleep_min, resting_hr, hrv_ms, kcal_burned_avg_7d}
+              }
+          - Weights: sleep 0.35, rhr 0.25, hrv 0.20, load 0.20.
+          - Tier thresholds: >=75 optimal, >=50 moderate, else fatigue.
+          - Missing biosignals → neutral 70-baseline subscore (must NOT crash).
+          - Personalization: estimate_tdee uses Mifflin-St Jeor BMR × Harris-Benedict
+            multiplier; sleep window + RHR band shift by user.age and user.sex.
+
+          Test focus requests:
+          1) 401 without Bearer.
+          2) Fresh user (no health_metrics, no workouts): HTTP 200, score in
+             [0,100], tier in {"optimal","moderate","fatigue"}, all four
+             components present with notes, signals all null/0, tdee_est null
+             (no profile data) OR a positive int (if seeded user has profile).
+          3) Seed health_metrics for today with sleep_total_min=480, resting_hr=58,
+             hrv_ms=70 → score should be high (>= 80).
+          4) Seed sleep_total_min=240 (4h), resting_hr=85, hrv_ms=25 →
+             score should drop (< 55) and tier !== "optimal".
+          5) Component weights sum to 1.0 exactly.
+          6) When user has weight_kg+height_cm+age → tdee_est is a positive int.
+          7) After test, clean up seeded health_metrics for the test user.
